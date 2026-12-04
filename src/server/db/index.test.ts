@@ -12,7 +12,7 @@ import Database from "better-sqlite3";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { type MetadataDatabase, openDatabase } from "./index.ts";
-import { session, user } from "./schema.ts";
+import { connection, session, user } from "./schema.ts";
 
 const dirs: string[] = [];
 
@@ -52,6 +52,26 @@ function addSession(db: MetadataDatabase, userId: string) {
 			updatedAt: new Date(),
 		})
 		.run();
+}
+
+function addConnection(db: MetadataDatabase, userId: string) {
+	db.insert(connection)
+		.values({
+			id: randomUUID(),
+			userId,
+			name: "Notes",
+			engine: "sqlite",
+			file: "notes.db",
+		})
+		.run();
+}
+
+function connectionsOf(db: MetadataDatabase, userId: string) {
+	return db
+		.select()
+		.from(connection)
+		.where(eq(connection.userId, userId))
+		.all();
 }
 
 function userIds(db: MetadataDatabase) {
@@ -108,13 +128,14 @@ function brokenMigrations() {
 }
 
 describe("metadata database", () => {
-	it("creates the auth tables in the data directory on first start", () => {
+	it("creates every table in the data directory on first start", () => {
 		const dataDir = join(tempDir(), "data");
 
 		const db = openDatabase(dataDir);
 
 		expect(tableNames(db)).toEqual([
 			"account",
+			"connection",
 			"session",
 			"user",
 			"verification",
@@ -164,6 +185,17 @@ describe("metadata database", () => {
 		deleteUser(db, "ada");
 
 		expect(sessionsOf(db, "ada")).toEqual([]);
+		db.$client.close();
+	});
+
+	it("deletes a user's connections with the user", () => {
+		const db = openDatabase(tempDir());
+		addUser(db, "ada");
+		addConnection(db, "ada");
+
+		deleteUser(db, "ada");
+
+		expect(connectionsOf(db, "ada")).toEqual([]);
 		db.$client.close();
 	});
 
