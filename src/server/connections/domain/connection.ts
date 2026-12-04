@@ -39,6 +39,32 @@ export interface TargetFields {
 /** The connection cannot be saved as described. The message is safe to show to the user. */
 export class InvalidConnectionError extends Error {}
 
+/** An omitted credential may only be reused for the same server and login. */
+export function changedTarget(
+	current: ConnectionTarget,
+	changes: Partial<TargetFields>,
+	password: string | null | undefined,
+	engines: readonly Engine[],
+): ConnectionTarget {
+	const target = supportedTarget({ ...current, ...changes }, engines);
+	const differentServer =
+		current.engine !== target.engine ||
+		(current.engine !== "sqlite" &&
+			target.engine !== "sqlite" &&
+			(current.host !== target.host ||
+				current.port !== target.port ||
+				current.user !== target.user));
+	if (
+		differentServer &&
+		!(password || (target.engine === "sqlite" && password === null))
+	) {
+		throw new InvalidConnectionError(
+			"Re-enter the password when changing the server or user.",
+		);
+	}
+	return target;
+}
+
 /** The user already has a connection with this name. */
 export class ConnectionNameTakenError extends Error {
 	constructor(name: string) {

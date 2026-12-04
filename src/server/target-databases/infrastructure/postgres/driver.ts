@@ -1,4 +1,5 @@
 import pg from "pg";
+import { DriverError } from "../../domain/errors.ts";
 import type {
 	DatabaseDriver,
 	DriverFactory,
@@ -124,6 +125,7 @@ export const createPostgresDriver: DriverFactory<
 	ServerConnectionSettings<"postgres">
 > = (settings) => {
 	let pool: pg.Pool | undefined;
+	const probes = new Set<pg.PoolClient>();
 
 	function connection(): pg.Pool {
 		if (!pool) {
@@ -152,28 +154,34 @@ export const createPostgresDriver: DriverFactory<
 	/**
 	 * Runs `work` on one pooled connection. Failures of the database become DriverErrors;
 	 * anything else, such as a TypeError, is a bug and propagates as it is. The connection is
-	 * closed rather than returned to the pool after a failure, or when `discard` is set.
+	 * closed rather than returned to the pool after a failure, or in discard mode.
 	 */
 	async function withClient<T>(
 		work: (client: pg.PoolClient) => Promise<T>,
-		discard = false,
+		mode: "reuse" | "discard" | "probe" = "reuse",
 	): Promise<T> {
+		let owner: pg.Pool;
 		let client: pg.PoolClient;
 		try {
-			client = await connection().connect();
+			owner = connection();
+			client = await owner.connect();
 		} catch (error) {
 			throw isDatabaseFailure(error)
 				? toDriverError(error, "connection")
 				: error;
 		}
+		if (mode === "probe") probes.add(client);
 		let failed = false;
 		try {
+			if (mode === "probe" && owner !== pool)
+				throw new DriverError("connection", "The probe was closed.");
 			return await work(client);
 		} catch (error) {
 			failed = true;
 			throw isDatabaseFailure(error) ? toDriverError(error) : error;
 		} finally {
-			client.release(discard || failed);
+			if (mode !== "probe" || probes.delete(client))
+				client.release(mode === "discard" || failed);
 		}
 	}
 
@@ -199,17 +207,20 @@ export const createPostgresDriver: DriverFactory<
 			const { fields, rows, typeNames } = await withClient(
 				(client) =>
 					readOnly(client, timeoutMs, () => runCapped(client, sql, maxRows)),
-				true,
+				"discard",
 			);
 			return toResultSet(fields, rows, typeNames, maxRows);
 		},
 		test: () =>
 			withClient(async (client) => {
 				await client.query("SELECT 1");
-			}),
+			}, "probe"),
 		close: async () => {
 			const closing = pool;
 			pool = undefined;
+			// pg-pool waits for checked-out clients. Destroy active probes before draining it.
+			for (const client of probes) client.release(true);
+			probes.clear();
 			await closing?.end();
 		},
 	};

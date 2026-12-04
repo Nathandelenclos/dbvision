@@ -16,18 +16,32 @@ import {
 	listConnections,
 } from "../application/queries/connection-views.ts";
 import {
+	type ConnectionTestDeps,
+	testConnection,
+	testSavedConnection,
+} from "../application/queries/test-connection.ts";
+import {
 	ConnectionNameTakenError,
 	InvalidConnectionError,
 } from "../domain/connection.ts";
 import {
 	connectionResponseSchema,
 	createConnectionSchema,
+	testConnectionSchema,
+	testSavedConnectionSchema,
 	updateConnectionSchema,
 } from "./schemas.ts";
 
+/** Mounted behind `requireSession`: the engines a connection may use, those with a driver. */
+export function engineRoutes(
+	deps: Pick<ConnectionCommandDeps, "supportedEngines">,
+) {
+	return new Hono().get("/", (c) => c.json(deps.supportedEngines()));
+}
+
 /** Mounted behind `requireSession`. Every route is scoped to the signed-in user. */
 export function connectionRoutes(
-	deps: ConnectionCommandDeps & ConnectionQueryDeps,
+	deps: ConnectionCommandDeps & ConnectionQueryDeps & ConnectionTestDeps,
 ) {
 	return new Hono<{ Variables: SessionVariables }>()
 		.onError((error, c) => {
@@ -53,6 +67,18 @@ export function connectionRoutes(
 			});
 			const created = await getConnection(deps, { userId, id });
 			return created ? c.json(toResponse(created), 201) : notFound(c);
+		})
+		.post("/test", json(testConnectionSchema), async (c) =>
+			// A failed test answers 200 too: the request worked, and the body carries the engine's error.
+			c.json(await testConnection(deps, c.req.valid("json"))),
+		)
+		.post("/:id/test", json(testSavedConnectionSchema), async (c) => {
+			const result = await testSavedConnection(deps, {
+				...c.req.valid("json"),
+				userId: c.get("user").id,
+				id: c.req.param("id"),
+			});
+			return result ? c.json(result) : notFound(c);
 		})
 		.get("/:id", async (c) => {
 			const found = await getConnection(deps, {

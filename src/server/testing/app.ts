@@ -26,11 +26,14 @@ export function startApp({
 	secret = newSecret(),
 	secretBox = createSecretBox(randomBytes(32)),
 	supportedEngines,
+	createDriver,
 }: {
 	allowSignUp?: boolean;
 	dataDir?: string;
 	secret?: string;
-} & Partial<Pick<AppDeps, "secretBox" | "supportedEngines">> = {}) {
+} & Partial<
+	Pick<AppDeps, "secretBox" | "supportedEngines" | "createDriver">
+> = {}) {
 	const db = openDatabase(dataDir);
 	onTestFinished(() => {
 		db.$client.close();
@@ -41,6 +44,7 @@ export function startApp({
 		secretBox,
 		isSignUpOpen: () => isSignUpOpen(db, allowSignUp),
 		supportedEngines,
+		createDriver,
 	});
 }
 

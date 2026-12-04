@@ -2,12 +2,18 @@ import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { type Auth, requireSession } from "./auth.ts";
 import type { ConnectionCommandDeps } from "./connections/application/commands/create-connection.ts";
-import { connectionRoutes } from "./connections/http/routes.ts";
+import { createConnectionDrivers } from "./connections/application/queries/connection-drivers.ts";
+import { connectionRoutes, engineRoutes } from "./connections/http/routes.ts";
 import { createDrizzleConnectionRepository } from "./connections/infrastructure/drizzle-connection-repository.ts";
 import { createDrizzleConnectionViews } from "./connections/infrastructure/drizzle-connection-views.ts";
+import { probeDriver } from "./connections/infrastructure/probe-driver.ts";
 import type { createSecretBox } from "./crypto/secret-box.ts";
 import type { MetadataDatabase } from "./db/index.ts";
-import { availableEngines } from "./target-databases/infrastructure/registry.ts";
+import type { DriverFactory } from "./target-databases/domain/port.ts";
+import {
+	availableEngines,
+	createDriver as createEngineDriver,
+} from "./target-databases/infrastructure/registry.ts";
 
 export interface AppDeps {
 	auth: Auth;
@@ -16,6 +22,8 @@ export interface AppDeps {
 	isSignUpOpen: () => Promise<boolean>;
 	/** Engines a connection may use. Defaults to the engines that have a driver adapter. */
 	supportedEngines?: ConnectionCommandDeps["supportedEngines"];
+	/** Builds the driver of a target database. Defaults to the adapter of its engine. */
+	createDriver?: DriverFactory;
 }
 
 /** Public routes first; every other `/api/*` route requires a session. */
@@ -25,7 +33,16 @@ export function createApp({
 	secretBox,
 	isSignUpOpen,
 	supportedEngines = availableEngines,
+	createDriver = createEngineDriver,
 }: AppDeps) {
+	const repository = createDrizzleConnectionRepository(db, secretBox);
+	// Stored passwords are unsealed by the use cases that open a driver, nowhere else.
+	const driverDeps = {
+		connections: repository,
+		openSecret: secretBox.open,
+		createDriver,
+	};
+	const drivers = createConnectionDrivers(driverDeps);
 	return (
 		new Hono()
 			.get("/api/health", (c) => c.json({ status: "ok" }))
@@ -33,13 +50,17 @@ export function createApp({
 			// Lets the sign-in page hide the sign-up link once sign-up is closed.
 			.get("/api/sign-up", async (c) => c.json({ open: await isSignUpOpen() }))
 			.use("/api/*", requireSession(auth))
+			.route("/api/engines", engineRoutes({ supportedEngines }))
 			.route(
 				"/api/connections",
 				connectionRoutes({
-					repository: createDrizzleConnectionRepository(db, secretBox),
+					...driverDeps,
+					probeDriver,
+					repository,
 					views: createDrizzleConnectionViews(db),
 					supportedEngines,
 					createId: randomUUID,
+					drivers,
 				}),
 			)
 	);

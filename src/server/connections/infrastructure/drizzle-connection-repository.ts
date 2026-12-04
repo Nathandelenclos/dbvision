@@ -6,16 +6,31 @@ import {
 	ConnectionNameTakenError,
 	toTarget,
 } from "../domain/connection.ts";
-import type { ConnectionRepository } from "../domain/connection-repository.ts";
+import type {
+	ConnectionRepository,
+	StoredConnections,
+} from "../domain/connection-repository.ts";
 import { ownedConnection } from "./owned-connection.ts";
 
 type SecretSealer = Pick<ReturnType<typeof createSecretBox>, "seal">;
+
+/** The columns a `Connection` is rebuilt from. */
+const saved = {
+	name: table.name,
+	engine: table.engine,
+	host: table.host,
+	port: table.port,
+	database: table.database,
+	user: table.username,
+	ssl: table.ssl,
+	file: table.file,
+};
 
 /** Stores connections in the metadata database. Passwords are sealed before they reach it (ADR-0009). */
 export function createDrizzleConnectionRepository(
 	db: MetadataDatabase,
 	secretBox: SecretSealer,
-): ConnectionRepository {
+): ConnectionRepository & StoredConnections {
 	// Every engine column is written, so a change of engine clears the fields of the previous one.
 	const columns = ({ name, target }: Connection) => ({
 		name,
@@ -60,20 +75,7 @@ export function createDrizzleConnectionRepository(
 			const owned = ownedConnection(userId, id);
 			return db.transaction(
 				(tx) => {
-					const row = tx
-						.select({
-							name: table.name,
-							engine: table.engine,
-							host: table.host,
-							port: table.port,
-							database: table.database,
-							user: table.username,
-							ssl: table.ssl,
-							file: table.file,
-						})
-						.from(table)
-						.where(owned)
-						.get();
+					const row = tx.select(saved).from(table).where(owned).get();
 					if (!row) return false;
 					const { connection, password } = change({
 						id,
@@ -93,6 +95,21 @@ export function createDrizzleConnectionRepository(
 				},
 				{ behavior: "immediate" },
 			);
+		},
+
+		async find(userId, id) {
+			const row = db
+				// The password leaves the database as it is stored: sealed.
+				.select({ ...saved, password: table.password })
+				.from(table)
+				.where(ownedConnection(userId, id))
+				.get();
+			if (!row) return undefined;
+			const { name, password, ...fields } = row;
+			return {
+				connection: { id, userId, name, target: toTarget(fields) },
+				password,
+			};
 		},
 
 		async remove(userId, id) {

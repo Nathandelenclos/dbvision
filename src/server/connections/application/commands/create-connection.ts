@@ -4,6 +4,7 @@ import {
 	type TargetFields,
 } from "../../domain/connection.ts";
 import type { ConnectionRepository } from "../../domain/connection-repository.ts";
+import type { ConnectionDrivers } from "../queries/connection-drivers.ts";
 
 export interface CreateConnection extends TargetFields {
 	readonly userId: string;
@@ -17,6 +18,8 @@ export interface ConnectionCommandDeps {
 	/** Engines that have a driver adapter. */
 	supportedEngines: () => readonly Engine[];
 	createId: () => string;
+	/** The cached drivers: one built from a connection is stale once the connection changes. */
+	drivers: Pick<ConnectionDrivers, "evict">;
 }
 
 /** Saves a new connection for the user and returns its id. */

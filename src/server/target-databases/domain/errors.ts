@@ -8,6 +8,17 @@ export type DriverErrorCode =
 	| "read-only"
 	| "other";
 
+/** Public messages never include text supplied by a database server. */
+export const driverErrorMessages: Record<DriverErrorCode, string> = {
+	connection: "Could not connect to the database.",
+	auth: "Database authentication failed.",
+	timeout: "The database request timed out.",
+	syntax: "The database rejected the statement.",
+	permission: "The database denied permission.",
+	"read-only": "The database connection is read-only.",
+	other: "The database operation failed.",
+};
+
 type SqlPosition = { line: number; column?: number };
 
 /** A failure reported by a target database or its driver, with the engine's message. */

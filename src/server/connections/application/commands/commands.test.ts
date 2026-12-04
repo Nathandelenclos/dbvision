@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	type Connection,
 	InvalidConnectionError,
@@ -44,12 +44,14 @@ function start() {
 			return connections.delete(id);
 		},
 	};
+	const evict = vi.fn();
 	const deps = {
 		repository,
 		supportedEngines: () => ["postgres", "sqlite"] as const,
 		createId: () => "connection-id",
+		drivers: { evict },
 	};
-	return { deps, connections, passwords };
+	return { deps, connections, passwords, evict };
 }
 
 describe("creating a connection", () => {
@@ -131,12 +133,12 @@ describe("updating a connection", () => {
 
 		await Promise.all([
 			updateConnection(deps, { userId: "ada", id, name: "Renamed" }),
-			updateConnection(deps, { userId: "ada", id, host: "replica.internal" }),
+			updateConnection(deps, { userId: "ada", id, database: "archive" }),
 		]);
 
 		expect(connections.get(id)).toMatchObject({
 			name: "Renamed",
-			target: { host: "replica.internal" },
+			target: { database: "archive" },
 		});
 	});
 
@@ -146,7 +148,7 @@ describe("updating a connection", () => {
 		const updated = await updateConnection(deps, {
 			userId: "ada",
 			id,
-			host: "replica.internal",
+			database: "archive",
 		});
 
 		expect(updated).toBe(true);
@@ -154,7 +156,7 @@ describe("updating a connection", () => {
 			id,
 			userId: "ada",
 			name: "Shop",
-			target: { ...shop, host: "replica.internal" },
+			target: { ...shop, database: "archive" },
 		});
 		expect(passwords.get(id)).toBe(password);
 	});
@@ -183,6 +185,7 @@ describe("updating a connection", () => {
 			id,
 			engine: "sqlite",
 			file: "shop.db",
+			password: null,
 		});
 
 		expect(connections.get(id)?.target).toEqual({
@@ -202,8 +205,30 @@ describe("updating a connection", () => {
 		expect(connections.get(id)).toBe(before);
 	});
 
+	it("closes the driver built from the previous settings", async () => {
+		const { deps, evict, id } = await saved();
+
+		await updateConnection(deps, {
+			userId: "ada",
+			id,
+			database: "archive",
+		});
+
+		expect(evict).toHaveBeenCalledExactlyOnceWith("ada", id);
+	});
+
+	it("keeps the driver when the change is refused", async () => {
+		const { deps, evict, id } = await saved();
+
+		await expect(
+			updateConnection(deps, { userId: "ada", id, engine: "mssql" }),
+		).rejects.toThrow(InvalidConnectionError);
+
+		expect(evict).not.toHaveBeenCalled();
+	});
+
 	it("does not touch another user's connection", async () => {
-		const { deps, connections, passwords, id } = await saved();
+		const { deps, connections, passwords, evict, id } = await saved();
 		const before = connections.get(id);
 
 		const updated = await updateConnection(deps, {
@@ -216,6 +241,7 @@ describe("updating a connection", () => {
 		expect(updated).toBe(false);
 		expect(connections.get(id)).toBe(before);
 		expect(passwords.get(id)).toBe(password);
+		expect(evict).not.toHaveBeenCalled();
 	});
 });
 
@@ -232,8 +258,21 @@ describe("deleting a connection", () => {
 		expect(connections.has(id)).toBe(false);
 	});
 
-	it("leaves another user's connection in place", async () => {
-		const { deps, connections } = start();
+	it("closes the driver of the deleted connection", async () => {
+		const { deps, evict } = start();
+		const id = await createConnection(deps, {
+			...shop,
+			userId: "ada",
+			name: "Shop",
+		});
+
+		await deleteConnection(deps, { userId: "ada", id });
+
+		expect(evict).toHaveBeenCalledExactlyOnceWith("ada", id);
+	});
+
+	it("leaves another user's connection and its driver in place", async () => {
+		const { deps, connections, evict } = start();
 		const id = await createConnection(deps, {
 			...shop,
 			userId: "ada",
@@ -242,5 +281,6 @@ describe("deleting a connection", () => {
 
 		expect(await deleteConnection(deps, { userId: "grace", id })).toBe(false);
 		expect(connections.has(id)).toBe(true);
+		expect(evict).not.toHaveBeenCalled();
 	});
 });

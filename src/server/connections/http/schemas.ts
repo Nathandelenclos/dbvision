@@ -20,16 +20,24 @@ const file = z
 	.refine((path) => !path.includes("\0"));
 const password = z.string().nullable();
 
+const serverTarget = z.object({
+	engine: serverEngine,
+	...serverFields,
+	ssl: ssl.optional(),
+	password: password.optional(),
+});
+const sqliteTarget = z.object({ engine: z.literal("sqlite"), file });
+
 /** Server engines require host, port, database and user; SQLite requires a file. */
 export const createConnectionSchema = z.discriminatedUnion("engine", [
-	z.object({
-		name,
-		engine: serverEngine,
-		...serverFields,
-		ssl: ssl.optional(),
-		password: password.optional(),
-	}),
-	z.object({ name, engine: z.literal("sqlite"), file }),
+	serverTarget.extend({ name }),
+	sqliteTarget.extend({ name }),
+]);
+
+/** Settings to test before they are saved: a connection without its name. */
+export const testConnectionSchema = z.discriminatedUnion("engine", [
+	serverTarget,
+	sqliteTarget,
 ]);
 
 /**
@@ -46,6 +54,14 @@ export const updateConnectionSchema = z
 		password,
 	})
 	.partial();
+
+/**
+ * The fields of a saved connection to change for one test, as its edit form holds them.
+ * `password` absent reuses the saved password for the same server and login, null without a password, a string with it.
+ */
+export const testSavedConnectionSchema = updateConnectionSchema.omit({
+	name: true,
+});
 
 /** A connection as the API returns it. There is no password field: `hasPassword` replaces it. */
 export const connectionResponseSchema = z.object({
