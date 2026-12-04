@@ -15,5 +15,4 @@ CREATE TABLE `connection` (
 	FOREIGN KEY (`user_id`) REFERENCES `user`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `connection_userId_name_unique` ON `connection` (`user_id`,`name`);--> statement-breakpoint
-CREATE INDEX `connection_userId_idx` ON `connection` (`user_id`);
+CREATE UNIQUE INDEX `connection_userId_name_unique` ON `connection` (`user_id`,`name`);

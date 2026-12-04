@@ -123,7 +123,6 @@ export const connection = sqliteTable(
 	},
 	(table) => [
 		uniqueIndex("connection_userId_name_unique").on(table.userId, table.name),
-		index("connection_userId_idx").on(table.userId),
 	],
 );
 

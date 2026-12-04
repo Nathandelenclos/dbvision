@@ -1,7 +1,7 @@
 {
 	"version": "6",
 	"dialect": "sqlite",
-	"id": "374f314a-ec3a-47d0-af86-705d5df91c6b",
+	"id": "763c0600-c7d8-4b5b-a47d-dbb75b44c4d3",
 	"prevId": "f758bfc8-bc1b-46a9-be7c-33d7d8cc6090",
 	"tables": {
 		"account": {
@@ -224,11 +224,6 @@
 					"name": "connection_userId_name_unique",
 					"columns": ["user_id", "name"],
 					"isUnique": true
-				},
-				"connection_userId_idx": {
-					"name": "connection_userId_idx",
-					"columns": ["user_id"],
-					"isUnique": false
 				}
 			},
 			"foreignKeys": {
