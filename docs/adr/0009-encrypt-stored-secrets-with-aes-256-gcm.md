@@ -74,6 +74,7 @@ The maintainer chose to generate the key rather than refuse to start without the
 ### Follow-up
 - DBV-6 and DBV-20 store secrets only as `SealedSecret` and never return a decrypted secret from the API.
 - Key rotation: accept an old key to open `v1` values, seal new values under a new version, and re-encrypt stored values.
+- Rotation and revocation of the master key are tracked in DBV-40, required before the first release.
 - Document the master key in the backup and restore guide (ADR-0005 follow-up).
 
 ## Links
