@@ -1,10 +1,23 @@
+import tailwindcss from "@tailwindcss/vite";
+import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { configDefaults, defineConfig } from "vitest/config";
 
 const integrationTests = "src/server/**/*.integration.test.ts";
 
 export default defineConfig({
-	plugins: [react()],
+	plugins: [
+		// Must come before react(): it generates the route tree and splits route code.
+		tanstackRouter({
+			target: "react",
+			autoCodeSplitting: true,
+			routesDirectory: "./src/client/routes",
+			generatedRouteTree: "./src/client/routeTree.gen.ts",
+			quoteStyle: "double",
+		}),
+		react(),
+		tailwindcss(),
+	],
 	server: {
 		proxy: { "/api": "http://localhost:3000" },
 	},
@@ -25,7 +38,7 @@ export default defineConfig({
 				test: {
 					name: "client",
 					environment: "jsdom",
-					include: ["src/client/**/*.test.tsx"],
+					include: ["src/client/**/*.test.{ts,tsx}"],
 				},
 			},
 			{

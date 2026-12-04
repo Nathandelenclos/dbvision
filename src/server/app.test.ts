@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
-import { createAuth } from "./auth.ts";
+import { createAuth, isSignUpOpen } from "./auth.ts";
 import { openDatabase } from "./db/index.ts";
 
 const cleanups: (() => void)[] = [];
@@ -30,7 +30,9 @@ function startApp({
 } = {}) {
 	const db = openDatabase(dataDir);
 	cleanups.unshift(() => db.$client.close());
-	return createApp(createAuth(db, { secret, allowSignUp }));
+	return createApp(createAuth(db, { secret, allowSignUp }), () =>
+		isSignUpOpen(db, allowSignUp),
+	);
 }
 
 type App = ReturnType<typeof startApp>;
@@ -185,5 +187,32 @@ describe("secret revocation", () => {
 		const after = startApp({ dataDir, secret: newSecret() });
 
 		expect(await (await getSession(after, cookie)).json()).toBeNull();
+	});
+});
+
+describe("GET /api/sign-up", () => {
+	it("tells visitors sign-up is open while the instance has no user", async () => {
+		const response = await startApp().request("/api/sign-up");
+
+		expect(response.status).toBe(200);
+		expect(await response.json()).toEqual({ open: true });
+	});
+
+	it("tells visitors sign-up is closed once the first user exists", async () => {
+		const app = startApp();
+		await signUp(app, credentials("ada"));
+
+		const response = await app.request("/api/sign-up");
+
+		expect(await response.json()).toEqual({ open: false });
+	});
+
+	it("tells visitors sign-up stays open when the instance allows it", async () => {
+		const app = startApp({ allowSignUp: true });
+		await signUp(app, credentials("ada"));
+
+		const response = await app.request("/api/sign-up");
+
+		expect(await response.json()).toEqual({ open: true });
 	});
 });

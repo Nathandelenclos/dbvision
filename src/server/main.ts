@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
-import { createAuth, loadAuthSecret } from "./auth.ts";
+import { createAuth, isSignUpOpen, loadAuthSecret } from "./auth.ts";
 import { openDatabase } from "./db/index.ts";
 import { withSpa } from "./spa.ts";
 
@@ -10,11 +10,12 @@ import { withSpa } from "./spa.ts";
 const dataDir = process.env.DBVISION_DATA_DIR ?? "./data";
 // Runs pending migrations before the server listens; a failed migration stops startup.
 const db = openDatabase(dataDir);
+const allowSignUp = process.env.DBVISION_ALLOW_SIGNUP === "true";
 const auth = createAuth(db, {
 	secret: loadAuthSecret(dataDir, process.env.BETTER_AUTH_SECRET),
-	allowSignUp: process.env.DBVISION_ALLOW_SIGNUP === "true",
+	allowSignUp,
 });
-const app = createApp(auth);
+const app = createApp(auth, () => isSignUpOpen(db, allowSignUp));
 
 // The built SPA. In development it does not exist: Vite serves the client and proxies /api here.
 const clientDir = fileURLToPath(new URL("../../dist/client/", import.meta.url));
