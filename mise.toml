@@ -1,0 +1,5 @@
+# Kaneo CLI targets the DBVision board on the maintainer's instance.
+# The workspace id is not a secret.
+[env]
+KANEO_PROFILE = "perso"
+KANEO_WORKSPACE = "dgyOhKuSop5onz6mwRUqiGI7ZnslgZra"
