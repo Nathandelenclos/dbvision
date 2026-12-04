@@ -25,6 +25,19 @@ export default defineConfig({
 		outDir: "dist/client",
 	},
 	test: {
+		coverage: {
+			provider: "v8",
+			include: ["src/**/*.{ts,tsx}"],
+			// Testcontainers helpers: test support code, run by the integration suite only.
+			exclude: ["src/server/testing/**"],
+			// Measured on main when coverage was introduced. Raise them, never lower them.
+			thresholds: {
+				statements: 74,
+				branches: 61,
+				functions: 75,
+				lines: 73,
+			},
+		},
 		projects: [
 			{
 				test: {
