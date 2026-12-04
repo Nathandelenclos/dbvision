@@ -29,6 +29,17 @@ it.each([
 	});
 });
 
+it("names the first refused privilege of a dynamic privilege line", async () => {
+	const { client } = session([
+		"GRANT SELECT ON *.* TO `reader`@`%`",
+		"GRANT CONNECTION_ADMIN,SYSTEM_VARIABLES_ADMIN ON *.* TO `reader`@`%`",
+	]);
+	await expect(assertReadOnlyGrants(client)).rejects.toMatchObject({
+		message:
+			"Connect to MySQL with an account without the global CONNECTION_ADMIN privilege",
+	});
+});
+
 it("refuses global grant delegation", async () => {
 	const { client } = session([
 		"GRANT SELECT ON *.* TO `reader`@`%` WITH GRANT OPTION",

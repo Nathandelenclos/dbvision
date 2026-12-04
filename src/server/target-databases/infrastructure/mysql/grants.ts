@@ -19,7 +19,8 @@ function refusedPrivilege(grants: RowDataPacket[]): string | undefined {
 		const match = /^GRANT ([A-Z_, ]+) ON \*\.\* TO (.+)$/u.exec(statement);
 		if (!match) continue;
 		foundGlobalGrant = true;
-		for (const privilege of (match[1] ?? "").split(", ")) {
+		// MySQL lists static privileges with ", " and dynamic ones with ",".
+		for (const privilege of (match[1] ?? "").split(/,\s*/u)) {
 			if (!globalReadPrivileges.has(privilege)) return privilege;
 		}
 		if (match[2]?.endsWith(" WITH GRANT OPTION")) return "GRANT OPTION";
@@ -32,6 +33,8 @@ function refusedPrivilege(grants: RowDataPacket[]): string | undefined {
 	}
 }
 
+// Known limit: START TRANSACTION READ ONLY cannot stop KILL on other sessions of the
+// same account. Give DBVision a dedicated account so only its own sessions are exposed.
 export async function assertReadOnlyGrants(
 	client: PoolConnection,
 ): Promise<void> {
