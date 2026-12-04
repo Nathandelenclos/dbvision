@@ -54,6 +54,43 @@ function addSession(db: MetadataDatabase, userId: string) {
 		.run();
 }
 
+/** Another process holding an open read transaction on the database file. */
+function startReading(dataDir: string) {
+	const reader = new Database(join(dataDir, "dbvision.db"));
+	reader.exec("BEGIN");
+	reader.prepare("SELECT count(*) FROM user").get();
+	return {
+		stop() {
+			reader.exec("COMMIT");
+			reader.close();
+		},
+	};
+}
+
+/** Makes a write fail at once when the file is locked, instead of waiting for the lock. */
+function failInsteadOfWaiting(db: MetadataDatabase) {
+	db.$client.pragma("busy_timeout = 0");
+}
+
+/** A migrations folder whose only migration is invalid SQL. */
+function brokenMigrations() {
+	const migrations = tempDir();
+	mkdirSync(join(migrations, "meta"));
+	const journal = {
+		version: "7",
+		dialect: "sqlite",
+		entries: [
+			{ idx: 0, version: "6", when: 1, tag: "0000_broken", breakpoints: true },
+		],
+	};
+	writeFileSync(
+		join(migrations, "meta", "_journal.json"),
+		JSON.stringify(journal),
+	);
+	writeFileSync(join(migrations, "0000_broken.sql"), "CREATE TABLE broken (");
+	return migrations;
+}
+
 describe("metadata database", () => {
 	it("creates the auth tables in the data directory on first start", () => {
 		const dataDir = join(tempDir(), "data");
@@ -110,38 +147,15 @@ describe("metadata database", () => {
 	it("lets the server write while another process reads", () => {
 		const dataDir = tempDir();
 		const db = openDatabase(dataDir);
-		const reader = new Database(join(dataDir, "dbvision.db"));
-		reader.exec("BEGIN");
-		reader.prepare("SELECT count(*) FROM user").get();
-		db.$client.pragma("busy_timeout = 0");
+		const reader = startReading(dataDir);
+		failInsteadOfWaiting(db);
 
 		expect(() => addUser(db, "ada")).not.toThrow();
-		reader.exec("COMMIT");
-		reader.close();
+		reader.stop();
 		db.$client.close();
 	});
 
 	it("refuses to start when a migration fails", () => {
-		const migrations = tempDir();
-		mkdirSync(join(migrations, "meta"));
-		writeFileSync(
-			join(migrations, "meta", "_journal.json"),
-			JSON.stringify({
-				version: "7",
-				dialect: "sqlite",
-				entries: [
-					{
-						idx: 0,
-						version: "6",
-						when: 1,
-						tag: "0000_broken",
-						breakpoints: true,
-					},
-				],
-			}),
-		);
-		writeFileSync(join(migrations, "0000_broken.sql"), "CREATE TABLE broken (");
-
-		expect(() => openDatabase(tempDir(), migrations)).toThrow();
+		expect(() => openDatabase(tempDir(), brokenMigrations())).toThrow();
 	});
 });
