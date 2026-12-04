@@ -46,7 +46,8 @@ const queries = {
 	schemas: `SELECT n.nspname AS name FROM pg_namespace n WHERE ${userSchema} ORDER BY n.nspname`,
 	tables: `SELECT n.nspname AS schema, c.relname AS name,
 			CASE WHEN c.relkind IN ('v', 'm') THEN 'view' ELSE 'base table' END AS kind,
-			c.reltuples
+			-- -1: never analyzed. PostgreSQL 12-13 report 0 for a partitioned table, which stores no rows.
+			CASE WHEN c.relkind = 'p' AND c.reltuples = 0 THEN -1 ELSE c.reltuples END AS reltuples
 		FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 		WHERE ${userTable}
 		ORDER BY n.nspname, c.relname`,
@@ -122,7 +123,7 @@ export function assembleStructure(rows: CatalogRows): DatabaseStructure {
 			kind,
 			estimatedRows:
 				kind === "base table" && Number.isFinite(reltuples) && reltuples >= 0
-					? reltuples
+					? Math.round(reltuples)
 					: null,
 			columns: [],
 			primaryKey: [],

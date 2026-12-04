@@ -26,6 +26,11 @@ describe("lineAndColumn", () => {
 		["SELECT\rFROM", 7, { line: 2, column: 1 }],
 		["SELECT\n", 7, { line: 2, column: 1 }],
 		["'😀'", 3, { line: 1, column: 4 }],
+		["'😀'", 1, { line: 1, column: 2 }],
+		["SELECT", 100, { line: 1, column: 7 }],
+		["SELECT\nFROM", 100, { line: 2, column: 5 }],
+		["SELECT", -1, { line: 1, column: 1 }],
+		["", 0, { line: 1, column: 1 }],
 	] as const)(
 		"locates the position in %j at offset %i",
 		(sql, offset, position) => {

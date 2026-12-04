@@ -122,6 +122,11 @@ describe("assembleStructure", () => {
 		["base table", 42, 42],
 		["base table", 0, 0],
 		["base table", -1, null],
+		["base table", 41.6, 42],
+		["base table", 0.4, 0],
+		["base table", 3e12, 3e12],
+		["base table", Number.NaN, null],
+		["base table", Number.POSITIVE_INFINITY, null],
 		["view", 42, null],
 	] as const)(
 		"reports the estimate for a %s with reltuples %i as %s",
