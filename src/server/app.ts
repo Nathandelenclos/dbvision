@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { type Auth, requireSession } from "./auth.ts";
 import type { ConnectionCommandDeps } from "./connections/application/commands/create-connection.ts";
@@ -38,6 +39,7 @@ export function createApp({
 					repository: createDrizzleConnectionRepository(db, secretBox),
 					views: createDrizzleConnectionViews(db),
 					supportedEngines,
+					createId: randomUUID,
 				}),
 			)
 	);

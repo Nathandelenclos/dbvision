@@ -1,7 +1,8 @@
-import { and, eq, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { MetadataDatabase } from "../../db/index.ts";
 import { connection as table } from "../../db/schema.ts";
 import type { ConnectionViews } from "../application/queries/connection-views.ts";
+import { ownedConnection } from "./owned-connection.ts";
 
 // The password column is only tested for presence, so a stored secret never leaves the database here.
 const view = {
@@ -36,7 +37,7 @@ export function createDrizzleConnectionViews(
 			return db
 				.select(view)
 				.from(table)
-				.where(and(eq(table.userId, userId), eq(table.id, id)))
+				.where(ownedConnection(userId, id))
 				.get();
 		},
 	};

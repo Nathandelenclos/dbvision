@@ -16,6 +16,7 @@ export interface ConnectionCommandDeps {
 	repository: ConnectionRepository;
 	/** Engines that have a driver adapter. */
 	supportedEngines: () => readonly Engine[];
+	createId: () => string;
 }
 
 /** Saves a new connection for the user and returns its id. */
@@ -24,7 +25,7 @@ export async function createConnection(
 	{ userId, name, password = null, ...fields }: CreateConnection,
 ): Promise<string> {
 	const target = supportedTarget(fields, deps.supportedEngines());
-	const id = crypto.randomUUID();
+	const id = deps.createId();
 	await deps.repository.add(
 		{ id, userId, name, target },
 		// A SQLite file has no password.

@@ -6,12 +6,18 @@ const serverEngine = z.enum(["postgres", "mysql", "mssql"]);
 const engine = z.enum([...serverEngine.options, "sqlite"]);
 const ssl = z.enum(["disable", "require", "verify-full"]);
 const serverFields = {
-	host: z.string().trim().min(1),
+	host: z
+		.string()
+		.trim()
+		.pipe(z.union([z.hostname(), z.ipv6()])),
 	port: z.int().min(1).max(65535),
 	database: z.string().min(1),
 	user: z.string().min(1),
 };
-const file = z.string().min(1);
+const file = z
+	.string()
+	.min(1)
+	.refine((path) => !path.includes("\0"));
 const password = z.string().nullable();
 
 /** Server engines require host, port, database and user; SQLite requires a file. */

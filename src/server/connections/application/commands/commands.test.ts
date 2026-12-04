@@ -26,25 +26,28 @@ function start() {
 	const connections = new Map<string, Connection>();
 	const passwords = new Map<string, string | null>();
 	const repository: ConnectionRepository = {
-		async find(userId, id) {
-			const found = connections.get(id);
-			return found?.userId === userId ? found : undefined;
-		},
 		async add(connection, password) {
 			connections.set(connection.id, connection);
 			passwords.set(connection.id, password);
 		},
-		async update(connection, password) {
-			connections.set(connection.id, connection);
-			if (password !== undefined) passwords.set(connection.id, password);
+		async update(userId, id, change) {
+			const current = connections.get(id);
+			if (!current || current.userId !== userId) return false;
+			const { connection, password } = change(current);
+			connections.set(id, connection);
+			if (password !== undefined) passwords.set(id, password);
+			return true;
 		},
 		async remove(userId, id) {
-			return (await this.find(userId, id)) ? connections.delete(id) : false;
+			if (connections.get(id)?.userId !== userId) return false;
+			passwords.delete(id);
+			return connections.delete(id);
 		},
 	};
 	const deps = {
 		repository,
 		supportedEngines: () => ["postgres", "sqlite"] as const,
+		createId: () => "connection-id",
 	};
 	return { deps, connections, passwords };
 }
@@ -66,6 +69,7 @@ describe("creating a connection", () => {
 			name: "Shop",
 			target: shop,
 		});
+		expect(id).toBe("connection-id");
 		expect(passwords.get(id)).toBe(password);
 	});
 
@@ -121,6 +125,20 @@ describe("updating a connection", () => {
 		});
 		return { ...started, id };
 	}
+
+	it("keeps both changes when independent patches overlap", async () => {
+		const { deps, connections, id } = await saved();
+
+		await Promise.all([
+			updateConnection(deps, { userId: "ada", id, name: "Renamed" }),
+			updateConnection(deps, { userId: "ada", id, host: "replica.internal" }),
+		]);
+
+		expect(connections.get(id)).toMatchObject({
+			name: "Renamed",
+			target: { host: "replica.internal" },
+		});
+	});
 
 	it("changes the given fields and keeps the others, password included", async () => {
 		const { deps, connections, passwords, id } = await saved();

@@ -1,4 +1,5 @@
 import { type Context, Hono } from "hono";
+import { HTTPException } from "hono/http-exception";
 import { validator } from "hono/validator";
 import type { z } from "zod";
 import type { SessionVariables } from "../../auth.ts";
@@ -34,7 +35,11 @@ export function connectionRoutes(
 				return c.json({ error: error.message }, 400);
 			if (error instanceof ConnectionNameTakenError)
 				return c.json({ error: error.message }, 409);
-			throw error;
+			if (error instanceof HTTPException && error.status === 400)
+				return c.text("Malformed JSON in request body", 400);
+			// An unexpected error can include credentials in its message or cause.
+			console.error("Connection request failed");
+			return c.json({ error: "Internal Server Error" }, 500);
 		})
 		.get("/", async (c) => {
 			const views = await listConnections(deps, { userId: c.get("user").id });

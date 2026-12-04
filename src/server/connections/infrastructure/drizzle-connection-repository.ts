@@ -1,4 +1,3 @@
-import { and, eq } from "drizzle-orm";
 import type { createSecretBox } from "../../crypto/secret-box.ts";
 import type { MetadataDatabase } from "../../db/index.ts";
 import { connection as table } from "../../db/schema.ts";
@@ -8,6 +7,7 @@ import {
 	toTarget,
 } from "../domain/connection.ts";
 import type { ConnectionRepository } from "../domain/connection-repository.ts";
+import { ownedConnection } from "./owned-connection.ts";
 
 type SecretSealer = Pick<ReturnType<typeof createSecretBox>, "seal">;
 
@@ -16,9 +16,6 @@ export function createDrizzleConnectionRepository(
 	db: MetadataDatabase,
 	secretBox: SecretSealer,
 ): ConnectionRepository {
-	const owned = (userId: string, id: string) =>
-		and(eq(table.userId, userId), eq(table.id, id));
-
 	// Every engine column is written, so a change of engine clears the fields of the previous one.
 	const columns = ({ name, target }: Connection) => ({
 		name,
@@ -44,33 +41,6 @@ export function createDrizzleConnectionRepository(
 		password == null ? password : secretBox.seal(password);
 
 	return {
-		async find(userId, id) {
-			const row = db
-				.select({
-					id: table.id,
-					userId: table.userId,
-					name: table.name,
-					engine: table.engine,
-					host: table.host,
-					port: table.port,
-					database: table.database,
-					user: table.username,
-					ssl: table.ssl,
-					file: table.file,
-				})
-				.from(table)
-				.where(owned(userId, id))
-				.get();
-			return (
-				row && {
-					id: row.id,
-					userId: row.userId,
-					name: row.name,
-					target: toTarget(row),
-				}
-			);
-		},
-
 		async add(connection, password) {
 			const { id, userId, name } = connection;
 			unlessNameTaken(name, () =>
@@ -86,20 +56,49 @@ export function createDrizzleConnectionRepository(
 			);
 		},
 
-		async update(connection, password) {
-			const { id, userId, name } = connection;
-			unlessNameTaken(name, () =>
-				db
-					.update(table)
-					// Drizzle leaves a column out of the update when its value is undefined.
-					.set({ ...columns(connection), password: sealed(password) })
-					.where(owned(userId, id))
-					.run(),
+		async update(userId, id, change) {
+			const owned = ownedConnection(userId, id);
+			return db.transaction(
+				(tx) => {
+					const row = tx
+						.select({
+							name: table.name,
+							engine: table.engine,
+							host: table.host,
+							port: table.port,
+							database: table.database,
+							user: table.username,
+							ssl: table.ssl,
+							file: table.file,
+						})
+						.from(table)
+						.where(owned)
+						.get();
+					if (!row) return false;
+					const { connection, password } = change({
+						id,
+						userId,
+						name: row.name,
+						target: toTarget(row),
+					});
+					unlessNameTaken(connection.name, () =>
+						tx
+							.update(table)
+							// Drizzle leaves a column out of the update when its value is undefined.
+							.set({ ...columns(connection), password: sealed(password) })
+							.where(owned)
+							.run(),
+					);
+					return true;
+				},
+				{ behavior: "immediate" },
 			);
 		},
 
 		async remove(userId, id) {
-			return db.delete(table).where(owned(userId, id)).run().changes > 0;
+			return (
+				db.delete(table).where(ownedConnection(userId, id)).run().changes > 0
+			);
 		},
 	};
 }

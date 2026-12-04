@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import Database from "better-sqlite3";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createSecretBox, type SealedSecret } from "../../crypto/secret-box.ts";
 import {
 	type App,
@@ -32,12 +32,12 @@ function newPassword() {
 }
 
 /** The API with PostgreSQL and SQLite drivers, open to several users, and a view of what it stores. */
-function start() {
+function start(seal?: ReturnType<typeof createSecretBox>["seal"]) {
 	const dataDir = newDataDir();
 	const secretBox = createSecretBox(randomBytes(32));
 	const app = startApp({
 		dataDir,
-		secretBox,
+		secretBox: seal ? { ...secretBox, seal } : secretBox,
 		allowSignUp: true,
 		supportedEngines: () => ["postgres", "sqlite"],
 	});
@@ -194,6 +194,20 @@ describe("connections API", () => {
 			]);
 		});
 
+		it("refuses a NUL in a SQLite file name", async () => {
+			const { app } = start();
+			const cookie = await signedIn(app);
+			const response = await send(
+				app,
+				"POST",
+				api,
+				{ ...notes, file: "notes\0.db" },
+				cookie,
+			);
+
+			expect(response.status).toBe(400);
+		});
+
 		it("refuses an engine that has no driver", async () => {
 			const { app } = start();
 			const cookie = await signedIn(app);
@@ -213,6 +227,41 @@ describe("connections API", () => {
 			expect(
 				await (await send(app, "GET", api, undefined, cookie)).json(),
 			).toEqual([]);
+		});
+
+		it("refuses SQLite when the production registry has no adapter", async () => {
+			const app = startApp();
+			const cookie = await signedIn(app);
+
+			const response = await send(app, "POST", api, notes, cookie);
+
+			expect(response.status).toBe(400);
+			expect(await response.json()).toEqual({
+				error: "No database driver is available for sqlite.",
+			});
+		});
+
+		it.each([
+			["host", "https://db.internal/path"],
+			["port", 0],
+			["port", 65536],
+			["name", "x".repeat(101)],
+		])("rejects an invalid %s at the boundary", async (field, value) => {
+			const { app } = start();
+			const cookie = await signedIn(app);
+
+			const response = await send(
+				app,
+				"POST",
+				api,
+				{ ...shop, [field]: value },
+				cookie,
+			);
+
+			expect(response.status).toBe(400);
+			expect((await response.json()).issues).toEqual([
+				{ path: [field], message: expect.any(String) },
+			]);
 		});
 
 		it("refuses an engine it does not know", async () => {
@@ -571,6 +620,9 @@ describe("connections API", () => {
 			);
 
 			expect(response.status).toBe(404);
+			const missing = await send(app, method, `${api}/missing`, body, grace);
+			expect(missing.status).toBe(404);
+			expect(await response.text()).toBe(await missing.text());
 			expect(await get(app, ada, created.id)).toEqual(created);
 			expect(open(storedPassword(created.id) as SealedSecret)).toBe(password);
 		});
@@ -592,6 +644,29 @@ describe("connections API", () => {
 	});
 
 	describe("passwords", () => {
+		it("does not log or return a raw sealing error", async () => {
+			const log = vi.spyOn(console, "error").mockImplementation(() => {});
+			onTestFinished(() => log.mockRestore());
+			const { app } = start((value) => {
+				throw new Error(value);
+			});
+			const cookie = await signedIn(app);
+			const password = newPassword();
+
+			const response = await send(
+				app,
+				"POST",
+				api,
+				{ ...shop, password },
+				cookie,
+			);
+
+			expect(response.status).toBe(500);
+			expect((await response.text()).includes(password)).toBe(false);
+			expect(
+				log.mock.calls.flat().some((value) => String(value).includes(password)),
+			).toBe(false);
+		});
 		it("are stored sealed by the secret box", async () => {
 			const { app, storedPassword, open } = start();
 			const password = newPassword();
