@@ -1,6 +1,12 @@
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Session, sessionQuery, signUpOpenQuery } from "./auth/client.ts";
 import { App, createAppRouter } from "./router.tsx";
@@ -18,6 +24,17 @@ afterEach(() => {
 });
 
 const ada = { user: { email: "ada@example.com" } } as Session;
+
+/** Makes every request get this answer from the server. */
+function serverAnswers(status: number, body: unknown = {}) {
+	fetchMock.mockImplementation(
+		async () =>
+			new Response(JSON.stringify(body), {
+				status,
+				headers: { "Content-Type": "application/json" },
+			}),
+	);
+}
 
 /** Opens `path` with the server answers already known. `signUpOpen: null` leaves it to ask the server. */
 function visit(
@@ -62,6 +79,28 @@ describe("protected pages", () => {
 			await screen.findByRole("heading", { name: "DBVision" }),
 		).toBeDefined();
 		expect(screen.getByText("Signed in as ada@example.com")).toBeDefined();
+	});
+});
+
+describe("sign-in page", () => {
+	it("tells the user their email or password is wrong", async () => {
+		serverAnswers(401, {
+			code: "INVALID_EMAIL_OR_PASSWORD",
+			message: "Invalid email or password",
+		});
+		visit("/login");
+
+		fireEvent.change(await screen.findByLabelText("Email"), {
+			target: { value: "ada@example.com" },
+		});
+		fireEvent.change(screen.getByLabelText("Password"), {
+			target: { value: "wrong horse" },
+		});
+		fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+		expect((await screen.findByRole("alert")).textContent).toBe(
+			"Wrong email or password.",
+		);
 	});
 });
 
