@@ -1,0 +1,63 @@
+name: Bug report
+description: Something in DBVision does not work as expected.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One issue, one problem. For a security issue, do not open a public issue: use [private vulnerability reporting](https://github.com/Nathandelenclos/dbvision/security/advisories/new).
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: What happens now. Include error messages and logs, without secrets.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Connect to a PostgreSQL database
+        2. Open the schema view
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: need
+    attributes:
+      label: Need
+      description: What you expected to happen instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: DBVision version
+      placeholder: v0.3.1
+    validations:
+      required: true
+  - type: input
+    id: database
+    attributes:
+      label: Database engine and version
+      placeholder: PostgreSQL 17
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance-criteria
+    attributes:
+      label: Acceptance criteria
+      description: Observable results that show the bug is fixed, one behaviour per line, including edge cases.
+      placeholder: |
+        - Opening the schema view of a database with 500 tables lists all of them.
+        - A table name with a quote character is displayed unchanged.
+  - type: textarea
+    id: depends-on
+    attributes:
+      label: Depends on
+      description: Issues that must be merged first, as `#123`. Leave empty if none.
+  - type: textarea
+    id: touched-areas
+    attributes:
+      label: Touched areas
+      description: Features, folders or modules this change is likely to touch, if you know them.
