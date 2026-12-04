@@ -13,7 +13,12 @@ type Located = { schema: string; table: string };
 /** Catalog rows, one query each, as `readCatalog` returns them. */
 export interface CatalogRows {
 	schemas: { name: string }[];
-	tables: { schema: string; name: string; kind: Table["kind"] }[];
+	tables: {
+		schema: string;
+		name: string;
+		kind: Table["kind"];
+		reltuples: number;
+	}[];
 	columns: (Located & Column)[];
 	indexes: (Located & Index & { primary: boolean })[];
 	foreignKeys: (Located & {
@@ -40,7 +45,8 @@ const columnNames = (keys: string, table: string) =>
 const queries = {
 	schemas: `SELECT n.nspname AS name FROM pg_namespace n WHERE ${userSchema} ORDER BY n.nspname`,
 	tables: `SELECT n.nspname AS schema, c.relname AS name,
-			CASE WHEN c.relkind IN ('v', 'm') THEN 'view' ELSE 'base table' END AS kind
+			CASE WHEN c.relkind IN ('v', 'm') THEN 'view' ELSE 'base table' END AS kind,
+			c.reltuples
 		FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 		WHERE ${userTable}
 		ORDER BY n.nspname, c.relname`,
@@ -110,10 +116,14 @@ export function assembleStructure(rows: CatalogRows): DatabaseStructure {
 	const key = (schema: string, table: string) =>
 		JSON.stringify([schema, table]);
 
-	for (const { schema, name, kind } of rows.tables) {
+	for (const { schema, name, kind, reltuples } of rows.tables) {
 		const table: Table = {
 			name,
 			kind,
+			estimatedRows:
+				kind === "base table" && Number.isFinite(reltuples) && reltuples >= 0
+					? reltuples
+					: null,
 			columns: [],
 			primaryKey: [],
 			indexes: [],

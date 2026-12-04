@@ -67,6 +67,8 @@ export interface Table {
 	name: string;
 	/** Base tables include partitioned and foreign tables; views include materialized views. */
 	kind: "base table" | "view";
+	/** Non-negative row estimate, or null when unavailable or for a view. */
+	estimatedRows: number | null;
 	columns: Column[];
 	/** Column names in key order; empty when the table has none. */
 	primaryKey: string[];
