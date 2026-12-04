@@ -48,6 +48,7 @@ jobs:
           # Untrusted text: read through env, never interpolated into the script.
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
+          COMMIT_COUNT: ${{ github.event.pull_request.commits }}
         run: |
           # Latest approval this workflow recorded on the head commit (statuses are newest first).
           # It is bound to the base branch through its description.
@@ -69,8 +70,8 @@ jobs:
             export SCRIPTS_CHANGED=true
           fi
           gh pr diff "$PR" --repo "$REPO" > "$RUNNER_TEMP/pr.diff"
-          # One JSON-encoded message per line. The API lists at most 250 commits;
-          # the title and body still decide the squash commit.
+          # One JSON-encoded message per line. The script fails closed when it reads fewer
+          # than COMMIT_COUNT messages (the API lists at most 250 commits).
           gh api "repos/$REPO/pulls/$PR/commits" --paginate --jq '.[].commit.message | @json' > "$RUNNER_TEMP/commits.jsonl"
           export COMMITS_FILE="$RUNNER_TEMP/commits.jsonl"
           node .github/scripts/risk-gate.ts < "$RUNNER_TEMP/pr.diff"

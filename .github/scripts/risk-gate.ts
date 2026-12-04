@@ -1,5 +1,5 @@
 // Lists the changes in a pull request diff that need the `human-approved` label.
-// Usage: gh pr diff <number> | PR_TITLE=… PR_BODY=… COMMITS_FILE=… SCRIPTS_CHANGED=… ACTION=… LABEL=… LABEL_PRESENT=… APPROVED_FOR_HEAD=… SENDER_IS_OWNER=… node .github/scripts/risk-gate.ts
+// Usage: gh pr diff <number> | PR_TITLE=… PR_BODY=… COMMITS_FILE=… COMMIT_COUNT=… SCRIPTS_CHANGED=… ACTION=… LABEL=… LABEL_PRESENT=… APPROVED_FOR_HEAD=… SENDER_IS_OWNER=… node .github/scripts/risk-gate.ts
 import { appendFileSync, readFileSync } from "node:fs";
 
 // Keep in sync with "Risk gate" in docs/development/workflow.md.
@@ -213,6 +213,8 @@ if (import.meta.main) {
 	if (!action) throw new Error("ACTION must be set");
 	if (!title) throw new Error("PR_TITLE must be set");
 	if (!commitsFile) throw new Error("COMMITS_FILE must be set");
+	const commitCount = process.env.COMMIT_COUNT ?? "";
+	if (!/^\d+$/.test(commitCount)) throw new Error("COMMIT_COUNT must be set");
 	const risks = findRisks(
 		parseDiff(readFileSync(0, "utf8")),
 		flag("SCRIPTS_CHANGED"),
@@ -228,6 +230,12 @@ if (import.meta.main) {
 		commitMessages,
 	);
 	if (breaking) risks.push(breaking);
+	// The commits API lists at most 250 commits; a push during the run also changes the count.
+	if (commitMessages.length !== Number(commitCount)) {
+		risks.push(
+			`read ${commitMessages.length} of ${commitCount} commits: the gate cannot check them`,
+		);
+	}
 	const decision = decide(risks, {
 		action,
 		label: process.env.LABEL ?? "",
