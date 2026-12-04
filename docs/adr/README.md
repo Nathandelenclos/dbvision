@@ -14,6 +14,7 @@ One file per durable decision that is costly to undo: `docs/adr/NNNN-title-in-ke
 | [0008](0008-require-up-to-date-branches-with-auto-merge.md) | Require up-to-date branches with auto-merge | Accepted |
 | [0009](0009-encrypt-stored-secrets-with-aes-256-gcm.md) | Encrypt stored secrets with AES-256-GCM | Accepted |
 | [0010](0010-access-target-databases-through-a-driver-port.md) | Access target databases through a driver port | Accepted |
+| [0012](0012-restrict-sqlite-connections-to-files-under-one-directory.md) | Restrict SQLite connections to files under one directory | Proposed |
 
 ## Lifecycle
 
