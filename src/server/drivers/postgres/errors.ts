@@ -1,3 +1,4 @@
+import pg from "pg";
 import { DriverError, type DriverErrorCode } from "../errors.ts";
 
 // Node.js socket and DNS errors raised before PostgreSQL answers.
@@ -45,4 +46,19 @@ function codeOf(code: string): DriverErrorCode {
 		default:
 			return "other";
 	}
+}
+
+/**
+ * True for what `pg` rejects with when the database or the network fails: a DatabaseError
+ * from the server, a plain Error for protocol failures, or a socket error (an AggregateError
+ * when every address of a host refuses). Any other error, such as a TypeError or a
+ * RangeError, is a bug in DBVision and must not pass for an engine error.
+ */
+export function isDatabaseFailure(error: unknown): boolean {
+	if (error instanceof pg.DatabaseError) return true;
+	if (!(error instanceof Error)) return false;
+	return (
+		error.constructor === Error ||
+		("code" in error && networkErrors.has(String(error.code)))
+	);
 }
