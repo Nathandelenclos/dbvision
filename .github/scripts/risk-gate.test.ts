@@ -52,15 +52,21 @@ describe("risk gate", () => {
 			label: "",
 			labelPresent: false,
 			approvedForHead: false,
-			baseChanged: false,
+			senderIsOwner: false,
 			...overrides,
+		});
+		const ownerAddsLabel = event({
+			action: "labeled",
+			label: "human-approved",
+			labelPresent: true,
+			senderIsOwner: true,
 		});
 
 		it("passes a routine change without approval", () => {
 			expect(decide(routine, event())).toMatchObject({
 				pass: true,
 				removeLabel: false,
-				approval: null,
+				recordApproval: false,
 			});
 		});
 
@@ -71,20 +77,28 @@ describe("risk gate", () => {
 			});
 		});
 
-		it("approves the reviewed commit when the maintainer adds the label", () => {
-			expect(
-				decide(
-					risks,
-					event({
-						action: "labeled",
-						label: "human-approved",
-						labelPresent: true,
-					}),
-				),
-			).toMatchObject({ pass: true, removeLabel: false, approval: "success" });
+		it("approves the reviewed commit when the owner adds the label", () => {
+			expect(decide(risks, ownerAddsLabel)).toMatchObject({
+				pass: true,
+				removeLabel: false,
+				recordApproval: true,
+			});
 		});
 
-		it("keeps the approval for later events on the same commit", () => {
+		it("refuses a label added by someone other than the owner", () => {
+			const decision = decide(risks, {
+				...ownerAddsLabel,
+				senderIsOwner: false,
+			});
+			expect(decision).toMatchObject({
+				pass: false,
+				removeLabel: true,
+				recordApproval: false,
+			});
+			expect(decision.messages.at(-1)).toContain("only the repository owner");
+		});
+
+		it("keeps the approval for later events on the same commit and base", () => {
 			expect(
 				decide(
 					risks,
@@ -95,7 +109,11 @@ describe("risk gate", () => {
 						approvedForHead: true,
 					}),
 				),
-			).toMatchObject({ pass: true, removeLabel: false, approval: null });
+			).toMatchObject({
+				pass: true,
+				removeLabel: false,
+				recordApproval: false,
+			});
 		});
 
 		it("removes the label and fails when new commits touch a risky path", () => {
@@ -103,42 +121,19 @@ describe("risk gate", () => {
 				risks,
 				event({ action: "synchronize", labelPresent: true }),
 			);
-			expect(decision).toMatchObject({
-				pass: false,
-				removeLabel: true,
-				approval: null,
-			});
-			expect(decision.messages.at(-1)).toContain("it is removed");
+			expect(decision).toMatchObject({ pass: false, removeLabel: true });
+			expect(decision.messages.at(-1)).toContain(
+				"other commits or another base",
+			);
 		});
 
-		it("fails closed when a label is present but no approval was recorded for the head", () => {
+		it("fails closed when the label is present but no approval matches the head and base", () => {
 			expect(
-				decide(
-					risks,
-					event({
-						action: "labeled",
-						label: "documentation",
-						labelPresent: true,
-					}),
-				),
+				decide(risks, event({ action: "edited", labelPresent: true })),
 			).toMatchObject({ pass: false, removeLabel: true });
 		});
 
-		it("revokes the approval when the base branch changes", () => {
-			expect(
-				decide(
-					risks,
-					event({
-						action: "edited",
-						labelPresent: true,
-						approvedForHead: true,
-						baseChanged: true,
-					}),
-				),
-			).toMatchObject({ pass: false, removeLabel: true, approval: "failure" });
-		});
-
-		it("revokes the approval when the maintainer removes the label", () => {
+		it("fails once the label is removed, even with an approval on the head", () => {
 			expect(
 				decide(
 					risks,
@@ -148,7 +143,7 @@ describe("risk gate", () => {
 						approvedForHead: true,
 					}),
 				),
-			).toMatchObject({ pass: false, removeLabel: false, approval: "failure" });
+			).toMatchObject({ pass: false, removeLabel: false });
 		});
 
 		it("keeps the label on a routine change", () => {

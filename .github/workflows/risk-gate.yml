@@ -38,7 +38,8 @@ jobs:
           ACTION: ${{ github.event.action }}
           LABEL: ${{ github.event.label.name }}
           LABEL_PRESENT: ${{ contains(github.event.pull_request.labels.*.name, 'human-approved') }}
-          BASE_CHANGED: ${{ github.event.changes.base != null }}
+          SENDER_IS_OWNER: ${{ github.event.sender.login == github.repository_owner }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
@@ -46,9 +47,10 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           # Latest approval this workflow recorded on the head commit (statuses are newest first).
+          # It is bound to the base branch through its description.
           approval=$(gh api "repos/$REPO/commits/$HEAD_SHA/statuses" \
-            --jq '[.[] | select(.context == "human-approved" and .creator.login == "github-actions[bot]")][0].state // ""')
-          if [ "$approval" = success ]; then
+            --jq '[.[] | select(.context == "human-approved" and .creator.login == "github-actions[bot]")][0] | "\(.state)|\(.description)"')
+          if [ "$approval" = "success|Approved for base $BASE_REF" ]; then
             export APPROVED_FOR_HEAD=true
           else
             export APPROVED_FOR_HEAD=false
@@ -66,21 +68,16 @@ jobs:
           gh pr diff "$PR" --repo "$REPO" > "$RUNNER_TEMP/pr.diff"
           node .github/scripts/risk-gate.ts < "$RUNNER_TEMP/pr.diff"
       - name: Record the approval on the head commit
-        if: always() && steps.gate.outputs.approval != ''
+        if: always() && steps.gate.outputs.record-approval == 'true'
         shell: bash
         env:
-          STATE: ${{ steps.gate.outputs.approval }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: |
-          if [ "$STATE" = success ]; then
-            description="Approved by the maintainer for this commit"
-          else
-            description="Approval revoked"
-          fi
-          gh api -X POST "repos/$REPO/statuses/$HEAD_SHA" -f state="$STATE" -f context=human-approved \
-            -f description="$description" > /dev/null || {
+          gh api -X POST "repos/$REPO/statuses/$HEAD_SHA" -f state=success -f context=human-approved \
+            -f description="Approved for base $BASE_REF" > /dev/null || {
             echo "::error::Could not record the approval status (read-only token?). Add the human-approved label again."
             exit 1
           }

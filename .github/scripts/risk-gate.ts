@@ -1,5 +1,5 @@
 // Lists the changes in a pull request diff that need the `human-approved` label.
-// Usage: gh pr diff <number> | SCRIPTS_CHANGED=… ACTION=… LABEL=… LABEL_PRESENT=… APPROVED_FOR_HEAD=… BASE_CHANGED=… node .github/scripts/risk-gate.ts
+// Usage: gh pr diff <number> | SCRIPTS_CHANGED=… ACTION=… LABEL=… LABEL_PRESENT=… APPROVED_FOR_HEAD=… SENDER_IS_OWNER=… node .github/scripts/risk-gate.ts
 import { appendFileSync, readFileSync } from "node:fs";
 
 // Keep in sync with "Risk gate" in docs/development/workflow.md.
@@ -77,40 +77,35 @@ export type Event = {
 	action: string;
 	// Label added or removed by a labeled or unlabeled event, else "".
 	label: string;
+	// The label is on the pull request now.
 	labelPresent: boolean;
-	// The workflow recorded a successful approval status on the head commit.
+	// The head commit carries this workflow's approval status for the current base branch.
 	approvedForHead: boolean;
-	baseChanged: boolean;
+	// The event was sent by the repository owner, the maintainer.
+	senderIsOwner: boolean;
 };
 
 export type Decision = {
 	pass: boolean;
 	removeLabel: boolean;
-	// Approval status to record on the head commit, if any.
-	approval: "success" | "failure" | null;
+	// Record an approval status on the head commit.
+	recordApproval: boolean;
 	messages: string[];
 };
 
-// The label approves the commit the maintainer reviewed: the approval is recorded as a
-// commit status on that head, so new commits, a new base or a missed run never inherit it.
+// A risky PR passes only while the label is present AND the head commit carries an approval
+// recorded for the current base when the maintainer added the label. New commits or a new
+// base void it, whatever happened to earlier runs.
 export function decide(risks: string[], event: Event): Decision {
-	let approved = event.approvedForHead;
-	let approval: Decision["approval"] = null;
-	if (event.label === APPROVAL_LABEL && event.action === "labeled") {
-		approved = true;
-		approval = "success";
-	} else if (
-		(event.label === APPROVAL_LABEL && event.action === "unlabeled") ||
-		(event.action === "edited" && event.baseChanged)
-	) {
-		approved = false;
-		approval = "failure";
-	}
+	const addedNow = event.action === "labeled" && event.label === APPROVAL_LABEL;
+	const recordApproval = addedNow && event.senderIsOwner;
+	const approved =
+		event.labelPresent && (event.approvedForHead || recordApproval);
 	if (risks.length === 0) {
 		return {
 			pass: true,
 			removeLabel: false,
-			approval,
+			recordApproval,
 			messages: ["No risky change."],
 		};
 	}
@@ -118,7 +113,7 @@ export function decide(risks: string[], event: Event): Decision {
 		return {
 			pass: true,
 			removeLabel: false,
-			approval,
+			recordApproval,
 			messages: [
 				"Risky changes approved with the human-approved label for this commit.",
 			],
@@ -126,20 +121,24 @@ export function decide(risks: string[], event: Event): Decision {
 	}
 	const errors = risks.map((risk) => `::error::${risk}`);
 	if (event.labelPresent) {
+		const reason =
+			addedNow && !event.senderIsOwner
+				? "only the repository owner can approve"
+				: "it was given for other commits or another base";
 		return {
 			pass: false,
 			removeLabel: true,
-			approval,
+			recordApproval,
 			messages: [
 				...errors,
-				"::error::The human-approved label was given for other commits or another base: it is removed. The maintainer must review the changes and add the label again.",
+				`::error::The human-approved label is removed: ${reason}. The maintainer must review the changes and add the label again.`,
 			],
 		};
 	}
 	return {
 		pass: false,
 		removeLabel: false,
-		approval,
+		recordApproval,
 		messages: [
 			...errors,
 			"These changes need the maintainer's human-approved label.",
@@ -167,13 +166,13 @@ if (import.meta.main) {
 		label: process.env.LABEL ?? "",
 		labelPresent: flag("LABEL_PRESENT"),
 		approvedForHead: flag("APPROVED_FOR_HEAD"),
-		baseChanged: flag("BASE_CHANGED"),
+		senderIsOwner: flag("SENDER_IS_OWNER"),
 	});
 	for (const message of decision.messages) console.log(message);
 	if (process.env.GITHUB_OUTPUT) {
 		appendFileSync(
 			process.env.GITHUB_OUTPUT,
-			`remove-label=${decision.removeLabel}\napproval=${decision.approval ?? ""}\n`,
+			`remove-label=${decision.removeLabel}\nrecord-approval=${decision.recordApproval}\n`,
 		);
 	}
 	if (!decision.pass) process.exitCode = 1;

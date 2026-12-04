@@ -75,7 +75,7 @@ Required checks: `gate` (aggregates CI jobs), `pr-title` (`amannn/action-semanti
 - changes release configuration;
 - declares a breaking change (`type!:` or `BREAKING CHANGE:`).
 
-The label approves the commit the maintainer reviewed: when it is added, `risk-gate` records a `human-approved` commit status on the PR head, and a risky PR passes only when the current head carries that status. New commits, including an automatic rebase, or a change of base branch void the approval: `risk-gate` removes the label and fails until the maintainer reviews the changes and adds it again.
+The label approves the commit the maintainer reviewed. When the repository owner adds it, `risk-gate` records a `human-approved` commit status on the PR head for the current base branch. A risky PR passes only while the label is present and its head carries that status for its base. New commits, including an automatic rebase, or a new base void the approval: `risk-gate` removes the label and fails until the maintainer reviews the changes and adds it again. The label and the status defend against fork contributors and stale approvals; anyone with write access to the repository can still add both.
 
 CI also fails when a test file is deleted, when `.skip` or `.only` appears, or when diff coverage drops below the threshold. The `autofix` agent cannot edit `.github/**` nor test configuration.
 
