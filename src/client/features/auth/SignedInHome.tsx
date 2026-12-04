@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { Button } from "../../components/ui/button.tsx";
 import { authClient, sessionQuery } from "./client.ts";
@@ -36,6 +36,9 @@ export function SignedInHome({ email }: { email: string }) {
 				</p>
 			)}
 			<p>Explore any database: schema, data and SQL.</p>
+			<Button asChild className="justify-self-start">
+				<Link to="/connections">Connections</Link>
+			</Button>
 			<p className="text-sm text-muted-foreground">Signed in as {email}</p>
 		</main>
 	);

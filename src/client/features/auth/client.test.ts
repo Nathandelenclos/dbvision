@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { RequestError, retryTransient } from "./client.ts";
+import { RequestError } from "../../lib/request-error.ts";
+import { retryTransient } from "./client.ts";
 
 describe("when a request to the server fails", () => {
 	it("tries again after a network failure", () => {
