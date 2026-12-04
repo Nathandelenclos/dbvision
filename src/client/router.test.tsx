@@ -83,24 +83,51 @@ describe("protected pages", () => {
 });
 
 describe("sign-in page", () => {
-	it("tells the user their email or password is wrong", async () => {
+	function signIn(email: string, password: string) {
+		fireEvent.change(screen.getByLabelText("Email"), {
+			target: { value: email },
+		});
+		fireEvent.change(screen.getByLabelText("Password"), {
+			target: { value: password },
+		});
+		fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+	}
+
+	it("takes a user with the right password to the page they asked for", async () => {
+		fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+			const url = input instanceof Request ? input.url : String(input);
+			const body = url.includes("/sign-in/")
+				? { redirect: false, token: "session-token", user: ada.user }
+				: { session: { userId: "ada" }, user: ada.user };
+			return Response.json(body);
+		});
+		const router = visit("/login?redirect=%2F%3Ftab%3Drecent");
+
+		await screen.findByRole("heading", { name: "Sign in to DBVision" });
+		signIn("ada@example.com", "correct horse");
+
+		expect(
+			await screen.findByText("Signed in as ada@example.com"),
+		).toBeDefined();
+		expect(router.state.location.pathname).toBe("/");
+		expect(router.state.location.search).toEqual({ tab: "recent" });
+	});
+
+	it("tells the user their email or password is wrong and keeps them out", async () => {
 		serverAnswers(401, {
 			code: "INVALID_EMAIL_OR_PASSWORD",
 			message: "Invalid email or password",
 		});
-		visit("/login");
+		const router = visit("/login?redirect=%2F");
 
-		fireEvent.change(await screen.findByLabelText("Email"), {
-			target: { value: "ada@example.com" },
-		});
-		fireEvent.change(screen.getByLabelText("Password"), {
-			target: { value: "wrong horse" },
-		});
-		fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+		await screen.findByRole("heading", { name: "Sign in to DBVision" });
+		signIn("ada@example.com", "wrong horse");
 
 		expect((await screen.findByRole("alert")).textContent).toBe(
 			"Wrong email or password.",
 		);
+		expect(router.state.location.pathname).toBe("/login");
+		expect(screen.queryByText(/Signed in as/)).toBeNull();
 	});
 });
 
