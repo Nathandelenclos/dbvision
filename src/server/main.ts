@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
 import { createAuth, isSignUpOpen, loadAuthSecret } from "./auth.ts";
+import { loadMasterKey } from "./crypto/master-key.ts";
 import { openDatabase } from "./db/index.ts";
 import { withSpa } from "./spa.ts";
 
@@ -15,6 +16,9 @@ const auth = createAuth(db, {
 	secret: loadAuthSecret(dataDir, process.env.BETTER_AUTH_SECRET),
 	allowSignUp,
 });
+// Generates or checks the key that encrypts stored secrets, so a bad key stops startup.
+// No secret is stored yet: DBV-6 and DBV-20 pass this key to createSecretBox.
+loadMasterKey(dataDir, process.env.DBVISION_MASTER_KEY);
 const app = createApp(auth, () => isSignUpOpen(db, allowSignUp));
 
 // The built SPA. In development it does not exist: Vite serves the client and proxies /api here.
