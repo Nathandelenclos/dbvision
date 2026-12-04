@@ -27,6 +27,8 @@ jobs:
         with:
           node-version-file: .node-version
       - name: Check changed files
+        # Explicit bash adds pipefail: a failed gh call must fail the gate.
+        shell: bash
         env:
           APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'human-approved') }}
           GH_TOKEN: ${{ github.token }}

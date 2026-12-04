@@ -33,6 +33,14 @@ describe("risk gate", () => {
 	});
 
 	it("flags a change to the package.json scripts", () => {
-		expect(findRisks([], true)).toEqual(["package.json: scripts changed"]);
+		expect(findRisks(fixture("routine.diff"), true)).toEqual([
+			"package.json: scripts changed",
+		]);
+	});
+
+	it("fails closed on an empty or unreadable diff", () => {
+		expect(findRisks(parseDiff(""), false)).toEqual([
+			"no file found in the diff: the gate cannot check it",
+		]);
 	});
 });

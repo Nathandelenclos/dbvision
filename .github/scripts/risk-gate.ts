@@ -49,6 +49,8 @@ export function findRisks(
 	files: FileChange[],
 	scriptsChanged: boolean,
 ): string[] {
+	if (files.length === 0)
+		return ["no file found in the diff: the gate cannot check it"];
 	const risks: string[] = [];
 	for (const { from, to, added } of files) {
 		for (const path of new Set([from, to])) {
@@ -70,9 +72,13 @@ export function findRisks(
 }
 
 if (import.meta.main) {
+	const scriptsChanged = process.env.SCRIPTS_CHANGED;
+	if (scriptsChanged !== "true" && scriptsChanged !== "false") {
+		throw new Error("SCRIPTS_CHANGED must be true or false");
+	}
 	const risks = findRisks(
 		parseDiff(readFileSync(0, "utf8")),
-		process.env.SCRIPTS_CHANGED === "true",
+		scriptsChanged === "true",
 	);
 	for (const risk of risks) console.log(`::error::${risk}`);
 	if (risks.length > 0) {
