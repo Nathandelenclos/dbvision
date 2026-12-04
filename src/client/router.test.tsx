@@ -104,6 +104,20 @@ describe("sign-in page", () => {
 	});
 });
 
+describe("sign-out", () => {
+	it("tells the user when it failed and keeps them on the page", async () => {
+		serverAnswers(500);
+		const router = visit("/", { session: ada });
+
+		fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+
+		expect((await screen.findByRole("alert")).textContent).toBe(
+			"Sign-out failed. Try again in a moment.",
+		);
+		expect(router.state.location.pathname).toBe("/");
+	});
+});
+
 describe("sign-up page", () => {
 	it("is offered from sign-in while sign-up is open", async () => {
 		visit("/login", { signUpOpen: true });

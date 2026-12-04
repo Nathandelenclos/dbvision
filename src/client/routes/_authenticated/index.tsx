@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { useState } from "react";
 import { authClient, sessionQuery } from "../../auth/client.ts";
 import { Button } from "../../components/ui/button.tsx";
 
@@ -11,9 +12,17 @@ function Home() {
 	const { session } = Route.useRouteContext();
 	const queryClient = useQueryClient();
 	const router = useRouter();
+	const [problem, setProblem] = useState<string>();
 
 	async function signOut() {
-		await authClient.signOut();
+		const failed = await authClient.signOut().then(
+			({ error }) => error !== null,
+			() => true,
+		);
+		if (failed) {
+			setProblem("Sign-out failed. Try again in a moment.");
+			return;
+		}
 		queryClient.removeQueries({ queryKey: sessionQuery.queryKey });
 		await router.navigate({ to: "/login" });
 	}
@@ -26,6 +35,11 @@ function Home() {
 					Sign out
 				</Button>
 			</header>
+			{problem && (
+				<p role="alert" className="text-sm text-destructive">
+					{problem}
+				</p>
+			)}
 			<p>Explore any database: schema, data and SQL.</p>
 			<p className="text-sm text-muted-foreground">
 				Signed in as {session.user.email}
