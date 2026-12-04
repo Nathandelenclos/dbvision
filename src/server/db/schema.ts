@@ -1,5 +1,13 @@
 import { relations, sql } from "drizzle-orm";
-import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import {
+	index,
+	integer,
+	sqliteTable,
+	text,
+	uniqueIndex,
+} from "drizzle-orm/sqlite-core";
+import type { SealedSecret } from "../crypto/secret-box.ts";
+import type { Engine, SslMode } from "../drivers/port.ts";
 
 export const user = sqliteTable("user", {
 	id: text("id").primaryKey(),
@@ -85,6 +93,38 @@ export const verification = sqliteTable(
 			.notNull(),
 	},
 	(table) => [index("verification_identifier_idx").on(table.identifier)],
+);
+
+/** A saved connection to a target database (DBV-6). Server engines fill `host` to `ssl`, SQLite fills `file`. */
+export const connection = sqliteTable(
+	"connection",
+	{
+		id: text("id").primaryKey(),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		name: text("name").notNull(),
+		engine: text("engine").$type<Engine>().notNull(),
+		host: text("host"),
+		port: integer("port"),
+		database: text("database"),
+		username: text("username"),
+		ssl: text("ssl").$type<SslMode>(),
+		// Only a value sealed by the secret box is stored (ADR-0009).
+		password: text("password").$type<SealedSecret>(),
+		file: text("file"),
+		createdAt: integer("created_at", { mode: "timestamp_ms" })
+			.default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+			.notNull(),
+		updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+			.default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+			.$onUpdate(() => /* @__PURE__ */ new Date())
+			.notNull(),
+	},
+	(table) => [
+		uniqueIndex("connection_userId_name_unique").on(table.userId, table.name),
+		index("connection_userId_idx").on(table.userId),
+	],
 );
 
 export const userRelations = relations(user, ({ many }) => ({
