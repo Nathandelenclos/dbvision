@@ -87,6 +87,25 @@ export function describeDriverContract<E extends ServerEngine>(
 			);
 		});
 
+		it("reports a non-negative row estimate or null for each base table", () => {
+			for (const schema of structure.schemas) {
+				for (const table of schema.tables) {
+					if (table.kind !== "base table" || table.estimatedRows === null)
+						continue;
+					expect(Number.isFinite(table.estimatedRows)).toBe(true);
+					expect(table.estimatedRows).toBeGreaterThanOrEqual(0);
+				}
+			}
+		});
+
+		it("reports null row estimates for views", () => {
+			for (const schema of structure.schemas) {
+				for (const table of schema.tables) {
+					if (table.kind === "view") expect(table.estimatedRows).toBeNull();
+				}
+			}
+		});
+
 		it("lists columns in table order with their type and nullability", () => {
 			const columns = table("customers").columns;
 

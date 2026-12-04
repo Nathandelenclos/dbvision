@@ -6,8 +6,8 @@ describe("assembleStructure", () => {
 		const structure = assembleStructure({
 			schemas: [{ name: "public" }, { name: "empty" }],
 			tables: [
-				{ schema: "public", name: "orders", kind: "base table" },
-				{ schema: "public", name: "order_totals", kind: "view" },
+				{ schema: "public", name: "orders", kind: "base table", reltuples: 10 },
+				{ schema: "public", name: "order_totals", kind: "view", reltuples: -1 },
 			],
 			columns: [
 				{
@@ -66,6 +66,7 @@ describe("assembleStructure", () => {
 						{
 							name: "orders",
 							kind: "base table",
+							estimatedRows: 10,
 							columns: [
 								{
 									name: "id",
@@ -97,6 +98,7 @@ describe("assembleStructure", () => {
 						{
 							name: "order_totals",
 							kind: "view",
+							estimatedRows: null,
 							columns: [
 								{
 									name: "total",
@@ -115,6 +117,33 @@ describe("assembleStructure", () => {
 			],
 		});
 	});
+
+	it.each([
+		["base table", 42, 42],
+		["base table", 0, 0],
+		["base table", -1, null],
+		["base table", 41.6, 42],
+		["base table", 0.4, 0],
+		["base table", 3e12, 3e12],
+		["base table", Number.NaN, null],
+		["base table", Number.POSITIVE_INFINITY, null],
+		["view", 42, null],
+	] as const)(
+		"reports the estimate for a %s with reltuples %i as %s",
+		(kind, reltuples, estimatedRows) => {
+			const structure = assembleStructure({
+				schemas: [{ name: "public" }],
+				tables: [{ schema: "public", name: "orders", kind, reltuples }],
+				columns: [],
+				indexes: [],
+				foreignKeys: [],
+			});
+
+			expect(structure.schemas[0]?.tables[0]?.estimatedRows).toBe(
+				estimatedRows,
+			);
+		},
+	);
 
 	it("ignores rows of a table it was not given", () => {
 		const structure = assembleStructure({
