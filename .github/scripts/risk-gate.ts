@@ -1,6 +1,6 @@
 // Lists the changes in a pull request diff that need the `human-approved` label.
-// Usage: gh pr diff <number> | SCRIPTS_CHANGED=true|false node .github/scripts/risk-gate.ts
-import { readFileSync } from "node:fs";
+// Usage: gh pr diff <number> | SCRIPTS_CHANGED=true|false APPROVED=true|false ACTION=<event action> node .github/scripts/risk-gate.ts
+import { appendFileSync, readFileSync } from "node:fs";
 
 // Keep in sync with "Risk gate" in docs/development/workflow.md.
 const SENSITIVE_PATHS = [
@@ -71,20 +71,71 @@ export function findRisks(
 	return risks;
 }
 
-if (import.meta.main) {
-	const scriptsChanged = process.env.SCRIPTS_CHANGED;
-	if (scriptsChanged !== "true" && scriptsChanged !== "false") {
-		throw new Error("SCRIPTS_CHANGED must be true or false");
+export type Decision = {
+	pass: boolean;
+	removeLabel: boolean;
+	messages: string[];
+};
+
+// The label approves the code the maintainer reviewed: new commits on a risky PR revoke it.
+export function decide(
+	risks: string[],
+	approved: boolean,
+	action: string,
+): Decision {
+	if (risks.length === 0)
+		return { pass: true, removeLabel: false, messages: ["No risky change."] };
+	const errors = risks.map((risk) => `::error::${risk}`);
+	if (approved && action === "synchronize") {
+		return {
+			pass: false,
+			removeLabel: true,
+			messages: [
+				...errors,
+				"::error::New commits on a risky pull request: the human-approved label is removed. The maintainer must review them and add the label again.",
+			],
+		};
 	}
+	if (approved) {
+		return {
+			pass: true,
+			removeLabel: false,
+			messages: ["Risky changes approved with the human-approved label."],
+		};
+	}
+	return {
+		pass: false,
+		removeLabel: false,
+		messages: [
+			...errors,
+			"These changes need the maintainer's human-approved label.",
+		],
+	};
+}
+
+function flag(name: string): boolean {
+	const value = process.env[name];
+	if (value !== "true" && value !== "false") {
+		throw new Error(`${name} must be true or false`);
+	}
+	return value === "true";
+}
+
+if (import.meta.main) {
+	const action = process.env.ACTION;
+	if (!action) throw new Error("ACTION must be set");
 	const risks = findRisks(
 		parseDiff(readFileSync(0, "utf8")),
-		scriptsChanged === "true",
+		flag("SCRIPTS_CHANGED"),
 	);
-	for (const risk of risks) console.log(`::error::${risk}`);
-	if (risks.length > 0) {
-		console.log("These changes need the maintainer's human-approved label.");
-		process.exitCode = 1;
-	} else {
-		console.log("No risky change.");
+	const { pass, removeLabel, messages } = decide(
+		risks,
+		flag("APPROVED"),
+		action,
+	);
+	for (const message of messages) console.log(message);
+	if (process.env.GITHUB_OUTPUT) {
+		appendFileSync(process.env.GITHUB_OUTPUT, `remove-label=${removeLabel}\n`);
 	}
+	if (!pass) process.exitCode = 1;
 }

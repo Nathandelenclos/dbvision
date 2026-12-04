@@ -18,7 +18,8 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      pull-requests: read
+      # Write is only needed to remove the human-approved label after new commits.
+      pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -27,20 +28,18 @@ jobs:
         with:
           node-version-file: .node-version
       - name: Check changed files
+        id: gate
         # Explicit bash adds pipefail: a failed gh call must fail the gate.
         shell: bash
         env:
           APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'human-approved') }}
+          ACTION: ${{ github.event.action }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          if [ "$APPROVED" = true ]; then
-            echo "human-approved label present: gate passes."
-            exit 0
-          fi
           scripts() {
             gh api "repos/$REPO/contents/package.json?ref=$1" -H "Accept: application/vnd.github.raw" | jq -S .scripts
           }
@@ -53,3 +52,16 @@ jobs:
           fi
           gh pr diff "$PR" --repo "$REPO" > "$RUNNER_TEMP/pr.diff"
           node .github/scripts/risk-gate.ts < "$RUNNER_TEMP/pr.diff"
+      # The gate has already failed: this step only revokes the stale approval.
+      - name: Remove the human-approved label
+        if: failure() && steps.gate.outputs.remove-label == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh api -X DELETE "repos/$REPO/issues/$PR/labels/human-approved" > /dev/null || {
+            echo "::error::Could not remove the human-approved label (read-only token?). The maintainer must remove it by hand, review the new commits, then add it again."
+            exit 1
+          }

@@ -75,6 +75,8 @@ Required checks: `gate` (aggregates CI jobs), `pr-title` (`amannn/action-semanti
 - changes release configuration;
 - declares a breaking change (`type!:` or `BREAKING CHANGE:`).
 
+The label approves the code the maintainer reviewed. When new commits reach a PR that hits the risk gate, including an automatic rebase, `risk-gate` removes the label and fails until the maintainer reviews them and adds it again.
+
 CI also fails when a test file is deleted, when `.skip` or `.only` appears, or when diff coverage drops below the threshold. The `autofix` agent cannot edit `.github/**` nor test configuration.
 
 #### Pull requests from forks
