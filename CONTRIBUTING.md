@@ -39,7 +39,7 @@ pnpm lint
 
 `pnpm install` installs Git hooks with [lefthook](https://lefthook.dev) (`lefthook.yml`):
 
-- pre-commit: Biome checks and fixes the staged files, and [gitleaks](https://github.com/gitleaks/gitleaks) scans them for secrets. Install gitleaks to get that scan locally; without it the hook prints a message and goes on, and CI still runs it.
+- pre-commit: Biome checks and fixes the staged files, and [gitleaks](https://github.com/gitleaks/gitleaks) scans them for secrets. Install gitleaks to get that scan; without it the hook prints a warning and the commit goes through unscanned.
 - commit-msg: [commitlint](https://commitlint.js.org) checks the message against Conventional Commits (`commitlint.config.ts`).
 
 ### Sample databases

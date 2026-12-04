@@ -10,7 +10,7 @@ pre-commit:
         if command -v gitleaks >/dev/null 2>&1; then
           gitleaks git --pre-commit --staged --redact --no-banner
         else
-          echo "gitleaks is not installed: secret scan skipped locally, CI still runs it."
+          echo "Warning: gitleaks is not installed, staged files were not scanned for secrets."
         fi
 
 commit-msg:
