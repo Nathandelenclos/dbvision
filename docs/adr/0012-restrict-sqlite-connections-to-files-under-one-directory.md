@@ -3,7 +3,9 @@
 Date: 2026-12-04
 
 ## Status
-Proposed
+Accepted
+
+Accepted by the coordinator under the maintainer's delegation (2026-12-04), after review by Claude Sonnet.
 
 ## Context and problem
 
