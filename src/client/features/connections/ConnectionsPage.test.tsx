@@ -157,4 +157,55 @@ describe("connections", () => {
 		expect(screen.getByText("Reporting")).toBeDefined();
 		expect(fetch).toHaveBeenCalledTimes(2);
 	});
+
+	it("shows a loading state while the list loads", async () => {
+		vi.stubGlobal("fetch", vi.fn().mockReturnValue(new Promise(() => {})));
+		renderConnections();
+
+		expect((await screen.findByRole("status")).textContent).toBe(
+			"Loading connections…",
+		);
+	});
+
+	it("arms the confirmation of one row at a time and announces it", async () => {
+		const fetch = vi.fn().mockResolvedValue(Response.json([postgres, sqlite]));
+		vi.stubGlobal("fetch", fetch);
+		renderConnections();
+
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Delete Reporting" }),
+		);
+		expect(screen.getByText("Confirm to delete Reporting.")).toBeDefined();
+		fireEvent.click(screen.getByRole("button", { name: "Delete Archive" }));
+
+		expect(
+			screen.getByRole("button", { name: "Delete Reporting" }),
+		).toBeDefined();
+		expect(
+			screen.getByRole("button", { name: "Confirm delete Archive" }),
+		).toBeDefined();
+		expect(fetch).toHaveBeenCalledTimes(1);
+	});
+
+	it("disarms the confirmation when focus leaves the row", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue(Response.json([postgres])),
+		);
+		renderConnections();
+		const remove = await screen.findByRole("button", {
+			name: "Delete Reporting",
+		});
+		remove.focus();
+		fireEvent.click(remove);
+		const confirm = screen.getByRole("button", {
+			name: "Confirm delete Reporting",
+		});
+
+		fireEvent.blur(confirm, { relatedTarget: document.body });
+
+		expect(
+			screen.getByRole("button", { name: "Delete Reporting" }),
+		).toBeDefined();
+	});
 });

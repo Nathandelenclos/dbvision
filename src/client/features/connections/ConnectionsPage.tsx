@@ -45,6 +45,14 @@ export function ConnectionsPage({ userId }: { userId: string }) {
 							<li
 								className="flex flex-wrap items-center justify-between gap-3 p-4"
 								key={id}
+								onBlur={(event) => {
+									// Focus left the row: disarm the confirmation.
+									if (
+										confirming &&
+										!event.currentTarget.contains(event.relatedTarget)
+									)
+										setConfirmId(undefined);
+								}}
 							>
 								<div className="min-w-0 wrap-anywhere">
 									<h2 className="font-medium">{name}</h2>
@@ -54,6 +62,9 @@ export function ConnectionsPage({ userId }: { userId: string }) {
 									</p>
 								</div>
 								<div className="flex gap-2">
+									<span role="status" className="sr-only">
+										{confirming && `Confirm to delete ${name}.`}
+									</span>
 									<Button
 										type="button"
 										variant={confirming ? "destructive" : "outline"}
