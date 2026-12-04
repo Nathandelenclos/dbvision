@@ -5,19 +5,26 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Session, sessionQuery, signUpOpenQuery } from "./auth/client.ts";
 import { App, createAppRouter } from "./router.tsx";
 
+// The auth client keeps the fetch it finds when it is created, so the fake goes in first.
+const fetchMock = vi.hoisted(() => {
+	const mock = vi.fn();
+	globalThis.fetch = mock;
+	return mock;
+});
+
 afterEach(() => {
 	cleanup();
-	vi.unstubAllGlobals();
+	fetchMock.mockReset();
 });
 
 const ada = { user: { email: "ada@example.com" } } as Session;
 
-/** Opens `path` with the server answers already known, so no request leaves the test. */
+/** Opens `path` with the server answers already known. `signUpOpen: null` leaves it to ask the server. */
 function visit(
 	path: string,
 	{
 		session = null as Session | null,
-		signUpOpen = false as boolean | undefined,
+		signUpOpen = false as boolean | null,
 	} = {},
 ) {
 	const queryClient = new QueryClient({
@@ -26,7 +33,7 @@ function visit(
 		},
 	});
 	queryClient.setQueryData(sessionQuery.queryKey, session);
-	if (signUpOpen !== undefined) {
+	if (signUpOpen !== null) {
 		queryClient.setQueryData(signUpOpenQuery.queryKey, signUpOpen);
 	}
 	const router = createAppRouter(
@@ -88,15 +95,17 @@ describe("sign-up page", () => {
 	});
 
 	it("leaves sign-in available when the server cannot say whether sign-up is open", async () => {
-		vi.stubGlobal(
-			"fetch",
-			vi.fn().mockRejectedValue(new TypeError("Failed to fetch")),
-		);
-		visit("/login", { signUpOpen: undefined });
+		fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+		const router = visit("/login", { signUpOpen: null });
 
-		expect(
-			await screen.findByRole("button", { name: "Sign in" }),
-		).toBeDefined();
+		await waitFor(() =>
+			expect(
+				router.options.context.queryClient.getQueryState(
+					signUpOpenQuery.queryKey,
+				)?.status,
+			).toBe("error"),
+		);
+		expect(screen.getByRole("button", { name: "Sign in" })).toBeDefined();
 		expect(screen.queryByRole("link", { name: "Create one" })).toBeNull();
 	});
 });

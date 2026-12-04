@@ -15,6 +15,8 @@ function SignIn() {
 	const { redirect } = Route.useSearch();
 	const queryClient = useQueryClient();
 	const router = useRouter();
+	// A failed request leaves `data` undefined: the sign-up link stays hidden, sign-in keeps working.
+	const { data: signUpOpen = false } = useQuery(signUpOpenQuery);
 
 	async function signIn(credentials: Credentials) {
 		const { error } = await authClient.signIn.email(credentials);
@@ -28,18 +30,17 @@ function SignIn() {
 	}
 
 	return (
-		<AuthCard title="Sign in to DBVision" footer={<SignUpOffer />}>
+		<AuthCard
+			title="Sign in to DBVision"
+			footer={<SignUpOffer open={signUpOpen} />}
+		>
 			<SignInForm onSignIn={signIn} />
 		</AuthCard>
 	);
 }
 
-/**
- * Offers sign-up only when the server says it is open. While the answer is loading, or if the
- * server cannot give it, the link stays hidden and sign-in keeps working.
- */
-function SignUpOffer() {
-	const { data: open } = useQuery(signUpOpenQuery);
+/** Offers sign-up when it is open. */
+function SignUpOffer({ open }: { open: boolean }) {
 	if (!open) return null;
 	return (
 		<p>
