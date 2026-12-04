@@ -7,7 +7,7 @@ import { createDrizzleConnectionRepository } from "./connections/infrastructure/
 import { createDrizzleConnectionViews } from "./connections/infrastructure/drizzle-connection-views.ts";
 import type { createSecretBox } from "./crypto/secret-box.ts";
 import type { MetadataDatabase } from "./db/index.ts";
-import { availableEngines } from "./drivers/registry.ts";
+import { availableEngines } from "./target-databases/infrastructure/registry.ts";
 
 export interface AppDeps {
 	auth: Auth;
