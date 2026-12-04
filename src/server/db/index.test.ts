@@ -1,8 +1,18 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import {
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import Database from "better-sqlite3";
+import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
-import { openDatabase } from "./index.ts";
+import { type MetadataDatabase, openDatabase } from "./index.ts";
+import { session, user } from "./schema.ts";
 
 const dirs: string[] = [];
 
@@ -17,46 +27,101 @@ afterEach(() => {
 		rmSync(dir, { recursive: true, force: true });
 });
 
-describe("openDatabase", () => {
-	it("creates the database in the data directory and applies the migrations", () => {
+function tableNames(db: MetadataDatabase) {
+	return db.$client
+		.prepare(
+			"SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '__drizzle%' ORDER BY name",
+		)
+		.pluck()
+		.all();
+}
+
+function addUser(db: MetadataDatabase, id: string) {
+	db.insert(user)
+		.values({ id, name: id, email: `${id}@example.com` })
+		.run();
+}
+
+function addSession(db: MetadataDatabase, userId: string) {
+	db.insert(session)
+		.values({
+			id: randomUUID(),
+			token: randomUUID(),
+			userId,
+			expiresAt: new Date(Date.now() + 60_000),
+			updatedAt: new Date(),
+		})
+		.run();
+}
+
+describe("metadata database", () => {
+	it("creates the auth tables in the data directory on first start", () => {
 		const dataDir = join(tempDir(), "data");
 
 		const db = openDatabase(dataDir);
 
-		const tables = db.$client
-			.prepare(
-				"SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '__drizzle%' ORDER BY name",
-			)
-			.pluck()
-			.all();
-		expect(tables).toEqual(["account", "session", "user", "verification"]);
+		expect(tableNames(db)).toEqual([
+			"account",
+			"session",
+			"user",
+			"verification",
+		]);
 		expect(db.$client.name).toBe(join(dataDir, "dbvision.db"));
 		db.$client.close();
 	});
 
-	it("enables WAL mode and foreign keys", () => {
-		const db = openDatabase(tempDir());
+	it("keeps a new data directory private to the server's user", () => {
+		const dataDir = join(tempDir(), "data");
 
-		expect(db.$client.pragma("journal_mode", { simple: true })).toBe("wal");
-		expect(db.$client.pragma("foreign_keys", { simple: true })).toBe(1);
-		db.$client.close();
+		openDatabase(dataDir).$client.close();
+
+		expect(statSync(dataDir).mode & 0o777).toBe(0o700);
 	});
 
-	it("applies migrations once across restarts", () => {
+	it("keeps existing data across restarts", () => {
 		const dataDir = tempDir();
-		openDatabase(dataDir).$client.close();
+		const first = openDatabase(dataDir);
+		addUser(first, "ada");
+		first.$client.close();
 
 		const db = openDatabase(dataDir);
 
-		const applied = db.$client
-			.prepare("SELECT count(*) FROM __drizzle_migrations")
-			.pluck()
-			.get();
-		expect(applied).toBe(1);
+		expect(
+			db
+				.select()
+				.from(user)
+				.all()
+				.map((u) => u.id),
+		).toEqual(["ada"]);
 		db.$client.close();
 	});
 
-	it("fails when a migration fails", () => {
+	it("deletes a user's sessions with the user", () => {
+		const db = openDatabase(tempDir());
+		addUser(db, "ada");
+		addSession(db, "ada");
+
+		db.delete(user).where(eq(user.id, "ada")).run();
+
+		expect(db.select().from(session).all()).toEqual([]);
+		db.$client.close();
+	});
+
+	it("lets the server write while another process reads", () => {
+		const dataDir = tempDir();
+		const db = openDatabase(dataDir);
+		const reader = new Database(join(dataDir, "dbvision.db"));
+		reader.exec("BEGIN");
+		reader.prepare("SELECT count(*) FROM user").get();
+		db.$client.pragma("busy_timeout = 0");
+
+		expect(() => addUser(db, "ada")).not.toThrow();
+		reader.exec("COMMIT");
+		reader.close();
+		db.$client.close();
+	});
+
+	it("refuses to start when a migration fails", () => {
 		const migrations = tempDir();
 		mkdirSync(join(migrations, "meta"));
 		writeFileSync(

@@ -11,11 +11,12 @@ const migrationsFolder = fileURLToPath(
 );
 
 /**
- * Opens `<dataDir>/dbvision.db` and applies pending migrations.
+ * Opens `<dataDir>/dbvision.db`, creating the directory if needed, and applies pending migrations.
  * Throws when a migration fails, so the server never starts on a partial schema.
  */
 export function openDatabase(dataDir: string, migrations = migrationsFolder) {
-	mkdirSync(dataDir, { recursive: true });
+	// Holds password hashes, sessions and the auth secret: owner access only.
+	mkdirSync(dataDir, { recursive: true, mode: 0o700 });
 	const sqlite = new Database(join(dataDir, "dbvision.db"));
 	sqlite.pragma("journal_mode = WAL");
 	sqlite.pragma("foreign_keys = ON");
