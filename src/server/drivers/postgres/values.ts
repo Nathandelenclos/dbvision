@@ -1,5 +1,5 @@
 import pg from "pg";
-import type { ResultSet, Value } from "../port.ts";
+import type { ColumnKind, ResultSet, Value } from "../port.ts";
 
 const timestamp = 1114;
 const timestamptz = 1184;
@@ -72,9 +72,41 @@ export function toJsonValue(value: unknown): Value {
 	return String(value);
 }
 
+// Type OIDs from pg_type. The engine reports a domain column with its base type.
+// money (790) is "other": its text depends on lc_monetary ("$1,234.56"), not a decimal.
+const kinds = new Map<number, ColumnKind>([
+	[21, "number"], // int2
+	[23, "number"], // int4
+	[26, "number"], // oid
+	[700, "number"], // float4
+	[701, "number"], // float8
+	[20, "bigint"], // int8
+	[1700, "decimal"], // numeric
+	[25, "text"], // text
+	[1043, "text"], // varchar
+	[1042, "text"], // bpchar
+	[18, "text"], // char
+	[19, "text"], // name
+	[16, "boolean"], // bool
+	[1082, "date"],
+	[timestamp, "datetime"],
+	[timestamptz, "datetime"],
+	[1083, "time"],
+	[timetz, "time"],
+	[json, "json"],
+	[jsonb, "json"],
+	[17, "binary"], // bytea
+	[2950, "uuid"],
+]);
+
+/** The engine-neutral kind of a PostgreSQL type. */
+export function kindOf(typeId: number): ColumnKind {
+	return kinds.get(typeId) ?? "other";
+}
+
 /** Builds the port's result from rows in array mode, keeping at most `maxRows` rows. */
 export function toResultSet(
-	fields: { name: string }[],
+	fields: { name: string; dataTypeID: number }[],
 	rows: unknown[][],
 	typeNames: string[],
 	maxRows: number,
@@ -83,6 +115,7 @@ export function toResultSet(
 		columns: fields.map((field, index) => ({
 			name: field.name,
 			type: typeNames[index] ?? "unknown",
+			kind: kindOf(field.dataTypeID),
 		})),
 		rows: rows.slice(0, maxRows).map((row) => row.map(toJsonValue)),
 		truncated: rows.length > maxRows,

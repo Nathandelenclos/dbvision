@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toJsonValue, toResultSet, types } from "./values.ts";
+import { kindOf, toJsonValue, toResultSet, types } from "./values.ts";
 
 // Type OIDs from pg_type.
 const oid = {
@@ -91,8 +91,43 @@ describe("toJsonValue", () => {
 	});
 });
 
+describe("kindOf", () => {
+	it.each([
+		[21, "number"],
+		[oid.int4, "number"],
+		[26, "number"],
+		[700, "number"],
+		[701, "number"],
+		[oid.int8, "bigint"],
+		[oid.numeric, "decimal"],
+		[25, "text"],
+		[1043, "text"],
+		[1042, "text"],
+		[18, "text"],
+		[19, "text"],
+		[16, "boolean"],
+		[oid.date, "date"],
+		[oid.timestamp, "datetime"],
+		[oid.timestamptz, "datetime"],
+		[oid.time, "time"],
+		[oid.timetz, "time"],
+		[114, "json"],
+		[oid.jsonb, "json"],
+		[oid.bytea, "binary"],
+		[2950, "uuid"],
+		[oid.interval, "other"],
+		[790, "other"],
+		[oid.numericArray, "other"],
+	])("maps type %i to %s", (typeId, kind) => {
+		expect(kindOf(typeId)).toBe(kind);
+	});
+});
+
 describe("toResultSet", () => {
-	const fields = [{ name: "id" }, { name: "name" }];
+	const fields = [
+		{ name: "id", dataTypeID: oid.int4 },
+		{ name: "name", dataTypeID: 25 },
+	];
 
 	it("caps the rows and says so", () => {
 		const result = toResultSet(
@@ -108,8 +143,8 @@ describe("toResultSet", () => {
 
 		expect(result).toEqual({
 			columns: [
-				{ name: "id", type: "integer" },
-				{ name: "name", type: "text" },
+				{ name: "id", type: "integer", kind: "number" },
+				{ name: "name", type: "text", kind: "text" },
 			],
 			rows: [
 				[1, "a"],
