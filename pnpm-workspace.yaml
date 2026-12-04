@@ -6,5 +6,7 @@ allowBuilds:
   better-sqlite3: true
   cpu-features: false
   esbuild: false
+  # The prepare script installs the Git hooks; lefthook's postinstall is not needed.
+  lefthook: false
   protobufjs: false
   ssh2: false
