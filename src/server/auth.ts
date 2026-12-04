@@ -1,10 +1,10 @@
 import { randomBytes } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError } from "better-auth/api";
 import { createMiddleware } from "hono/factory";
+import { readOrCreateSecretFile } from "./crypto/secret-file.ts";
 import type { MetadataDatabase } from "./db/index.ts";
 import * as schema from "./db/schema.ts";
 
@@ -51,14 +51,10 @@ const minSecretLength = 32;
 export function loadAuthSecret(dataDir: string, envSecret?: string) {
 	if (envSecret) return checkedSecret(envSecret, "BETTER_AUTH_SECRET");
 	const file = join(dataDir, "auth-secret");
-	try {
-		return checkedSecret(readFileSync(file, "utf8"), file);
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-	}
-	const secret = randomBytes(32).toString("base64url");
-	writeFileSync(file, secret, { mode: 0o600, flag: "wx" });
-	return secret;
+	return checkedSecret(
+		readOrCreateSecretFile(file, () => randomBytes(32).toString("base64url")),
+		file,
+	);
 }
 
 function checkedSecret(secret: string, source: string) {

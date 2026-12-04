@@ -10,12 +10,15 @@ Status: early development, nothing released yet.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `DBVISION_DATA_DIR` | `./data` | Directory holding the SQLite metadata database and the generated auth secret. Mount it on a local volume. |
+| `DBVISION_DATA_DIR` | `./data` | Directory holding the SQLite metadata database, the generated auth secret and the generated master key. Mount it on a local volume. |
 | `BETTER_AUTH_SECRET` | generated | Secret that signs sessions, at least 32 characters. When unset, DBVision generates one on first start and stores it in `<DBVISION_DATA_DIR>/auth-secret` (mode 0600). |
+| `DBVISION_MASTER_KEY` | generated | Key that encrypts stored secrets (connection passwords, LLM keys): the base64 encoding of 32 bytes, generate one with `openssl rand -base64 32`. When unset, DBVision generates one on first start and stores it in `<DBVISION_DATA_DIR>/master-key` (mode 0600). |
 | `DBVISION_ALLOW_SIGNUP` | `false` | Sign-up is open until the first account exists. Set `true` to let more people create an account. |
 | `PORT` | `3000` | HTTP port. |
 
 To rotate the auth secret, or to sign every user out after a leak, set a new `BETTER_AUTH_SECRET` (or delete `auth-secret`) and restart. All existing sessions end.
+
+Back up the master key. Without it, DBVision cannot decrypt stored secrets and users must enter them again. With the generated key, a backup of the data directory holds the key next to the data it encrypts: set `DBVISION_MASTER_KEY` from a secret store to keep them apart. Do not delete `master-key` or change `DBVISION_MASTER_KEY` once secrets are stored; key rotation is not supported yet.
 
 ## Documentation
 
