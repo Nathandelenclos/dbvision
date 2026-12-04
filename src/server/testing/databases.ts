@@ -9,7 +9,7 @@ import type { StartedTestContainer } from "testcontainers";
 import type {
 	ServerConnectionSettings,
 	ServerEngine,
-} from "../drivers/port.ts";
+} from "../target-databases/domain/port.ts";
 
 export const engines: readonly ServerEngine[] = ["postgres", "mysql", "mssql"];
 

@@ -1,6 +1,6 @@
 import pg from "pg";
 import { describe, expect, it } from "vitest";
-import { DriverError } from "../errors.ts";
+import { DriverError } from "../../domain/errors.ts";
 import { isDatabaseFailure, toDriverError } from "./errors.ts";
 
 /** Shape of the errors `pg` rejects with: a message and the SQLSTATE in `code`. */

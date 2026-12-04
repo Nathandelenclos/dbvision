@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ConnectionSettings } from "./port.ts";
+import type { ConnectionSettings } from "../domain/port.ts";
 import { createPostgresDriver } from "./postgres/driver.ts";
 import { availableEngines, createDriver } from "./registry.ts";
 

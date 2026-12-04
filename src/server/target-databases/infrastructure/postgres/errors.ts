@@ -1,5 +1,5 @@
 import pg from "pg";
-import { DriverError, type DriverErrorCode } from "../errors.ts";
+import { DriverError, type DriverErrorCode } from "../../domain/errors.ts";
 
 // Node.js socket and DNS errors raised before PostgreSQL answers.
 const networkErrors = new Set([

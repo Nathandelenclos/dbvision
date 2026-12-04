@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import { Button } from "../components/ui/button.tsx";
+import { Button } from "../../components/ui/button.tsx";
 import {
 	Form,
 	FormControl,
@@ -9,8 +9,8 @@ import {
 	FormItem,
 	FormLabel,
 	FormMessage,
-} from "../components/ui/form.tsx";
-import { Input } from "../components/ui/input.tsx";
+} from "../../components/ui/form.tsx";
+import { Input } from "../../components/ui/input.tsx";
 
 const credentials = z.object({
 	email: z.email("Enter an email address such as ada@example.com."),

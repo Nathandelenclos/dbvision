@@ -1,5 +1,5 @@
 import pg from "pg";
-import type { Filter, PageRequest, TableRef } from "../port.ts";
+import type { Filter, PageRequest, TableRef } from "../../domain/port.ts";
 
 const comparisons = {
 	eq: "=",

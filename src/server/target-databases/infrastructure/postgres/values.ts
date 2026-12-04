@@ -1,5 +1,5 @@
 import pg from "pg";
-import type { ColumnKind, ResultSet, Value } from "../port.ts";
+import type { ColumnKind, ResultSet, Value } from "../../domain/port.ts";
 
 const timestamp = 1114;
 const timestamptz = 1184;

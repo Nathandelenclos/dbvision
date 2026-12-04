@@ -1,6 +1,6 @@
 import pg from "pg";
 import { describe, expect, it, vi } from "vitest";
-import type { ServerConnectionSettings, SslMode } from "../port.ts";
+import type { ServerConnectionSettings, SslMode } from "../../domain/port.ts";
 import { createPostgresDriver } from "./driver.ts";
 
 // Nothing listens on port 1: the connection is refused at once, without a database.

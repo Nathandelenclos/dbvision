@@ -1,5 +1,5 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { sessionQuery } from "../auth/client.ts";
+import { sessionQuery } from "../features/auth/index.ts";
 
 /** Every route under this layout needs a signed-in user. */
 export const Route = createFileRoute("/_authenticated")({

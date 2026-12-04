@@ -6,7 +6,7 @@ import type {
 	Index,
 	Schema,
 	Table,
-} from "../port.ts";
+} from "../../domain/port.ts";
 
 type Located = { schema: string; table: string };
 
