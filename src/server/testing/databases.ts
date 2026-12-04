@@ -6,22 +6,18 @@ import sql from "mssql";
 import mysql from "mysql2/promise";
 import pg from "pg";
 import type { StartedTestContainer } from "testcontainers";
+import type {
+	ServerConnectionSettings,
+	ServerEngine,
+} from "../drivers/port.ts";
 
-export type Engine = "postgres" | "mysql" | "mssql";
+export const engines: readonly ServerEngine[] = ["postgres", "mysql", "mssql"];
 
-export const engines: readonly Engine[] = ["postgres", "mysql", "mssql"];
+export type ConnectionConfig<E extends ServerEngine = ServerEngine> =
+	ServerConnectionSettings<E> & { readonly password: string };
 
-export interface ConnectionConfig {
-	engine: Engine;
-	host: string;
-	port: number;
-	database: string;
-	user: string;
-	password: string;
-}
-
-export interface SampleDatabase {
-	config: ConnectionConfig;
+export interface SampleDatabase<E extends ServerEngine = ServerEngine> {
+	config: ConnectionConfig<E>;
 	stop(): Promise<void>;
 }
 
@@ -34,17 +30,18 @@ interface Session {
 }
 
 // Same images as compose.yaml.
-const images: Record<Engine, string> = {
+const images: Record<ServerEngine, string> = {
 	postgres: "postgres:18.7",
 	mysql: "mysql:8.4.13",
 	mssql: "mcr.microsoft.com/mssql/server:2025-CU11-ubuntu-24.04",
 };
 
 /** Starts a throwaway container of the engine and loads the sample shop seed from dev/seed. */
-export async function startSampleDatabase(
-	engine: Engine,
-): Promise<SampleDatabase> {
-	const { container, config } = await startContainer(engine);
+export async function startSampleDatabase<E extends ServerEngine>(
+	engine: E,
+): Promise<SampleDatabase<E>> {
+	const { container, settings } = await startContainer(engine);
+	const config: ConnectionConfig<E> = { ...settings, engine, ssl: "disable" };
 	try {
 		await loadSeed(config);
 	} catch (error) {
@@ -72,16 +69,16 @@ export async function query(
 	}
 }
 
-async function startContainer(
-	engine: Engine,
-): Promise<{ container: StartedTestContainer; config: ConnectionConfig }> {
+async function startContainer(engine: ServerEngine): Promise<{
+	container: StartedTestContainer;
+	settings: Omit<ConnectionConfig, "engine" | "ssl">;
+}> {
 	switch (engine) {
 		case "postgres": {
 			const container = await new PostgreSqlContainer(images.postgres).start();
 			return {
 				container,
-				config: {
-					engine,
+				settings: {
 					host: container.getHost(),
 					port: container.getPort(),
 					database: container.getDatabase(),
@@ -94,8 +91,7 @@ async function startContainer(
 			const container = await new MySqlContainer(images.mysql).start();
 			return {
 				container,
-				config: {
-					engine,
+				settings: {
 					host: container.getHost(),
 					port: container.getPort(),
 					database: container.getDatabase(),
@@ -110,8 +106,7 @@ async function startContainer(
 				.start();
 			return {
 				container,
-				config: {
-					engine,
+				settings: {
 					host: container.getHost(),
 					port: container.getPort(),
 					// Created by the seed.
@@ -156,7 +151,14 @@ async function connect(config: ConnectionConfig): Promise<Session> {
 	const { host, port, database, user, password } = config;
 	switch (config.engine) {
 		case "postgres": {
-			const client = new pg.Client({ host, port, database, user, password });
+			const client = new pg.Client({
+				host,
+				port,
+				database,
+				user,
+				password,
+				ssl: false,
+			});
 			await client.connect();
 			return {
 				run: async (text) => (await client.query<Row>(text)).rows,

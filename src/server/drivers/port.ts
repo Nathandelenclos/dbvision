@@ -22,15 +22,36 @@ export interface DatabaseDriver {
 }
 
 /** Builds a driver for one connection. Connects lazily, on first use. */
-export type DriverFactory = (settings: ConnectionSettings) => DatabaseDriver;
+export type DriverFactory<
+	Settings extends ConnectionSettings = ConnectionSettings,
+> = (settings: Settings) => DatabaseDriver;
 
-export interface ConnectionSettings {
-	host: string;
-	port: number;
-	database: string;
-	user: string;
-	password: string;
+/** `require` encrypts the connection. `verify-full` also verifies the certificate and host. */
+export type SslMode = "disable" | "require" | "verify-full";
+
+export type ServerEngine = "postgres" | "mysql" | "mssql";
+
+export interface ServerConnectionSettings<
+	E extends ServerEngine = ServerEngine,
+> {
+	readonly engine: E;
+	readonly host: string;
+	readonly port: number;
+	readonly database: string;
+	readonly user: string;
+	readonly password: string | null;
+	readonly ssl: SslMode;
 }
+
+export type ConnectionSettings =
+	| ServerConnectionSettings
+	| {
+			readonly engine: "sqlite";
+			/** Path under DBVISION_SQLITE_DIR. SQLite is disabled when the directory is unset. */
+			readonly file: string;
+	  };
+
+export type Engine = ConnectionSettings["engine"];
 
 export interface DatabaseStructure {
 	schemas: Schema[];

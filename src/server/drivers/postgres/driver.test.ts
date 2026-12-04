@@ -1,16 +1,53 @@
-import { describe, expect, it } from "vitest";
+import pg from "pg";
+import { describe, expect, it, vi } from "vitest";
+import type { ServerConnectionSettings, SslMode } from "../port.ts";
 import { createPostgresDriver } from "./driver.ts";
 
 // Nothing listens on port 1: the connection is refused at once, without a database.
-const unreachable = {
+const unreachable: ServerConnectionSettings<"postgres"> = {
+	engine: "postgres",
 	host: "127.0.0.1",
 	port: 1,
 	database: "shop",
 	user: "dbvision",
 	password: "unused",
+	ssl: "disable",
 };
 
 describe("createPostgresDriver", () => {
+	it.each<[SslMode, pg.PoolConfig["ssl"]]>([
+		["disable", false],
+		["require", { rejectUnauthorized: false }],
+		["verify-full", true],
+	])("passes the TLS options for %s to PostgreSQL", async (ssl, expected) => {
+		using pool = vi.spyOn(pg, "Pool");
+		const driver = createPostgresDriver({ ...unreachable, ssl });
+		try {
+			await expect(driver.test()).rejects.toMatchObject({ code: "connection" });
+			expect(pool).toHaveBeenCalledWith(
+				expect.objectContaining({
+					ssl: expected,
+					password: unreachable.password,
+				}),
+			);
+		} finally {
+			await driver.close();
+		}
+	});
+
+	it("accepts settings without a password", async () => {
+		using pool = vi.spyOn(pg, "Pool");
+		const driver = createPostgresDriver({ ...unreachable, password: null });
+		try {
+			await expect(driver.test()).rejects.toMatchObject({ code: "connection" });
+			expect(pool).toHaveBeenCalledWith(
+				expect.objectContaining({ password: undefined }),
+			);
+		} finally {
+			await driver.close();
+		}
+	});
+
 	it("closes without having connected", async () => {
 		const driver = createPostgresDriver(unreachable);
 

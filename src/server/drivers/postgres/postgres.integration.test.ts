@@ -12,7 +12,7 @@ describeDriverContract("postgres", createPostgresDriver);
 // PostgreSQL cases the engine-neutral contract cannot express.
 describe("postgres driver", () => {
 	const limits = { maxRows: 100, timeoutMs: 10_000 };
-	let database: SampleDatabase;
+	let database: SampleDatabase<"postgres">;
 	let driver: DatabaseDriver;
 
 	beforeAll(async () => {
