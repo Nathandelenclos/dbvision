@@ -56,7 +56,6 @@ describe("driver registry", () => {
 		await driver.close();
 	});
 
-<<<<<<< HEAD
 	it.each(["mssql"] as const)(
 		"rejects %s because it has no adapter",
 		(engine) => {
@@ -90,7 +89,7 @@ describe("driver registry", () => {
 			vi.stubEnv("DBVISION_SQLITE_DIR", directory);
 			vi.stubEnv("DBVISION_DATA_DIR", directory);
 			expect(() => validateSqliteConfiguration()).not.toThrow();
-			expect(availableEngines()).toEqual(["postgres", "sqlite"]);
+			expect(availableEngines()).toEqual(["postgres", "sqlite", "mysql"]);
 			const driver = createDriver({ engine: "sqlite", file: "missing.sqlite" });
 			try {
 				await expect(driver.test()).rejects.toMatchObject({
