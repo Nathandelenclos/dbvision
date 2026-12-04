@@ -1,0 +1,6 @@
+# Install scripts of transitive Testcontainers dependencies stay disabled:
+# ssh2 and cpu-features only build optional native bindings, protobufjs only checks its version.
+allowBuilds:
+  cpu-features: false
+  protobufjs: false
+  ssh2: false

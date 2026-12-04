@@ -1,5 +1,7 @@
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
+
+const integrationTests = "src/server/**/*.integration.test.ts";
 
 export default defineConfig({
 	plugins: [react()],
@@ -16,6 +18,7 @@ export default defineConfig({
 					name: "server",
 					environment: "node",
 					include: ["src/server/**/*.test.ts"],
+					exclude: [...configDefaults.exclude, integrationTests],
 				},
 			},
 			{
@@ -23,6 +26,16 @@ export default defineConfig({
 					name: "client",
 					environment: "jsdom",
 					include: ["src/client/**/*.test.tsx"],
+				},
+			},
+			{
+				// Starts real databases with Testcontainers: needs Docker, runs with `pnpm test:integration`.
+				test: {
+					name: "integration",
+					environment: "node",
+					include: [integrationTests],
+					testTimeout: 60_000,
+					hookTimeout: 300_000,
 				},
 			},
 		],
