@@ -75,6 +75,8 @@ Required checks: `gate` (aggregates CI jobs), `pr-title` (`amannn/action-semanti
 - changes release configuration;
 - declares a breaking change (`type!:` or `BREAKING CHANGE:`).
 
+The label approves the commit the maintainer reviewed. When the repository owner adds it, `risk-gate` records a `human-approved` commit status on the PR head for the current base branch. A risky PR passes only while the label is present and its head carries that status for its base. New commits, including an automatic rebase, or a new base void the approval: `risk-gate` removes the label and fails until the maintainer reviews the changes and adds it again. The label and the status defend against fork contributors and stale approvals; anyone with write access to the repository can still add both.
+
 CI also fails when a test file is deleted, when `.skip` or `.only` appears, or when diff coverage drops below the threshold. The `autofix` agent cannot edit `.github/**` nor test configuration.
 
 #### Pull requests from forks
@@ -84,6 +86,19 @@ External contributions get an AI review with restricted tools. They are never au
 #### Dependency updates
 
 Dependabot PRs go through the same loop. Minor and patch updates auto-merge when checks pass. Major updates need the maintainer.
+
+#### Secrets
+
+The `update-branches` workflow rebases outdated PRs with auto-merge enabled. It uses the `PAT` repository secret, because pushes made with the default `GITHUB_TOKEN` do not trigger CI.
+
+- Owner: the maintainer.
+- Token: fine-grained personal access token, scoped to this repository only, with `contents: write` and `pull-requests: write`.
+- Expiry: 30 days.
+- Rotation, before expiry: create the new token, update the `PAT` secret, then revoke the old token.
+- When it expires, `update-branches` fails and outdated PRs must be rebased by hand until the secret is updated.
+- If it leaks: revoke the token immediately, then create a new one and update the secret.
+
+Never write a token value in code, docs, logs or tickets.
 
 ## Board columns
 

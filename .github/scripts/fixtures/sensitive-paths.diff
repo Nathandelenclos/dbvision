@@ -1,0 +1,28 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 1111111..2222222 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -1,2 +1,2 @@
+-name: CI
++name: Continuous integration
+diff --git a/src/server/auth/session.ts b/src/server/auth/session.ts
+new file mode 100644
+index 0000000..2222222
+--- /dev/null
++++ b/src/server/auth/session.ts
+@@ -0,0 +1 @@
++export const session = {};
+diff --git a/drizzle/0001_init.sql b/drizzle/0001_init.sql
+new file mode 100644
+index 0000000..3333333
+--- /dev/null
++++ b/drizzle/0001_init.sql
+@@ -0,0 +1 @@
++CREATE TABLE connection (id text PRIMARY KEY);
+diff --git a/vite.config.ts b/vite.config.ts
+index 4444444..5555555 100644
+--- a/vite.config.ts
++++ b/vite.config.ts
+@@ -1 +1 @@
+-export default {};
++export default { test: {} };

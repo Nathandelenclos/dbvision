@@ -1,0 +1,20 @@
+diff --git a/x b/y.yml b/.github/workflows/evil.yml
+similarity index 100%
+rename from x b/y.yml
+rename to .github/workflows/evil.yml
+diff --git a/docs/a b/c.md b/docs/a b/c.md
+index 1111111..2222222 100644
+--- a/docs/a b/c.md
++++ b/docs/a b/c.md
+@@ -1 +1 @@
+-old
++new
+diff --git "a/.github/w\303\266rk.yml" "b/.github/w\303\266rk.yml"
+index 1111111..2222222 100644
+--- "a/.github/w\303\266rk.yml"
++++ "b/.github/w\303\266rk.yml"
+@@ -1 +1 @@
+-old
++new
+diff --git a/docs/x b/.github/ci.yml b/docs/z.md
+similarity index 100%

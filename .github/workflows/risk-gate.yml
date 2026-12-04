@@ -1,0 +1,95 @@
+name: Risk gate
+
+# pull_request_target runs the gate from main: a PR cannot change the rules it is checked against.
+# Never check out or run PR code in this workflow; the diff is read through the API as data.
+on:
+  pull_request_target:
+    # edited catches a change of base branch.
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+
+permissions: {}
+
+concurrency:
+  group: risk-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  risk-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # Write access only to remove a stale human-approved label
+      # and to record the approval as a status on the reviewed commit.
+      pull-requests: write
+      statuses: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Check changed files
+        id: gate
+        # Explicit bash adds pipefail: a failed gh call must fail the gate.
+        shell: bash
+        env:
+          ACTION: ${{ github.event.action }}
+          LABEL: ${{ github.event.label.name }}
+          LABEL_PRESENT: ${{ contains(github.event.pull_request.labels.*.name, 'human-approved') }}
+          SENDER_IS_OWNER: ${{ github.event.sender.login == github.repository_owner }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Latest approval this workflow recorded on the head commit (statuses are newest first).
+          # It is bound to the base branch through its description.
+          approval=$(gh api "repos/$REPO/commits/$HEAD_SHA/statuses" \
+            --jq '[.[] | select(.context == "human-approved" and .creator.login == "github-actions[bot]")][0] | "\(.state)|\(.description)"')
+          if [ "$approval" = "success|Approved for base $BASE_REF" ]; then
+            export APPROVED_FOR_HEAD=true
+          else
+            export APPROVED_FOR_HEAD=false
+          fi
+          scripts() {
+            gh api "repos/$REPO/contents/package.json?ref=$1" -H "Accept: application/vnd.github.raw" | jq -S .scripts
+          }
+          base_scripts=$(scripts "$BASE_SHA")
+          head_scripts=$(scripts "$HEAD_SHA")
+          if [ "$base_scripts" = "$head_scripts" ]; then
+            export SCRIPTS_CHANGED=false
+          else
+            export SCRIPTS_CHANGED=true
+          fi
+          gh pr diff "$PR" --repo "$REPO" > "$RUNNER_TEMP/pr.diff"
+          node .github/scripts/risk-gate.ts < "$RUNNER_TEMP/pr.diff"
+      - name: Record the approval on the head commit
+        if: always() && steps.gate.outputs.record-approval == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          gh api -X POST "repos/$REPO/statuses/$HEAD_SHA" -f state=success -f context=human-approved \
+            -f description="Approved for base $BASE_REF" > /dev/null || {
+            echo "::error::Could not record the approval status (read-only token?). Add the human-approved label again."
+            exit 1
+          }
+      - name: Remove the stale human-approved label
+        if: always() && steps.gate.outputs.remove-label == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh api -X DELETE "repos/$REPO/issues/$PR/labels/human-approved" > /dev/null || {
+            echo "::error::Could not remove the human-approved label (read-only token?). The maintainer must remove it by hand, review the changes, then add it again."
+            exit 1
+          }
