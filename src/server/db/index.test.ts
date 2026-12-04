@@ -131,6 +131,19 @@ describe("metadata database", () => {
 		expect(statSync(dataDir).mode & 0o777).toBe(0o700);
 	});
 
+	it("keeps the database files private to the server's user", () => {
+		const dataDir = tempDir();
+		const db = openDatabase(dataDir);
+		addUser(db, "ada");
+
+		const modes = ["dbvision.db", "dbvision.db-wal", "dbvision.db-shm"].map(
+			(file) => statSync(join(dataDir, file)).mode & 0o777,
+		);
+
+		expect(modes).toEqual([0o600, 0o600, 0o600]);
+		db.$client.close();
+	});
+
 	it("keeps existing data across restarts", () => {
 		const dataDir = tempDir();
 		const first = openDatabase(dataDir);

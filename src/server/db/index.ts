@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { closeSync, mkdirSync, openSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
@@ -17,7 +17,10 @@ const migrationsFolder = fileURLToPath(
 export function openDatabase(dataDir: string, migrations = migrationsFolder) {
 	// Holds password hashes, sessions and the auth secret: owner access only.
 	mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-	const sqlite = new Database(join(dataDir, "dbvision.db"));
+	const file = join(dataDir, "dbvision.db");
+	// The mode only applies on creation; SQLite gives its -wal and -shm files the mode of this file.
+	closeSync(openSync(file, "a", 0o600));
+	const sqlite = new Database(file);
 	sqlite.pragma("journal_mode = WAL");
 	sqlite.pragma("foreign_keys = ON");
 	const db = drizzle({ client: sqlite, schema });
