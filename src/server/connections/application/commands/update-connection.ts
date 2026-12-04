@@ -11,13 +11,17 @@ export interface UpdateConnection extends Partial<TargetFields> {
 
 /**
  * Changes the given fields of a connection and keeps the others. The result must still be
- * a valid connection for its engine. Returns false when the user has no such connection.
+ * a valid connection for its engine. The driver built from the previous settings is closed.
+ * Returns false when the user has no such connection.
  */
-export function updateConnection(
-	deps: Pick<ConnectionCommandDeps, "repository" | "supportedEngines">,
+export async function updateConnection(
+	deps: Pick<
+		ConnectionCommandDeps,
+		"repository" | "supportedEngines" | "drivers"
+	>,
 	{ userId, id, name, password, ...changes }: UpdateConnection,
 ): Promise<boolean> {
-	return deps.repository.update(userId, id, (current) => {
+	const updated = await deps.repository.update(userId, id, (current) => {
 		const target = supportedTarget(
 			{ ...current.target, ...changes },
 			deps.supportedEngines(),
@@ -27,4 +31,6 @@ export function updateConnection(
 			password: target.engine === "sqlite" ? null : password,
 		};
 	});
+	if (updated) deps.drivers.evict(userId, id);
+	return updated;
 }
