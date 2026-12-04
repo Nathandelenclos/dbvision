@@ -2,12 +2,16 @@
 
 Thanks for your interest. DBVision is maintained by one person with the help of coding agents, so the process below is strict about scope and tests.
 
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
+
 ## Issues
+
+Open issues with the [bug](.github/ISSUE_TEMPLATE/bug.yml) or [feature](.github/ISSUE_TEMPLATE/feature.yml) form.
 
 - **Bug:** current behaviour, expected behaviour, numbered steps to reproduce, version and database engine.
 - **Feature:** the problem to solve first, then measurable acceptance criteria and what is out of scope.
 - One issue, one problem.
-- Security issues: do not open a public issue. Use GitHub's private vulnerability reporting on this repository.
+- Security issues: do not open a public issue. Follow [SECURITY.md](SECURITY.md).
 
 ## Pull requests
 
@@ -15,7 +19,7 @@ Thanks for your interest. DBVision is maintained by one person with the help of 
 2. Keep the PR small: one change, about 400 changed lines at most.
 3. Write tests with the code. Every new function, route and component is covered.
 4. Title in [Conventional Commits](https://www.conventionalcommits.org/) format, for example `feat: add MySQL adapter`. It becomes the squash commit and drives the version.
-5. Reference the issue in the body: `Closes #123`.
+5. Fill in the [pull request template](.github/pull_request_template.md) and reference the issue: `Closes #123`.
 
 PRs from forks get an automated review. They are never merged automatically: the maintainer reviews and merges them.
 

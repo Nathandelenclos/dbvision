@@ -16,6 +16,14 @@ Read [docs/development/workflow.md](docs/development/workflow.md) before startin
 4. Before the PR: tests green, Grace validation recorded, diff checked against the plan.
 5. Open the PR with a Conventional Commits title, then enable auto-merge (`gh pr merge --auto --squash`).
 
+Skills for these steps live in `.agents/skills/` (`.claude/skills` links to the same folder):
+
+- [dbv-ticket](.agents/skills/dbv-ticket/SKILL.md): read the ticket, prepare Grace, post the plan, stop until approval.
+- [dbv-adr](.agents/skills/dbv-adr/SKILL.md): write a `Proposed` ADR and update the index.
+- [dbv-ship](.agents/skills/dbv-ship/SKILL.md): tests, Grace review, diff against the plan, PR from the [template](.github/pull_request_template.md), auto-merge.
+
+Board commands (`kaneo`) read `KANEO_PROFILE` and `KANEO_WORKSPACE` from `mise.toml`. Never run `kaneo profile use`.
+
 ## Rules
 
 - English for everything committed: code, docs, ADRs, commit messages, PRs, issues, release notes.
