@@ -11,6 +11,7 @@ Status: early development, nothing released yet.
 - [Contributing](CONTRIBUTING.md)
 - [Delivery workflow](docs/development/workflow.md)
 - [Releases](docs/development/releases.md)
+- [Stack](docs/architecture/stack.md)
 - [Architecture decision records](docs/adr/README.md)
 
 ## License
