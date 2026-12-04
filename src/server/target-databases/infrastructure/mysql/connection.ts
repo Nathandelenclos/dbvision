@@ -8,6 +8,7 @@ import mysql, {
 import { DriverError } from "../../domain/errors.ts";
 import type { ServerConnectionSettings, SslMode } from "../../domain/port.ts";
 import { toDriverError } from "./errors.ts";
+import { assertReadOnlyGrants } from "./grants.ts";
 
 const sslOptions: Record<SslMode, SslOptions | undefined> = {
 	disable: undefined,
@@ -64,7 +65,9 @@ export function createMysqlConnections(
 			});
 		});
 		try {
-			await client.promise().query("SET SESSION TRANSACTION READ ONLY");
+			const session = client.promise();
+			await assertReadOnlyGrants(session);
+			await session.query("SET SESSION TRANSACTION READ ONLY");
 			const value = await work(client);
 			if (discard) client.destroy();
 			else client.release();

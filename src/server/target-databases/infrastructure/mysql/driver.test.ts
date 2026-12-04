@@ -16,8 +16,14 @@ const settings = {
 	ssl: "disable",
 } as const;
 
-function setup(rows?: number[][]) {
-	const sessionQuery = vi.fn().mockResolvedValue(undefined);
+function setup(rows?: number[][], globalGrant = "USAGE") {
+	const sessionQuery = vi.fn((sql: unknown) =>
+		Promise.resolve(
+			typeof sql === "object"
+				? [[[`GRANT ${globalGrant} ON *.* TO \`dbvision\`@\`%\``]]]
+				: [[{ loginRoles: "default" }]],
+		),
+	);
 	const rollback = vi.fn().mockResolvedValue(undefined);
 	const source = new Readable({
 		objectMode: true,
@@ -65,6 +71,20 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
+it("refuses a connection with FILE before any user SQL runs", async () => {
+	const { query, destroy } = setup([[1]], "FILE");
+	const driver = createMysqlDriver(settings);
+	await expect(driver.test()).rejects.toMatchObject({
+		code: "permission",
+		message: expect.stringContaining("FILE"),
+	});
+	await expect(
+		driver.execute("SELECT 1", { maxRows: 1, timeoutMs: 1000 }),
+	).rejects.toMatchObject({ code: "permission" });
+	expect(query).not.toHaveBeenCalled();
+	expect(destroy).toHaveBeenCalledTimes(2);
+});
+
 it("runs a single user query in a read-only transaction and caps its stream", async () => {
 	const { query, sessionQuery, kill, destroy, rollback } = setup([[1], [2]]);
 	const result = await createMysqlDriver(settings).execute(
@@ -72,6 +92,12 @@ it("runs a single user query in a read-only transaction and caps its stream", as
 		{ maxRows: 1, timeoutMs: 1000 },
 	);
 	expect(sessionQuery.mock.calls).toEqual([
+		[
+			"SELECT IF(@@GLOBAL.activate_all_roles_on_login, 'all', 'default') AS loginRoles",
+		],
+		["SET ROLE ALL"],
+		[{ sql: "SHOW GRANTS", rowsAsArray: true }],
+		["SET ROLE DEFAULT"],
 		["SET SESSION TRANSACTION READ ONLY"],
 		["START TRANSACTION READ ONLY"],
 	]);

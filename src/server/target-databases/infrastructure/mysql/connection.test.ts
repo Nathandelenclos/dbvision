@@ -39,7 +39,13 @@ describe("MySQL connections", () => {
 			release: vi.fn(),
 			destroy: vi.fn(),
 		};
-		const query = vi.fn().mockResolvedValue(undefined);
+		const query = vi.fn((sql: unknown) =>
+			Promise.resolve(
+				typeof sql === "object"
+					? [[["GRANT USAGE ON *.* TO `dbvision`@`%`"]]]
+					: [[{ loginRoles: "default" }]],
+			),
+		);
 		const end = vi.fn().mockResolvedValue(undefined);
 		vi.mocked(mysql.createPool).mockImplementation(
 			() =>
