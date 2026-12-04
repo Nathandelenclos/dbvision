@@ -4,7 +4,7 @@ name: Risk gate
 # Never check out or run PR code in this workflow; the diff is read through the API as data.
 on:
   pull_request_target:
-    # edited catches a change of base branch.
+    # edited catches a change of base branch, title or body.
     types: [opened, synchronize, reopened, edited, labeled, unlabeled]
 
 permissions: {}
@@ -30,7 +30,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-      - name: Check changed files
+      - name: Check changed files and breaking changes
         id: gate
         # Explicit bash adds pipefail: a failed gh call must fail the gate.
         shell: bash
@@ -45,6 +45,9 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # Untrusted text: read through env, never interpolated into the script.
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
         run: |
           # Latest approval this workflow recorded on the head commit (statuses are newest first).
           # It is bound to the base branch through its description.
@@ -66,6 +69,10 @@ jobs:
             export SCRIPTS_CHANGED=true
           fi
           gh pr diff "$PR" --repo "$REPO" > "$RUNNER_TEMP/pr.diff"
+          # One JSON-encoded message per line. The API lists at most 250 commits;
+          # the title and body still decide the squash commit.
+          gh api "repos/$REPO/pulls/$PR/commits" --paginate --jq '.[].commit.message | @json' > "$RUNNER_TEMP/commits.jsonl"
+          export COMMITS_FILE="$RUNNER_TEMP/commits.jsonl"
           node .github/scripts/risk-gate.ts < "$RUNNER_TEMP/pr.diff"
       - name: Record the approval on the head commit
         if: always() && steps.gate.outputs.record-approval == 'true'

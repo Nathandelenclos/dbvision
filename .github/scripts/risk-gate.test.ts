@@ -1,6 +1,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { decide, type Event, findRisks, parseDiff } from "./risk-gate.ts";
+import {
+	decide,
+	type Event,
+	findBreakingChange,
+	findRisks,
+	parseDiff,
+} from "./risk-gate.ts";
 
 const fixture = (name: string) =>
 	parseDiff(readFileSync(new URL(`fixtures/${name}`, import.meta.url), "utf8"));
@@ -50,6 +56,46 @@ describe("risk gate", () => {
 		expect(findRisks(parseDiff(""), false)).toEqual([
 			"no file found in the diff: the gate cannot check it",
 		]);
+	});
+
+	describe("breaking change", () => {
+		it.each([
+			["feat!: drop the v1 API", ""],
+			["feat(api)!: drop the v1 API", ""],
+			["feat: drop the v1 API", "Why.\n\nBREAKING CHANGE: the v1 API is gone."],
+			[
+				"feat: drop the v1 API",
+				"Why.\r\n\r\nBREAKING-CHANGE: the v1 API is gone.",
+			],
+		])("flags the pull request %j with body %j", (title, body) => {
+			expect(findBreakingChange(title, body, [])).not.toBeNull();
+		});
+
+		it.each([
+			["fix!: reject invalid input"],
+			["feat: drop the v1 API\n\nBREAKING CHANGE: the v1 API is gone."],
+		])("flags a commit %j behind a neutral title", (message) => {
+			expect(
+				findBreakingChange("feat: add a route", "", ["chore: tidy", message]),
+			).toBe("commit 2 declares a breaking change");
+		});
+
+		it.each([
+			["feat: add a route", "", ["feat: add a route"]],
+			["feat: add a route", "This is not a breaking change.", []],
+			["feat: add a route", "BREAKING CHANGE the colon is missing", []],
+			["feat: mention feat!: in the subject", "", []],
+			[
+				"feat: add a route",
+				"",
+				["feat: add a route\n\nNo BREAKING CHANGE: here."],
+			],
+		])(
+			"lets %j with body %j and commits %j through",
+			(title, body, commits) => {
+				expect(findBreakingChange(title, body, commits)).toBeNull();
+			},
+		);
 	});
 
 	describe("decision", () => {
@@ -152,6 +198,19 @@ describe("risk gate", () => {
 					}),
 				),
 			).toMatchObject({ pass: false, removeLabel: false });
+		});
+
+		it("needs the recorded approval for a breaking change", () => {
+			const breaking = [findBreakingChange("feat!: drop the v1 API", "", [])];
+			expect(breaking).toEqual([
+				"the pull request title declares a breaking change",
+			]);
+			const risky = breaking.filter((risk) => risk !== null);
+			expect(decide(risky, event())).toMatchObject({ pass: false });
+			expect(decide(risky, ownerAddsLabel)).toMatchObject({ pass: true });
+			expect(
+				decide(risky, event({ labelPresent: true, approvedForHead: true })),
+			).toMatchObject({ pass: true });
 		});
 
 		it("keeps the label on a routine change", () => {

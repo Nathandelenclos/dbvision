@@ -75,6 +75,8 @@ Required checks: `gate` (aggregates CI jobs), `pr-title` (`amannn/action-semanti
 - changes release configuration;
 - declares a breaking change (`type!:` or `BREAKING CHANGE:`).
 
+A PR declares a breaking change when its title has `!` before the colon (`feat!:`, `feat(api)!:`), when its body has a `BREAKING CHANGE:` or `BREAKING-CHANGE:` footer at the start of a line, or when one of its commits has either. The squash commit on `main` is the PR title and body, so they drive the major version bump; the commits are checked so that a breaking commit cannot hide behind a neutral title. Editing the title or body runs `risk-gate` again.
+
 The label approves the commit the maintainer reviewed. When the repository owner adds it, `risk-gate` records a `human-approved` commit status on the PR head for the current base branch. A risky PR passes only while the label is present and its head carries that status for its base. New commits, including an automatic rebase, or a new base void the approval: `risk-gate` removes the label and fails until the maintainer reviews the changes and adds it again. The label and the status defend against fork contributors and stale approvals; anyone with write access to the repository can still add both.
 
 CI also fails when a test file is deleted, when `.skip` or `.only` appears, or when diff coverage drops below the threshold. The `autofix` agent cannot edit `.github/**` nor test configuration.
