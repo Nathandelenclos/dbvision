@@ -1,5 +1,5 @@
 // Lists the changes in a pull request diff that need the `human-approved` label.
-// Usage: gh pr diff <number> | SCRIPTS_CHANGED=true|false APPROVED=true|false ACTION=<event action> node .github/scripts/risk-gate.ts
+// Usage: gh pr diff <number> | SCRIPTS_CHANGED=… ACTION=… LABEL=… LABEL_PRESENT=… APPROVED_FOR_HEAD=… BASE_CHANGED=… node .github/scripts/risk-gate.ts
 import { appendFileSync, readFileSync } from "node:fs";
 
 // Keep in sync with "Risk gate" in docs/development/workflow.md.
@@ -71,41 +71,75 @@ export function findRisks(
 	return risks;
 }
 
+export const APPROVAL_LABEL = "human-approved";
+
+export type Event = {
+	action: string;
+	// Label added or removed by a labeled or unlabeled event, else "".
+	label: string;
+	labelPresent: boolean;
+	// The workflow recorded a successful approval status on the head commit.
+	approvedForHead: boolean;
+	baseChanged: boolean;
+};
+
 export type Decision = {
 	pass: boolean;
 	removeLabel: boolean;
+	// Approval status to record on the head commit, if any.
+	approval: "success" | "failure" | null;
 	messages: string[];
 };
 
-// The label approves the code the maintainer reviewed: new commits on a risky PR revoke it.
-export function decide(
-	risks: string[],
-	approved: boolean,
-	action: string,
-): Decision {
-	if (risks.length === 0)
-		return { pass: true, removeLabel: false, messages: ["No risky change."] };
-	const errors = risks.map((risk) => `::error::${risk}`);
-	if (approved && action === "synchronize") {
+// The label approves the commit the maintainer reviewed: the approval is recorded as a
+// commit status on that head, so new commits, a new base or a missed run never inherit it.
+export function decide(risks: string[], event: Event): Decision {
+	let approved = event.approvedForHead;
+	let approval: Decision["approval"] = null;
+	if (event.label === APPROVAL_LABEL && event.action === "labeled") {
+		approved = true;
+		approval = "success";
+	} else if (
+		(event.label === APPROVAL_LABEL && event.action === "unlabeled") ||
+		(event.action === "edited" && event.baseChanged)
+	) {
+		approved = false;
+		approval = "failure";
+	}
+	if (risks.length === 0) {
 		return {
-			pass: false,
-			removeLabel: true,
-			messages: [
-				...errors,
-				"::error::New commits on a risky pull request: the human-approved label is removed. The maintainer must review them and add the label again.",
-			],
+			pass: true,
+			removeLabel: false,
+			approval,
+			messages: ["No risky change."],
 		};
 	}
 	if (approved) {
 		return {
 			pass: true,
 			removeLabel: false,
-			messages: ["Risky changes approved with the human-approved label."],
+			approval,
+			messages: [
+				"Risky changes approved with the human-approved label for this commit.",
+			],
+		};
+	}
+	const errors = risks.map((risk) => `::error::${risk}`);
+	if (event.labelPresent) {
+		return {
+			pass: false,
+			removeLabel: true,
+			approval,
+			messages: [
+				...errors,
+				"::error::The human-approved label was given for other commits or another base: it is removed. The maintainer must review the changes and add the label again.",
+			],
 		};
 	}
 	return {
 		pass: false,
 		removeLabel: false,
+		approval,
 		messages: [
 			...errors,
 			"These changes need the maintainer's human-approved label.",
@@ -128,14 +162,19 @@ if (import.meta.main) {
 		parseDiff(readFileSync(0, "utf8")),
 		flag("SCRIPTS_CHANGED"),
 	);
-	const { pass, removeLabel, messages } = decide(
-		risks,
-		flag("APPROVED"),
+	const decision = decide(risks, {
 		action,
-	);
-	for (const message of messages) console.log(message);
+		label: process.env.LABEL ?? "",
+		labelPresent: flag("LABEL_PRESENT"),
+		approvedForHead: flag("APPROVED_FOR_HEAD"),
+		baseChanged: flag("BASE_CHANGED"),
+	});
+	for (const message of decision.messages) console.log(message);
 	if (process.env.GITHUB_OUTPUT) {
-		appendFileSync(process.env.GITHUB_OUTPUT, `remove-label=${removeLabel}\n`);
+		appendFileSync(
+			process.env.GITHUB_OUTPUT,
+			`remove-label=${decision.removeLabel}\napproval=${decision.approval ?? ""}\n`,
+		);
 	}
-	if (!pass) process.exitCode = 1;
+	if (!decision.pass) process.exitCode = 1;
 }

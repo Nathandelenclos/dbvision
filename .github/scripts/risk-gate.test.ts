@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { decide, findRisks, parseDiff } from "./risk-gate.ts";
+import { decide, type Event, findRisks, parseDiff } from "./risk-gate.ts";
 
 const fixture = (name: string) =>
 	parseDiff(readFileSync(new URL(`fixtures/${name}`, import.meta.url), "utf8"));
@@ -46,37 +46,115 @@ describe("risk gate", () => {
 
 	describe("decision", () => {
 		const risks = findRisks(fixture("sensitive-paths.diff"), false);
+		const routine = findRisks(fixture("routine.diff"), false);
+		const event = (overrides: Partial<Event> = {}): Event => ({
+			action: "opened",
+			label: "",
+			labelPresent: false,
+			approvedForHead: false,
+			baseChanged: false,
+			...overrides,
+		});
 
-		it("passes a routine change, labelled or not", () => {
-			const routine = findRisks(fixture("routine.diff"), false);
-			expect(decide(routine, false, "opened")).toMatchObject({
+		it("passes a routine change without approval", () => {
+			expect(decide(routine, event())).toMatchObject({
 				pass: true,
 				removeLabel: false,
-			});
-			expect(decide(routine, true, "synchronize")).toMatchObject({
-				pass: true,
-				removeLabel: false,
+				approval: null,
 			});
 		});
 
 		it("fails a risky change without the label", () => {
-			expect(decide(risks, false, "opened")).toMatchObject({
+			expect(decide(risks, event())).toMatchObject({
 				pass: false,
 				removeLabel: false,
 			});
 		});
 
-		it("passes a risky change once the maintainer labels it", () => {
-			expect(decide(risks, true, "labeled")).toMatchObject({
-				pass: true,
-				removeLabel: false,
-			});
+		it("approves the reviewed commit when the maintainer adds the label", () => {
+			expect(
+				decide(
+					risks,
+					event({
+						action: "labeled",
+						label: "human-approved",
+						labelPresent: true,
+					}),
+				),
+			).toMatchObject({ pass: true, removeLabel: false, approval: "success" });
+		});
+
+		it("keeps the approval for later events on the same commit", () => {
+			expect(
+				decide(
+					risks,
+					event({
+						action: "labeled",
+						label: "documentation",
+						labelPresent: true,
+						approvedForHead: true,
+					}),
+				),
+			).toMatchObject({ pass: true, removeLabel: false, approval: null });
 		});
 
 		it("removes the label and fails when new commits touch a risky path", () => {
-			const decision = decide(risks, true, "synchronize");
-			expect(decision).toMatchObject({ pass: false, removeLabel: true });
-			expect(decision.messages.at(-1)).toContain("label is removed");
+			const decision = decide(
+				risks,
+				event({ action: "synchronize", labelPresent: true }),
+			);
+			expect(decision).toMatchObject({
+				pass: false,
+				removeLabel: true,
+				approval: null,
+			});
+			expect(decision.messages.at(-1)).toContain("it is removed");
+		});
+
+		it("fails closed when a label is present but no approval was recorded for the head", () => {
+			expect(
+				decide(
+					risks,
+					event({
+						action: "labeled",
+						label: "documentation",
+						labelPresent: true,
+					}),
+				),
+			).toMatchObject({ pass: false, removeLabel: true });
+		});
+
+		it("revokes the approval when the base branch changes", () => {
+			expect(
+				decide(
+					risks,
+					event({
+						action: "edited",
+						labelPresent: true,
+						approvedForHead: true,
+						baseChanged: true,
+					}),
+				),
+			).toMatchObject({ pass: false, removeLabel: true, approval: "failure" });
+		});
+
+		it("revokes the approval when the maintainer removes the label", () => {
+			expect(
+				decide(
+					risks,
+					event({
+						action: "unlabeled",
+						label: "human-approved",
+						approvedForHead: true,
+					}),
+				),
+			).toMatchObject({ pass: false, removeLabel: false, approval: "failure" });
+		});
+
+		it("keeps the label on a routine change", () => {
+			expect(
+				decide(routine, event({ action: "synchronize", labelPresent: true })),
+			).toMatchObject({ pass: true, removeLabel: false });
 		});
 	});
 });
