@@ -23,6 +23,8 @@ Back up the master key. Without it, DBVision cannot decrypt stored secrets and u
 
 Keep the SQLite target directory writable only by trusted accounts. Target databases in WAL mode may need to create `-shm` and `-wal` files next to the database even when opened read-only. Use rollback-journal mode when placing a target database on a read-only mount.
 
+Testing or using a connection makes the server open a network connection to the host and port a signed-in user entered, including hosts on the server's private network. DBVision has no host allowlist yet: give accounts only to people you trust with that access, or restrict the outbound traffic of the server.
+
 ## Documentation
 
 - [Contributing](CONTRIBUTING.md)
