@@ -122,7 +122,30 @@ export interface ResultColumn {
 	name: string;
 	/** Type name as the engine reports it. */
 	type: string;
+	kind: ColumnKind;
 }
+
+/**
+ * What a column's values are, whatever the engine, so clients format them without parsing
+ * engine type names. `bigint` and `decimal` values are strings, `date`, `datetime` and `time`
+ * values are ISO 8601 strings, `binary` values are base64 strings. `other` covers the rest
+ * (arrays, intervals, enums, geometry and so on).
+ * Special values stay strings as the engine writes them: `NaN`, `Infinity` and `-Infinity` in
+ * `number` and `decimal` columns, `infinity`, `-infinity` and BC dates in date and time columns.
+ */
+export type ColumnKind =
+	| "number"
+	| "bigint"
+	| "decimal"
+	| "text"
+	| "boolean"
+	| "date"
+	| "datetime"
+	| "time"
+	| "json"
+	| "binary"
+	| "uuid"
+	| "other";
 
 /**
  * A value as JSON can carry it without loss: integers beyond 2^53 and exact decimals are

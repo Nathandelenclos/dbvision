@@ -194,7 +194,7 @@ export function describeDriverContract(
 			});
 			const ids = (rows: unknown[][]) => rows.map((row) => Number(row[0]));
 
-			it("reads a page of rows as arrays, with column names and types", async () => {
+			it("reads a page of rows as arrays, with column names, types and kinds", async () => {
 				const page = await driver.readPage(orders(), {
 					limit: 3,
 					offset: 0,
@@ -202,10 +202,22 @@ export function describeDriverContract(
 				});
 
 				expect(page.columns).toEqual([
-					{ name: "id", type: expect.stringMatching(/int/i) },
-					{ name: "customer_id", type: expect.stringMatching(/int/i) },
-					{ name: "status", type: expect.stringMatching(/char/i) },
-					{ name: "created_at", type: expect.stringMatching(/time/i) },
+					{ name: "id", type: expect.stringMatching(/int/i), kind: "number" },
+					{
+						name: "customer_id",
+						type: expect.stringMatching(/int/i),
+						kind: "number",
+					},
+					{
+						name: "status",
+						type: expect.stringMatching(/char/i),
+						kind: "text",
+					},
+					{
+						name: "created_at",
+						type: expect.stringMatching(/time/i),
+						kind: "datetime",
+					},
 				]);
 				expect(page.rows[0]).toEqual([
 					1,
@@ -295,15 +307,15 @@ export function describeDriverContract(
 		describe("execute", () => {
 			const limits = { maxRows: 100, timeoutMs: 10_000 };
 
-			it("returns the rows of a query with column names and types", async () => {
+			it("returns the rows of a query with column names, types and kinds", async () => {
 				const result = await driver.execute(
 					"SELECT id, name FROM categories ORDER BY id",
 					limits,
 				);
 
 				expect(result.columns).toEqual([
-					{ name: "id", type: expect.stringMatching(/int/i) },
-					{ name: "name", type: expect.stringMatching(/char/i) },
+					{ name: "id", type: expect.stringMatching(/int/i), kind: "number" },
+					{ name: "name", type: expect.stringMatching(/char/i), kind: "text" },
 				]);
 				expect(result.rows).toHaveLength(20);
 				expect(result.rows[0]).toEqual([1, "Category 1"]);
@@ -330,6 +342,10 @@ export function describeDriverContract(
 					limits,
 				);
 
+				expect(result.columns.map((column) => column.kind)).toEqual([
+					"decimal",
+					"datetime",
+				]);
 				expect(result.rows).toEqual([
 					["1.37", expect.stringMatching(/^2024-01-02T00:00:00/)],
 				]);
