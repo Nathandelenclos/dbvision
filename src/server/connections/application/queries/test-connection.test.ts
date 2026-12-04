@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createSecretBox } from "../../../crypto/secret-box.ts";
 import {
 	type DatabaseDriver,
@@ -39,6 +39,7 @@ function start(
 	const openSecret = vi.fn(secretBox.open);
 	return {
 		deps: {
+			probeDriver: (driver: DatabaseDriver) => driver.test(),
 			connections: {
 				find: async (userId: string, id: string) =>
 					userId === "ada" && id === "shop" ? stored : undefined,
@@ -52,10 +53,6 @@ function start(
 		drivers,
 	};
 }
-
-afterEach(() => {
-	vi.useRealTimers();
-});
 
 describe("testing connection settings", () => {
 	it("reports success and closes the driver it opened", async () => {
@@ -98,16 +95,16 @@ describe("testing connection settings", () => {
 	});
 
 	it.each([
-		"connection",
-		"auth",
-		"timeout",
-		"syntax",
-		"permission",
-		"read-only",
-		"other",
+		["connection", "Could not connect to the database."],
+		["auth", "Database authentication failed."],
+		["timeout", "The database request timed out."],
+		["syntax", "The database rejected the statement."],
+		["permission", "The database denied permission."],
+		["read-only", "The database connection is read-only."],
+		["other", "The database operation failed."],
 	] as const)(
-		"returns the engine's message for a %s failure and closes the driver",
-		async (code) => {
+		"returns a safe message for a %s failure and closes the driver",
+		async (code, message) => {
 			const { deps, drivers } = start(async () => {
 				throw new DriverError(code, "the engine said no", {
 					position: { line: 1 },
@@ -118,7 +115,7 @@ describe("testing connection settings", () => {
 
 			expect(result).toEqual({
 				ok: false,
-				error: { code, message: "the engine said no" },
+				error: { code, message },
 			});
 			expect(drivers[0]?.close).toHaveBeenCalledOnce();
 		},
@@ -132,32 +129,6 @@ describe("testing connection settings", () => {
 
 		await expect(testConnection(deps, { ...shop, password })).rejects.toBe(bug);
 		expect(drivers[0]?.close).toHaveBeenCalledOnce();
-	});
-
-	it("gives up on a database that never answers and closes the driver", async () => {
-		vi.useFakeTimers();
-		const { deps, drivers } = start(() => new Promise(() => {}));
-
-		const testing = testConnection(deps, shop);
-		await vi.advanceTimersByTimeAsync(15_000);
-
-		expect(await testing).toEqual({
-			ok: false,
-			error: {
-				code: "timeout",
-				message: "The database did not answer within 15 seconds.",
-			},
-		});
-		expect(drivers[0]?.close).toHaveBeenCalledOnce();
-	});
-
-	it("leaves no timer behind once the database answered", async () => {
-		vi.useFakeTimers();
-		const { deps } = start();
-
-		await testConnection(deps, shop);
-
-		expect(vi.getTimerCount()).toBe(0);
 	});
 
 	it("answers without waiting for a driver that never finishes closing", async () => {
@@ -221,13 +192,13 @@ describe("testing a saved connection", () => {
 		await testSavedConnection(deps, {
 			userId: "ada",
 			id: "shop",
-			host: "replica.internal",
+			database: "archive",
 			ssl: "verify-full",
 		});
 
 		expect(createDriver).toHaveBeenCalledWith({
 			...shop,
-			host: "replica.internal",
+			database: "archive",
 			ssl: "verify-full",
 			password,
 		});
@@ -276,6 +247,7 @@ describe("testing a saved connection", () => {
 			id: "shop",
 			engine: "sqlite",
 			file: "shop.db",
+			password: null,
 		});
 
 		expect(createDriver).toHaveBeenCalledWith({
@@ -297,7 +269,7 @@ describe("testing a saved connection", () => {
 
 		expect(result).toEqual({
 			ok: false,
-			error: { code: "auth", message: "password authentication failed" },
+			error: { code: "auth", message: "Database authentication failed." },
 		});
 		expect(JSON.stringify(result)).not.toContain(password);
 	});

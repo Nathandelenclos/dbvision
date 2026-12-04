@@ -1,9 +1,12 @@
 import {
 	type ConnectionSettings,
+	type DatabaseDriver,
 	DriverError,
 	type DriverErrorCode,
+	driverErrorMessages,
 } from "../../../target-databases/domain/port.ts";
 import {
+	changedTarget,
 	type Engine,
 	supportedTarget,
 	type TargetFields,
@@ -14,7 +17,7 @@ import {
 	storedPassword,
 } from "./connection-drivers.ts";
 
-/** A failed test is a result, not an error: it carries the engine's own message. */
+/** A failed test is a result, not an error: it carries a safe message for the engine error code. */
 export type ConnectionTestResult =
 	| { readonly ok: true }
 	| {
@@ -38,18 +41,17 @@ export interface TestSavedConnection extends Partial<TargetFields> {
 }
 
 export interface ConnectionTestDeps extends DriverDeps {
+	probeDriver: (driver: DatabaseDriver) => Promise<void>;
 	/** Engines that have a driver adapter. */
 	supportedEngines: () => readonly Engine[];
 }
 
-// Longer than the time a driver gives a server to accept a connection (10 s for PostgreSQL),
-// so the driver's own error comes first. This one is for a server that accepts and then
-// never answers.
-const testTimeoutMs = 15_000;
-
 /** Tests settings that are not saved, as a form holds them. */
 export async function testConnection(
-	deps: Pick<ConnectionTestDeps, "createDriver" | "supportedEngines">,
+	deps: Pick<
+		ConnectionTestDeps,
+		"createDriver" | "supportedEngines" | "probeDriver"
+	>,
 	{ password = null, ...fields }: TestConnection,
 ): Promise<ConnectionTestResult> {
 	const target = supportedTarget(fields, deps.supportedEngines());
@@ -58,7 +60,7 @@ export async function testConnection(
 
 /**
  * Tests a saved connection with the given fields changed, as its edit form holds them. The
- * stored password is used unless one is given, so the browser never needs it. Returns
+ * stored password is reused only for the same server and user. Returns
  * undefined when the user has no such connection.
  */
 export async function testSavedConnection(
@@ -67,8 +69,10 @@ export async function testSavedConnection(
 ): Promise<ConnectionTestResult | undefined> {
 	const stored = await deps.connections.find(userId, id);
 	if (!stored) return undefined;
-	const target = supportedTarget(
-		{ ...stored.connection.target, ...changes },
+	const target = changedTarget(
+		stored.connection.target,
+		changes,
+		password,
 		deps.supportedEngines(),
 	);
 	// Unsealed only when the test needs it: no password was given and the engine takes one.
@@ -84,36 +88,21 @@ export async function testSavedConnection(
 
 /** Runs the test on a driver of its own, closed whatever the outcome. */
 async function test(
-	deps: Pick<DriverDeps, "createDriver">,
+	deps: Pick<ConnectionTestDeps, "createDriver" | "probeDriver">,
 	settings: ConnectionSettings,
 ): Promise<ConnectionTestResult> {
-	const driver = deps.createDriver(settings);
-	let timer: NodeJS.Timeout | undefined;
+	let driver: DatabaseDriver | undefined;
 	try {
-		await Promise.race([
-			driver.test(),
-			new Promise<never>((_, reject) => {
-				timer = setTimeout(
-					() =>
-						reject(
-							new DriverError(
-								"timeout",
-								`The database did not answer within ${testTimeoutMs / 1000} seconds.`,
-							),
-						),
-					testTimeoutMs,
-				);
-			}),
-		]);
+		driver = deps.createDriver(settings);
+		await deps.probeDriver(driver);
 		return { ok: true };
 	} catch (error) {
-		// Only what a driver reports about the database is shown. Any other error is a bug,
-		// and its message may hold the settings, password included.
 		if (!(error instanceof DriverError)) throw error;
-		return { ok: false, error: { code: error.code, message: error.message } };
+		return {
+			ok: false,
+			error: { code: error.code, message: driverErrorMessages[error.code] },
+		};
 	} finally {
-		clearTimeout(timer);
-		// Not awaited: a driver stuck on its server may never finish closing.
-		driver.close().catch(() => {});
+		void driver?.close().catch(() => {});
 	}
 }

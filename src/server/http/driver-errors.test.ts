@@ -9,23 +9,23 @@ function respond(error: DriverError) {
 
 describe("the response to a failure in a target database", () => {
 	it.each([
-		["syntax", 400],
-		["permission", 403],
-		["read-only", 403],
-		["timeout", 504],
-		["connection", 502],
-		["auth", 502],
-		["other", 502],
+		["syntax", 400, "The database rejected the statement."],
+		["permission", 403, "The database denied permission."],
+		["read-only", 403, "The database connection is read-only."],
+		["timeout", 504, "The database request timed out."],
+		["connection", 502, "Could not connect to the database."],
+		["auth", 502, "Database authentication failed."],
+		["other", 502, "The database operation failed."],
 	] as const)(
-		"answers a %s failure with status %i and the engine's message",
-		async (code, status) => {
+		"answers a %s failure with status %i and a safe message",
+		async (code, status, message) => {
 			const response = await respond(
 				new DriverError(code, "the engine said no"),
 			);
 
 			expect(response.status).toBe(status);
 			expect(await response.json()).toEqual({
-				error: { code, message: "the engine said no" },
+				error: { code, message },
 			});
 		},
 	);
@@ -40,7 +40,7 @@ describe("the response to a failure in a target database", () => {
 		expect(await response.json()).toEqual({
 			error: {
 				code: "syntax",
-				message: 'syntax error at or near "FORM"',
+				message: "The database rejected the statement.",
 				position: { line: 2, column: 10 },
 			},
 		});

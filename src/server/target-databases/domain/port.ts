@@ -22,7 +22,11 @@ export interface DatabaseDriver {
 }
 
 // How every method of the port fails. Other slices import it from here, with the port.
-export { DriverError, type DriverErrorCode } from "./errors.ts";
+export {
+	DriverError,
+	type DriverErrorCode,
+	driverErrorMessages,
+} from "./errors.ts";
 
 /** Builds a driver for one connection. Connects lazily, on first use. */
 export type DriverFactory<

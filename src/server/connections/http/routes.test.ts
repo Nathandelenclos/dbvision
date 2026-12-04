@@ -395,13 +395,18 @@ describe("connections API", () => {
 				app,
 				"PATCH",
 				`${api}/${created.id}`,
-				{ name: "Shop replica", host: "replica.internal" },
+				{
+					name: "Shop replica",
+					host: "replica.internal",
+					password: newPassword(),
+				},
 				cookie,
 			);
 
 			expect(response.status).toBe(200);
 			expect(await response.json()).toEqual({
 				...created,
+				hasPassword: true,
 				name: "Shop replica",
 				host: "replica.internal",
 				updatedAt: expect.any(String),
@@ -418,7 +423,7 @@ describe("connections API", () => {
 				app,
 				"PATCH",
 				`${api}/${id}`,
-				{ host: "replica.internal" },
+				{ database: "archive" },
 				cookie,
 			);
 
@@ -478,7 +483,7 @@ describe("connections API", () => {
 				app,
 				"PATCH",
 				`${api}/${id}`,
-				{ engine: "sqlite", file: "shop.db" },
+				{ engine: "sqlite", file: "shop.db", password: null },
 				cookie,
 			);
 

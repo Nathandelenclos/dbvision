@@ -133,12 +133,12 @@ describe("updating a connection", () => {
 
 		await Promise.all([
 			updateConnection(deps, { userId: "ada", id, name: "Renamed" }),
-			updateConnection(deps, { userId: "ada", id, host: "replica.internal" }),
+			updateConnection(deps, { userId: "ada", id, database: "archive" }),
 		]);
 
 		expect(connections.get(id)).toMatchObject({
 			name: "Renamed",
-			target: { host: "replica.internal" },
+			target: { database: "archive" },
 		});
 	});
 
@@ -148,7 +148,7 @@ describe("updating a connection", () => {
 		const updated = await updateConnection(deps, {
 			userId: "ada",
 			id,
-			host: "replica.internal",
+			database: "archive",
 		});
 
 		expect(updated).toBe(true);
@@ -156,7 +156,7 @@ describe("updating a connection", () => {
 			id,
 			userId: "ada",
 			name: "Shop",
-			target: { ...shop, host: "replica.internal" },
+			target: { ...shop, database: "archive" },
 		});
 		expect(passwords.get(id)).toBe(password);
 	});
@@ -185,6 +185,7 @@ describe("updating a connection", () => {
 			id,
 			engine: "sqlite",
 			file: "shop.db",
+			password: null,
 		});
 
 		expect(connections.get(id)?.target).toEqual({
@@ -210,7 +211,7 @@ describe("updating a connection", () => {
 		await updateConnection(deps, {
 			userId: "ada",
 			id,
-			host: "replica.internal",
+			database: "archive",
 		});
 
 		expect(evict).toHaveBeenCalledExactlyOnceWith("ada", id);

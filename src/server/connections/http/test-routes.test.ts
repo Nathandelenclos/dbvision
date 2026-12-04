@@ -152,6 +152,38 @@ describe("POST /api/connections/test", () => {
 		expect(drivers[0]?.close).toHaveBeenCalledOnce();
 	});
 
+	it.each([true, false])(
+		"cleans up the probe when a reply is pending: %s",
+		async (pending) => {
+			const started = Promise.withResolvers<void>();
+			const { app, drivers } = start(async () => {
+				started.resolve();
+				if (pending) await new Promise(() => {});
+			});
+			const cookie = await signedIn(app);
+			vi.useFakeTimers();
+			try {
+				const response = send(app, "POST", `${api}/test`, shop, cookie);
+				await started.promise;
+				if (pending) await vi.advanceTimersByTimeAsync(15_000);
+				expect(await (await response).json()).toEqual(
+					pending
+						? {
+								ok: false,
+								error: {
+									code: "timeout",
+									message: "The database request timed out.",
+								},
+							}
+						: { ok: true },
+				);
+				expect(drivers[0]?.close).toHaveBeenCalledOnce();
+				expect(vi.getTimerCount()).toBe(0);
+			} finally {
+				vi.useRealTimers();
+			}
+		},
+	);
 	it("accepts a whole form, name included, and saves nothing", async () => {
 		const { app } = start();
 		const cookie = await signedIn(app);
@@ -170,7 +202,7 @@ describe("POST /api/connections/test", () => {
 		).toEqual([]);
 	});
 
-	it("returns the engine's error as a result, without the password sent", async () => {
+	it("returns a safe driver error as a result, without the password sent", async () => {
 		const { app, drivers } = start(async () => {
 			throw new DriverError(
 				"auth",
@@ -193,7 +225,7 @@ describe("POST /api/connections/test", () => {
 			ok: false,
 			error: {
 				code: "auth",
-				message: 'password authentication failed for user "reader"',
+				message: "Database authentication failed.",
 			},
 		});
 		expect(body).not.toContain(password);
@@ -299,20 +331,20 @@ describe("POST /api/connections/:id/test", () => {
 			app,
 			"POST",
 			`${api}/${id}/test`,
-			{ host: "replica.internal", ssl: "verify-full" },
+			{ database: "archive", ssl: "verify-full" },
 			cookie,
 		);
 
 		expect(await response.json()).toEqual({ ok: true });
 		expect(createDriver).toHaveBeenCalledWith({
 			...shop,
-			host: "replica.internal",
+			database: "archive",
 			ssl: "verify-full",
 			password,
 		});
 		expect(
 			await (await send(app, "GET", `${api}/${id}`, undefined, cookie)).json(),
-		).toMatchObject({ host: "db.internal", ssl: "require" });
+		).toMatchObject({ database: "shop", ssl: "require" });
 	});
 
 	it("tests with the password typed in the form instead of the stored one", async () => {
@@ -336,23 +368,24 @@ describe("POST /api/connections/:id/test", () => {
 		expect(createDriver).toHaveBeenCalledWith({ ...shop, password: null });
 	});
 
-	it("returns the engine's error without the stored password, sealed or not", async () => {
+	it("returns a safe driver error without the stored password, sealed or not", async () => {
+		const password = newPassword();
 		const { app, storedPassword } = start(async () => {
-			throw new DriverError("connection", "connect ECONNREFUSED 10.0.0.5:5432");
+			throw new DriverError("connection", password);
 		});
 		const cookie = await signedIn(app);
-		const password = newPassword();
 		const id = await save(app, cookie, password);
 
 		const response = await send(app, "POST", `${api}/${id}/test`, {}, cookie);
 
 		expect(response.status).toBe(200);
 		const body = await response.text();
+		expect(body.includes(password)).toBe(false);
 		expect(JSON.parse(body)).toEqual({
 			ok: false,
 			error: {
 				code: "connection",
-				message: "connect ECONNREFUSED 10.0.0.5:5432",
+				message: "Could not connect to the database.",
 			},
 		});
 		expect(body).not.toContain(password);
@@ -407,3 +440,62 @@ describe("POST /api/connections/:id/test", () => {
 		expect(createDriver).not.toHaveBeenCalled();
 	});
 });
+
+describe.each(["POST", "PATCH"] as const)(
+	"%s saved connection credentials",
+	(method) => {
+		it.each([null, ""])(
+			"refuses a new server without a replacement password",
+			async (password) => {
+				const { app, createDriver } = start();
+				const cookie = await signedIn(app);
+				const id = await save(app, cookie, newPassword());
+				const path = method === "POST" ? `${api}/${id}/test` : `${api}/${id}`;
+				const response = await send(
+					app,
+					method,
+					path,
+					{ host: "backup.internal", password },
+					cookie,
+				);
+				expect(response.status).toBe(400);
+				expect(createDriver).not.toHaveBeenCalled();
+			},
+		);
+		it.each([
+			{ host: "backup.internal" },
+			{ port: 5433 },
+			{ user: "analyst" },
+			{ engine: "sqlite", file: "shop.db" },
+		])("requires an explicit credential choice for %o", async (changes) => {
+			const { app, createDriver, storedPassword } = start();
+			const cookie = await signedIn(app);
+			const id = await save(app, cookie, newPassword());
+			const sealed = storedPassword(id);
+			const path = method === "POST" ? `${api}/${id}/test` : `${api}/${id}`;
+			const denied = await send(app, method, path, changes, cookie);
+			expect(denied.status).toBe(400);
+			expect(await denied.json()).toEqual({
+				error: "Re-enter the password when changing the server or user.",
+			});
+			expect(createDriver).not.toHaveBeenCalled();
+			expect(storedPassword(id) === sealed).toBe(true);
+			const password = "engine" in changes ? null : newPassword();
+			const allowed = await send(
+				app,
+				method,
+				path,
+				{ ...changes, password },
+				cookie,
+			);
+			expect(allowed.status).toBe(200);
+			if (method === "PATCH") {
+				expect(storedPassword(id) === sealed).toBe(false);
+				await send(app, "POST", `${api}/${id}/test`, {}, cookie);
+			}
+			expect(createDriver).toHaveBeenCalledExactlyOnceWith(
+				"engine" in changes ? changes : { ...shop, ...changes, password },
+			);
+		});
+	},
+);

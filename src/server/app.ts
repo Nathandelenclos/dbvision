@@ -6,6 +6,7 @@ import { createConnectionDrivers } from "./connections/application/queries/conne
 import { connectionRoutes, engineRoutes } from "./connections/http/routes.ts";
 import { createDrizzleConnectionRepository } from "./connections/infrastructure/drizzle-connection-repository.ts";
 import { createDrizzleConnectionViews } from "./connections/infrastructure/drizzle-connection-views.ts";
+import { probeDriver } from "./connections/infrastructure/probe-driver.ts";
 import type { createSecretBox } from "./crypto/secret-box.ts";
 import type { MetadataDatabase } from "./db/index.ts";
 import type { DriverFactory } from "./target-databases/domain/port.ts";
@@ -54,6 +55,7 @@ export function createApp({
 				"/api/connections",
 				connectionRoutes({
 					...driverDeps,
+					probeDriver,
 					repository,
 					views: createDrizzleConnectionViews(db),
 					supportedEngines,

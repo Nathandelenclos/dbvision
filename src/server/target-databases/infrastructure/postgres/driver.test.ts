@@ -50,6 +50,51 @@ describe("createPostgresDriver", () => {
 		}
 	});
 
+	it("destroys a checked-out probe on close, even if its query never answers", async () => {
+		const pending = Promise.withResolvers<never>();
+		const started = Promise.withResolvers<void>();
+		const released = Promise.withResolvers<void>();
+		const release = vi.fn(() => released.resolve());
+		const client = {
+			query: () => {
+				started.resolve();
+				return pending.promise;
+			},
+			release,
+		};
+		using connect = vi
+			.spyOn(pg.Pool.prototype, "connect")
+			.mockImplementation(() => Promise.resolve(client));
+		using end = vi
+			.spyOn(pg.Pool.prototype, "end")
+			.mockImplementation(() => released.promise);
+		const driver = createPostgresDriver(unreachable);
+		const probing = driver.test();
+		await started.promise;
+		const closing = driver.close();
+		expect(release).toHaveBeenCalledExactlyOnceWith(true);
+		await closing;
+		expect(connect).toHaveBeenCalledOnce();
+		expect(end).toHaveBeenCalledOnce();
+		pending.reject(new Error("connection closed"));
+		await expect(probing).rejects.toMatchObject({ name: "DriverError" });
+		expect(release).toHaveBeenCalledTimes(1);
+	});
+	it("discards a probe client acquired after close without running the query", async () => {
+		const client = { query: vi.fn(), release: vi.fn() };
+		const acquiring = Promise.withResolvers<typeof client>();
+		using connect = vi
+			.spyOn(pg.Pool.prototype, "connect")
+			.mockImplementation(() => acquiring.promise);
+		const driver = createPostgresDriver(unreachable);
+		const probe = driver.test();
+		expect(connect).toHaveBeenCalledOnce();
+		await driver.close();
+		acquiring.resolve(client);
+		await expect(probe).rejects.toMatchObject({ code: "connection" });
+		expect(client.release).toHaveBeenCalledExactlyOnceWith(true);
+		expect(client.query).not.toHaveBeenCalled();
+	});
 	it("closes without having connected", async () => {
 		const driver = createPostgresDriver(unreachable);
 

@@ -1,4 +1,4 @@
-import { supportedTarget, type TargetFields } from "../../domain/connection.ts";
+import { changedTarget, type TargetFields } from "../../domain/connection.ts";
 import type { ConnectionCommandDeps } from "./create-connection.ts";
 
 export interface UpdateConnection extends Partial<TargetFields> {
@@ -22,8 +22,10 @@ export async function updateConnection(
 	{ userId, id, name, password, ...changes }: UpdateConnection,
 ): Promise<boolean> {
 	const updated = await deps.repository.update(userId, id, (current) => {
-		const target = supportedTarget(
-			{ ...current.target, ...changes },
+		const target = changedTarget(
+			current.target,
+			changes,
+			password,
 			deps.supportedEngines(),
 		);
 		return {

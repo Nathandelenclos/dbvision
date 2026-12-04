@@ -57,7 +57,7 @@ export const updateConnectionSchema = z
 
 /**
  * The fields of a saved connection to change for one test, as its edit form holds them.
- * `password` absent tests with the stored one, null without a password, a string with it.
+ * `password` absent reuses the saved password for the same server and login, null without a password, a string with it.
  */
 export const testSavedConnectionSchema = updateConnectionSchema.omit({
 	name: true,
