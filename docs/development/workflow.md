@@ -14,7 +14,7 @@ A human approves two things: the plan of a ticket and the acceptance of an ADR. 
 | Implementation | Agent, in its own worktree | Commits on a short-lived branch | Tests green, Grace review recorded |
 | Pull request | Agent | PR with auto-merge enabled | Conventional title, template filled |
 | Review and fixes | CI agents | Review comments, fix commits | No blocking finding left, all threads resolved |
-| Merge | GitHub merge queue | One squash commit on `main` | Required checks green on the queued merge |
+| Merge | GitHub auto-merge | One squash commit on `main` | Required checks green on a branch up to date with `main` |
 | Release | CI | Git tag, GitHub Release, signed image | Pre-release verification green |
 
 ### Ticket
@@ -59,7 +59,7 @@ Write an ADR only for a durable decision that is costly to undo. One decision pe
 | --- | --- |
 | Review | `ai-review` job (`anthropics/claude-code-action`): inline comments; the job fails when a blocking finding remains |
 | Fix | `autofix` workflow, triggered by a failed CI run or a blocking review. It reads failures and comments, pushes a fix, replies to and resolves the threads. It pushes through the Claude GitHub App so that CI runs again |
-| Merge | Auto-merge through the merge queue once required checks pass and all conversations are resolved |
+| Merge | Auto-merge once the branch is up to date with `main`, required checks pass and all conversations are resolved (ADR-0008) |
 | Escalation | After 3 fix attempts, or when the risk gate triggers: label `needs-human`, a PR comment, and the ticket moves to "Blocked" |
 
 Required checks: `gate` (aggregates CI jobs), `pr-title` (`amannn/action-semantic-pull-request`), `ai-review`, `risk-gate`.

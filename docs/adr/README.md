@@ -6,11 +6,12 @@ One file per durable decision that is costly to undo: `docs/adr/NNNN-title-in-ke
 | --- | --- | --- |
 | [0001](0001-merge-pull-requests-autonomously-behind-a-risk-gate.md) | Merge pull requests autonomously behind a risk gate | Accepted |
 | [0002](0002-release-continuously-with-git-cliff-and-ai-written-notes.md) | Release continuously with git-cliff and AI-written notes | Accepted |
-| [0003](0003-integrate-parallel-pull-requests-through-a-merge-queue.md) | Integrate parallel pull requests through a merge queue | Accepted |
+| [0003](0003-integrate-parallel-pull-requests-through-a-merge-queue.md) | Integrate parallel pull requests through a merge queue | Superseded by 0008 |
 | [0004](0004-run-one-typescript-process-with-a-hono-api-and-a-react-spa.md) | Run one TypeScript process with a Hono API and a React SPA | Accepted |
 | [0005](0005-store-application-metadata-in-sqlite-through-drizzle.md) | Store application metadata in SQLite through Drizzle | Accepted |
 | [0006](0006-serve-mcp-with-the-official-sdk-behind-better-auth.md) | Serve MCP with the official SDK behind Better Auth | Accepted |
 | [0007](0007-render-llm-charts-from-a-validated-spec-with-echarts.md) | Render LLM charts from a validated spec with ECharts | Accepted |
+| [0008](0008-require-up-to-date-branches-with-auto-merge.md) | Require up-to-date branches with auto-merge | Accepted |
 
 ## Lifecycle
 
