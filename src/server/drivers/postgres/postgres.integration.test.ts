@@ -35,7 +35,9 @@ describe("postgres driver", () => {
 			maxRows: 1,
 		});
 
-		expect(explain.columns).toEqual([{ name: "QUERY PLAN", type: "text" }]);
+		expect(explain.columns).toEqual([
+			{ name: "QUERY PLAN", type: "text", kind: "text" },
+		]);
 		expect(explain.rows.length).toBeGreaterThan(0);
 		expect(show.rows).toHaveLength(1);
 	});
@@ -64,7 +66,8 @@ describe("postgres driver", () => {
 		const result = await driver.execute(
 			`SELECT 9007199254740993::bigint, '\\x01ff'::bytea, interval '1 day 2 hours',
 				timestamptz '2024-01-02 03:04:05+02', date '2024-01-02', '{"a": [1, null]}'::jsonb,
-				ARRAY[1, 2], 'NaN'::float8`,
+				ARRAY[1, 2], 'NaN'::float8, true, 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'::uuid,
+				time '03:04:05'`,
 			limits,
 		);
 
@@ -78,17 +81,23 @@ describe("postgres driver", () => {
 				{ a: [1, null] },
 				[1, 2],
 				"NaN",
+				true,
+				"a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11",
+				"03:04:05",
 			],
 		]);
-		expect(result.columns.map((column) => column.type)).toEqual([
-			"bigint",
-			"bytea",
-			"interval",
-			"timestamp with time zone",
-			"date",
-			"jsonb",
-			"integer[]",
-			"double precision",
+		expect(result.columns.map((column) => [column.type, column.kind])).toEqual([
+			["bigint", "bigint"],
+			["bytea", "binary"],
+			["interval", "other"],
+			["timestamp with time zone", "datetime"],
+			["date", "date"],
+			["jsonb", "json"],
+			["integer[]", "other"],
+			["double precision", "number"],
+			["boolean", "boolean"],
+			["uuid", "uuid"],
+			["time without time zone", "time"],
 		]);
 	});
 
