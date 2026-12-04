@@ -43,7 +43,7 @@ export default defineConfig({
 				test: {
 					name: "server",
 					environment: "node",
-					include: ["src/server/**/*.test.ts"],
+					include: ["src/server/**/*.test.ts", ".github/scripts/**/*.test.ts"],
 					exclude: [...configDefaults.exclude, integrationTests],
 				},
 			},

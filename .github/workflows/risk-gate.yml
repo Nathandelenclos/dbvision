@@ -1,0 +1,53 @@
+name: Risk gate
+
+# pull_request_target runs the gate from main: a PR cannot change the rules it is checked against.
+# Never check out or run PR code in this workflow; the diff is read through the API as data.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions: {}
+
+concurrency:
+  group: risk-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  risk-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Check changed files
+        env:
+          APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'human-approved') }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$APPROVED" = true ]; then
+            echo "human-approved label present: gate passes."
+            exit 0
+          fi
+          scripts() {
+            gh api "repos/$REPO/contents/package.json?ref=$1" -H "Accept: application/vnd.github.raw" | jq -S .scripts
+          }
+          base_scripts=$(scripts "$BASE_SHA")
+          head_scripts=$(scripts "$HEAD_SHA")
+          if [ "$base_scripts" = "$head_scripts" ]; then
+            export SCRIPTS_CHANGED=false
+          else
+            export SCRIPTS_CHANGED=true
+          fi
+          gh pr diff "$PR" --repo "$REPO" > "$RUNNER_TEMP/pr.diff"
+          node .github/scripts/risk-gate.ts < "$RUNNER_TEMP/pr.diff"

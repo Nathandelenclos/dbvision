@@ -1,0 +1,4 @@
+diff --git a/src/server/app.test.ts b/src/server/routes.test.ts
+similarity index 100%
+rename from src/server/app.test.ts
+rename to src/server/routes.test.ts
