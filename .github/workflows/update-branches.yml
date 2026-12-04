@@ -1,0 +1,35 @@
+name: Update branches
+
+# ADR-0008: rebase open PRs with auto-merge enabled whenever main moves, so they
+# are tested and merged on top of the latest main.
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: update-branches
+  cancel-in-progress: true
+
+jobs:
+  update-branches:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      # PAT (fine-grained: contents and pull-requests write): pushes made with
+      # GITHUB_TOKEN would not trigger CI on the rebased branches.
+      - name: Rebase PRs with auto-merge enabled
+        env:
+          GH_TOKEN: ${{ secrets.PAT }}
+          REPO: ${{ github.repository }}
+        run: |
+          prs=$(gh pr list --repo "$REPO" --base main --state open --limit 100 \
+            --json number,autoMergeRequest,isCrossRepository \
+            --jq '.[] | select(.autoMergeRequest != null and (.isCrossRepository | not)) | .number')
+          for pr in $prs; do
+            echo "Rebasing #$pr"
+            # A conflict stops auto-merge on that PR only; keep rebasing the others.
+            gh pr update-branch "$pr" --repo "$REPO" --rebase || echo "::warning::Could not rebase #$pr"
+          done
