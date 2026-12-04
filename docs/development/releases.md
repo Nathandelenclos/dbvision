@@ -59,10 +59,8 @@ A destructive change never ships in the same release as the code that depends on
 Pin a version in production; `latest` is a convenience alias.
 
 ```sh
-docker run -d -p 3000:3000 -v dbvision-data:/data ghcr.io/<org>/dbvision:0.1.0
+docker run -d -p 3000:3000 -v dbvision-data:/data ghcr.io/nathandelenclos/dbvision:0.1.0
 ```
-
-`<org>` is the GitHub organization chosen when the repository moves (ADR-0003).
 
 The encryption master key is generated on first start and stored in the data volume, unless `DBVISION_MASTER_KEY` is set. Setting it is recommended, so that a copy of the volume alone does not expose stored secrets.
 

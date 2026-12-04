@@ -31,7 +31,7 @@ Parallel work only fits together when the contracts are fixed before the impleme
 
 ## Integration on main
 
-- **Merge queue.** Two PRs can each be green and still break `main` once combined. The merge queue tests each PR on top of the ones ahead of it. It requires an organization-owned repository. CI runs on `pull_request` and `merge_group` events.
+- **Up-to-date branches.** Two PRs can each be green and still break `main` once combined. Branch protection requires each PR to pass CI on top of the latest `main` before auto-merge lands it. Outdated PRs with auto-merge enabled are rebased automatically (ADR-0008). CI runs on `pull_request` and `push` events.
 - **Migrations.** Drizzle keeps a journal file (`meta/_journal.json`) that two migration PRs would both edit. Only one PR with a migration is open at a time.
 - **Lockfile.** `autofix` resolves `pnpm-lock.yaml` conflicts by rebasing and running `pnpm install`.
 - **Rebase, never merge `main` into a branch.**

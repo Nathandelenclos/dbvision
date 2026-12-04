@@ -3,7 +3,7 @@
 Date: 2026-12-04
 
 ## Status
-Accepted (Nathan Delenclos, maintainer, 2026-12-04)
+Superseded by ADR-0008 (Nathan Delenclos, maintainer, 2026-12-04)
 
 ## Context and problem
 
