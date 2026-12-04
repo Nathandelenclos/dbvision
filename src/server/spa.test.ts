@@ -1,8 +1,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Hono } from "hono";
 import { afterAll, describe, expect, it } from "vitest";
-import { app } from "./app.ts";
 import { withSpa } from "./spa.ts";
 
 function builtClient() {
@@ -13,9 +13,11 @@ function builtClient() {
 	return dir;
 }
 
+const api = new Hono().get("/api/health", (c) => c.json({ status: "ok" }));
+
 describe("withSpa", () => {
 	const clientDir = builtClient();
-	const server = withSpa(app, clientDir);
+	const server = withSpa(api, clientDir);
 
 	afterAll(() => rmSync(clientDir, { recursive: true, force: true }));
 
