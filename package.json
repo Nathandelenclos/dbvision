@@ -16,10 +16,14 @@
 		"test": "vitest run --project=!integration",
 		"test:integration": "vitest run --project=integration",
 		"lint": "biome check .",
-		"typecheck": "tsc --noEmit"
+		"typecheck": "tsc --noEmit",
+		"db:generate": "drizzle-kit generate"
 	},
 	"dependencies": {
 		"@hono/node-server": "^2.1.11",
+		"better-auth": "^1.7.29",
+		"better-sqlite3": "^13.2.0",
+		"drizzle-orm": "^0.45.4",
 		"hono": "^4.13.23",
 		"react": "^19.3.1",
 		"react-dom": "^19.3.1"
@@ -31,12 +35,14 @@
 		"@testcontainers/postgresql": "^12.2.2",
 		"@testing-library/dom": "^10.4.2",
 		"@testing-library/react": "^16.3.3",
+		"@types/better-sqlite3": "^9.6.0",
 		"@types/mssql": "^12.3.2",
 		"@types/node": "^26.6.11",
 		"@types/pg": "^8.23.1",
 		"@types/react": "^19.3.3",
 		"@types/react-dom": "^19.3.0",
 		"@vitejs/plugin-react": "^6.3.1",
+		"drizzle-kit": "^0.31.11",
 		"jsdom": "^31.0.1",
 		"mssql": "^12.8.4",
 		"mysql2": "^3.26.1",
