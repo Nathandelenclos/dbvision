@@ -1,0 +1,7 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+.claude/worktrees/
+.claude/settings.local.json
