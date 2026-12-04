@@ -39,7 +39,18 @@ Grace rules take precedence over conventions inferred from the code.
 
 ## Commands
 
-Added with the project scaffold.
+Node version in `.node-version`, pnpm version in `package.json` (`packageManager`).
+
+- `pnpm install`: install dependencies.
+- `pnpm dev`: API on port 3000 and Vite client on port 5173 (proxies `/api`), both reloading on change.
+- `pnpm test`: all Vitest tests. Target one file with `pnpm test src/server/app.test.ts`, one project with `pnpm test --project server` or `--project client`.
+- `pnpm typecheck`: TypeScript, no emit.
+- `pnpm lint`: Biome lint and format check. `pnpm exec biome check --write .` fixes what it can.
+- `pnpm build` then `pnpm start`: production build of the client, served by the API.
+
+The server runs TypeScript directly through Node's type stripping: use erasable syntax only (no `enum`, no parameter properties, no `namespace`) and import local files with their `.ts` extension.
+
+Layout: `src/server/` (Hono API), `src/client/` (React SPA). Tests sit next to the code they cover, as `*.test.ts` or `*.test.tsx`.
 
 ## Docs
 

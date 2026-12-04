@@ -21,7 +21,17 @@ PRs from forks get an automated review. They are never merged automatically: the
 
 ## Development
 
-Setup commands come with the project scaffold. The full workflow is described in [docs/development/workflow.md](docs/development/workflow.md), and significant decisions in [docs/adr](docs/adr/README.md).
+You need the Node version in `.node-version` and the pnpm version pinned in `package.json` (`packageManager`).
+
+```sh
+pnpm install
+pnpm dev        # http://localhost:5173
+pnpm test
+pnpm typecheck
+pnpm lint
+```
+
+The commands and code conventions are listed in [AGENTS.md](AGENTS.md#commands). The full workflow is described in [docs/development/workflow.md](docs/development/workflow.md), and significant decisions in [docs/adr](docs/adr/README.md).
 
 ## License
 
