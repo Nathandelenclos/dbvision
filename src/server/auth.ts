@@ -41,20 +41,32 @@ export async function isSignUpOpen(db: MetadataDatabase, allowSignUp: boolean) {
 	return allowSignUp || (await db.$count(schema.user)) === 0;
 }
 
+const minSecretLength = 32;
+
 /**
  * Returns `envSecret` when set. Otherwise reads `<dataDir>/auth-secret`,
  * generating it (mode 0600) on first start.
+ * To revoke every session, set a new `BETTER_AUTH_SECRET` or delete the file, then restart.
  */
 export function loadAuthSecret(dataDir: string, envSecret?: string) {
-	if (envSecret) return envSecret;
+	if (envSecret) return checkedSecret(envSecret, "BETTER_AUTH_SECRET");
 	const file = join(dataDir, "auth-secret");
 	try {
-		return readFileSync(file, "utf8");
+		return checkedSecret(readFileSync(file, "utf8"), file);
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
 	}
 	const secret = randomBytes(32).toString("base64url");
 	writeFileSync(file, secret, { mode: 0o600, flag: "wx" });
+	return secret;
+}
+
+function checkedSecret(secret: string, source: string) {
+	if (secret.length < minSecretLength) {
+		throw new Error(
+			`The auth secret from ${source} must be at least ${minSecretLength} characters long.`,
+		);
+	}
 	return secret;
 }
 

@@ -13,14 +13,23 @@ afterEach(() => {
 	for (const cleanup of cleanups.splice(0)) cleanup();
 });
 
-function startApp({ allowSignUp = false } = {}) {
+function newDataDir() {
 	const dataDir = mkdtempSync(join(tmpdir(), "dbvision-app-"));
+	cleanups.push(() => rmSync(dataDir, { recursive: true, force: true }));
+	return dataDir;
+}
+
+function newSecret() {
+	return randomBytes(32).toString("base64url");
+}
+
+function startApp({
+	allowSignUp = false,
+	dataDir = newDataDir(),
+	secret = newSecret(),
+} = {}) {
 	const db = openDatabase(dataDir);
-	cleanups.push(() => {
-		db.$client.close();
-		rmSync(dataDir, { recursive: true, force: true });
-	});
-	const secret = randomBytes(32).toString("base64url");
+	cleanups.unshift(() => db.$client.close());
 	return createApp(createAuth(db, { secret, allowSignUp }));
 }
 
@@ -164,5 +173,17 @@ describe("protected API routes", () => {
 		});
 
 		expect(response.status).toBe(404);
+	});
+});
+
+describe("secret revocation", () => {
+	it("signs everyone out when the secret changes", async () => {
+		const dataDir = newDataDir();
+		const before = startApp({ dataDir });
+		const cookie = cookieFrom(await signUp(before, credentials("ada")));
+
+		const after = startApp({ dataDir, secret: newSecret() });
+
+		expect(await (await getSession(after, cookie)).json()).toBeNull();
 	});
 });
