@@ -7,9 +7,14 @@ import { loadMasterKey } from "./crypto/master-key.ts";
 import { createSecretBox } from "./crypto/secret-box.ts";
 import { openDatabase } from "./db/index.ts";
 import { withSpa } from "./http/spa.ts";
+import {
+	dataDirectory,
+	validateSqliteConfiguration,
+} from "./target-databases/infrastructure/registry.ts";
 
+validateSqliteConfiguration();
 // `/data` in the image; `./data` in development.
-const dataDir = process.env.DBVISION_DATA_DIR ?? "./data";
+const dataDir = dataDirectory();
 // Runs pending migrations before the server listens; a failed migration stops startup.
 const db = openDatabase(dataDir);
 const allowSignUp = process.env.DBVISION_ALLOW_SIGNUP === "true";

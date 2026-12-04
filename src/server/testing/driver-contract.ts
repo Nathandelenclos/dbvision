@@ -3,29 +3,48 @@ import type {
 	DatabaseDriver,
 	DatabaseStructure,
 	DriverFactory,
+	Engine,
 	ServerConnectionSettings,
 	ServerEngine,
 	Table,
 } from "../target-databases/domain/port.ts";
-import { type SampleDatabase, startSampleDatabase } from "./databases.ts";
+import { startSampleDatabase } from "./databases.ts";
 
-/**
- * Behavior every DatabaseDriver adapter must have (ADR-0010), checked against the sample
- * shop database of dev/seed. Each adapter runs it from its `*.integration.test.ts`.
- * Type names differ between engines, so types are matched loosely.
- */
 export function describeDriverContract<E extends ServerEngine>(
 	engine: E,
 	createDriver: DriverFactory<ServerConnectionSettings<NoInfer<E>>>,
 ) {
+	describeDriverContractWithFixture(engine, {
+		start: () => startSampleDatabase(engine),
+		connect: ({ config }) => createDriver(config),
+		connectWithWrongPassword: ({ config }) =>
+			createDriver({ ...config, password: "wrong" }),
+	});
+}
+
+/**
+ * Behavior every DatabaseDriver adapter must have (ADR-0010), checked against the sample
+ * shop database of dev/seed.
+ * Type names differ between engines, so types are matched loosely.
+ */
+export function describeDriverContractWithFixture<
+	Fixture extends { stop(): Promise<void> },
+>(
+	engine: Engine,
+	fixture: {
+		start(): Promise<Fixture>;
+		connect(database: Fixture): DatabaseDriver;
+		connectWithWrongPassword?(database: Fixture): DatabaseDriver;
+	},
+) {
 	describe(`${engine} driver contract`, () => {
-		let database: SampleDatabase<E>;
+		let database: Fixture;
 		let driver: DatabaseDriver;
 		let structure: DatabaseStructure;
 
 		beforeAll(async () => {
-			database = await startSampleDatabase(engine);
-			driver = createDriver(database.config);
+			database = await fixture.start();
+			driver = fixture.connect(database);
 			structure = await driver.introspect();
 		});
 
@@ -58,17 +77,20 @@ export function describeDriverContract<E extends ServerEngine>(
 			await expect(driver.test()).resolves.toBeUndefined();
 		});
 
-		it("rejects a wrong password with the auth code", async () => {
-			const wrong = createDriver({ ...database.config, password: "wrong" });
-			try {
-				await expect(wrong.test()).rejects.toMatchObject({
-					name: "DriverError",
-					code: "auth",
-				});
-			} finally {
-				await wrong.close();
-			}
-		});
+		const { connectWithWrongPassword } = fixture;
+		if (connectWithWrongPassword) {
+			it("rejects a wrong password with the auth code", async () => {
+				const wrong = connectWithWrongPassword(database);
+				try {
+					await expect(wrong.test()).rejects.toMatchObject({
+						name: "DriverError",
+						code: "auth",
+					});
+				} finally {
+					await wrong.close();
+				}
+			});
+		}
 
 		it("lists the shop tables and the view in one schema", () => {
 			const schema = structure.schemas.find(
