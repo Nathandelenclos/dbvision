@@ -1,15 +1,38 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { join } from "node:path";
 import { readOrCreateSecretFile } from "./secret-file.ts";
 
 const keyLength = 32;
+
+export function loadMasterKeys(
+	dataDir: string,
+	env: {
+		DBVISION_MASTER_KEY?: string;
+		DBVISION_PREVIOUS_MASTER_KEY?: string;
+	},
+) {
+	const previous =
+		env.DBVISION_PREVIOUS_MASTER_KEY === undefined
+			? undefined
+			: decodedKey(
+					env.DBVISION_PREVIOUS_MASTER_KEY,
+					"DBVISION_PREVIOUS_MASTER_KEY",
+				);
+	const current = loadCurrentKey(dataDir, env.DBVISION_MASTER_KEY);
+	if (previous && timingSafeEqual(current, previous)) {
+		throw new Error(
+			"DBVISION_PREVIOUS_MASTER_KEY must differ from DBVISION_MASTER_KEY.",
+		);
+	}
+	return { current, previous };
+}
 
 /**
  * Returns the key that encrypts stored secrets (ADR-0009): `envKey` when set,
  * otherwise `<dataDir>/master-key`, generated (mode 0600) on first start.
  * Losing the key makes every stored secret unreadable.
  */
-export function loadMasterKey(dataDir: string, envKey?: string) {
+function loadCurrentKey(dataDir: string, envKey?: string) {
 	if (envKey) return decodedKey(envKey, "DBVISION_MASTER_KEY");
 	const file = join(dataDir, "master-key");
 	const key = decodedKey(

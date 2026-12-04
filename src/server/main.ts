@@ -3,7 +3,8 @@ import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
 import { createAuth, isSignUpOpen, loadAuthSecret } from "./auth.ts";
-import { loadMasterKey } from "./crypto/master-key.ts";
+import { loadMasterKeys } from "./crypto/master-key.ts";
+import { resealSecrets } from "./crypto/reseal.ts";
 import { createSecretBox } from "./crypto/secret-box.ts";
 import { openDatabase } from "./db/index.ts";
 import { withSpa } from "./http/spa.ts";
@@ -23,9 +24,14 @@ const auth = createAuth(db, {
 	allowSignUp,
 });
 // Generates or checks the key that encrypts stored secrets, so a bad key stops startup.
-const secretBox = createSecretBox(
-	loadMasterKey(dataDir, process.env.DBVISION_MASTER_KEY),
-);
+const { current, previous } = loadMasterKeys(dataDir, process.env);
+const secretBox = createSecretBox(current, previous);
+if (previous) {
+	const count = resealSecrets(db, secretBox);
+	console.log(
+		`Re-sealed ${count} secrets with the current master key. Remove DBVISION_PREVIOUS_MASTER_KEY and restart.`,
+	);
+}
 const app = createApp({
 	auth,
 	db,
