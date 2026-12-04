@@ -6,7 +6,7 @@ import {
 	CardFooter,
 	CardHeader,
 	CardTitle,
-} from "../components/ui/card.tsx";
+} from "../../components/ui/card.tsx";
 
 /** Centered card shared by the sign-in and sign-up pages. */
 export function AuthCard({

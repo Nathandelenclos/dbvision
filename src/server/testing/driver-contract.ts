@@ -6,7 +6,7 @@ import type {
 	ServerConnectionSettings,
 	ServerEngine,
 	Table,
-} from "../drivers/port.ts";
+} from "../target-databases/domain/port.ts";
 import { type SampleDatabase, startSampleDatabase } from "./databases.ts";
 
 /**

@@ -2,7 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
-import { retryTransient } from "./auth/client.ts";
+import { retryTransient } from "./features/auth/index.ts";
 import { App, createAppRouter } from "./router.tsx";
 
 const root = document.getElementById("root");

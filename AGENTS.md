@@ -61,7 +61,7 @@ Node version in `.node-version`, pnpm version in `package.json` (`packageManager
 
 The server runs TypeScript directly through Node's type stripping: use erasable syntax only (no `enum`, no parameter properties, no `namespace`) and import local files with their `.ts` extension.
 
-Layout: `src/server/` (Hono API), `src/client/` (React SPA). Tests sit next to the code they cover, as `*.test.ts` or `*.test.tsx`.
+Layout: server slices live in `src/server/<slice>/`, with driver adapters in `target-databases/infrastructure/<engine>/`. The client uses `src/client/features/<slice>/`, with TanStack Router files in `src/client/routes/`. Tests sit next to the code they cover, as `*.test.ts` or `*.test.tsx`.
 
 ## Docs
 

@@ -1,6 +1,6 @@
 /**
  * What the rest of the server needs from a target database, whatever its engine (ADR-0010).
- * Adapters live in `./<engine>/`; nothing outside `src/server/drivers/` imports a driver library.
+ * Target driver libraries live in `../infrastructure/<engine>/` and the shared test helpers.
  */
 export interface DatabaseDriver {
 	/** Schemas with their tables, base tables and views alike. */

@@ -1,4 +1,8 @@
-import type { ConnectionSettings, DriverFactory, Engine } from "./port.ts";
+import type {
+	ConnectionSettings,
+	DriverFactory,
+	Engine,
+} from "../domain/port.ts";
 import { createPostgresDriver } from "./postgres/driver.ts";
 
 const factories: {

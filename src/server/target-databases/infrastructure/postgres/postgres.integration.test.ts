@@ -2,9 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
 	type SampleDatabase,
 	startSampleDatabase,
-} from "../../testing/databases.ts";
-import { describeDriverContract } from "../../testing/driver-contract.ts";
-import type { DatabaseDriver } from "../port.ts";
+} from "../../../testing/databases.ts";
+import { describeDriverContract } from "../../../testing/driver-contract.ts";
+import type { DatabaseDriver } from "../../domain/port.ts";
 import { createPostgresDriver } from "./driver.ts";
 
 describeDriverContract("postgres", createPostgresDriver);

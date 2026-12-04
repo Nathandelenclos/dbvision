@@ -4,7 +4,7 @@ import type {
 	DriverFactory,
 	ServerConnectionSettings,
 	SslMode,
-} from "../port.ts";
+} from "../../domain/port.ts";
 import { isDatabaseFailure, toDriverError } from "./errors.ts";
 import { assembleStructure, readCatalog } from "./introspection.ts";
 import { pageQuery } from "./page.ts";

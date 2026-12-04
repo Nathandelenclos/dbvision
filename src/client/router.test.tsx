@@ -8,7 +8,11 @@ import {
 	waitFor,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type Session, sessionQuery, signUpOpenQuery } from "./auth/client.ts";
+import {
+	type Session,
+	sessionQuery,
+	signUpOpenQuery,
+} from "./features/auth/index.ts";
 import { App, createAppRouter } from "./router.tsx";
 
 // The auth client keeps the fetch it finds when it is created, so the fake goes in first.
