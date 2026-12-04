@@ -28,6 +28,7 @@ Board commands (`kaneo`) read `KANEO_PROFILE` and `KANEO_WORKSPACE` from `mise.t
 
 - English for everything committed: code, docs, ADRs, commit messages, PRs, issues, release notes.
 - Pick the technology best suited to the need, not the maintainer's usual stack. Record durable choices in an ADR.
+- Code follows ADR-0011: vertical slices with Clean Architecture inside each (domain, application commands and queries, infrastructure, http), ports and adapters, CQRS only where reads and writes differ. Designate the matching Grace talents.
 - Write tests with the code, first when possible. Every new function, route and component is covered.
 - Never weaken tests: no deleted test, no `.skip` or `.only`, no lowered threshold.
 - No new dependency, migration, CI change or environment file change unless the approved plan says so.

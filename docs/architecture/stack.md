@@ -21,6 +21,7 @@ Out of scope:
 | Metadata store | SQLite on the data volume, through Drizzle, migrations at startup | [ADR-0005](../adr/0005-store-application-metadata-in-sqlite-through-drizzle.md) |
 | Auth and MCP | Better Auth with `@better-auth/mcp`, official MCP SDK at `POST /mcp` | [ADR-0006](../adr/0006-serve-mcp-with-the-official-sdk-behind-better-auth.md) |
 | AI charts | zod-validated spec rendered with ECharts | [ADR-0007](../adr/0007-render-llm-charts-from-a-validated-spec-with-echarts.md) |
+| Code organization | Vertical slices with clean architecture inside each, ports and adapters, CQRS where reads and writes differ | [ADR-0011](../adr/0011-organize-code-in-vertical-slices-with-clean-architecture.md) |
 
 ## Other choices
 
