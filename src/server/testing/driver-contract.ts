@@ -3,25 +3,23 @@ import type {
 	DatabaseDriver,
 	DatabaseStructure,
 	DriverFactory,
+	ServerConnectionSettings,
+	ServerEngine,
 	Table,
 } from "../drivers/port.ts";
-import {
-	type Engine,
-	type SampleDatabase,
-	startSampleDatabase,
-} from "./databases.ts";
+import { type SampleDatabase, startSampleDatabase } from "./databases.ts";
 
 /**
  * Behavior every DatabaseDriver adapter must have (ADR-0010), checked against the sample
  * shop database of dev/seed. Each adapter runs it from its `*.integration.test.ts`.
  * Type names differ between engines, so types are matched loosely.
  */
-export function describeDriverContract(
-	engine: Engine,
-	createDriver: DriverFactory,
+export function describeDriverContract<E extends ServerEngine>(
+	engine: E,
+	createDriver: DriverFactory<ServerConnectionSettings<NoInfer<E>>>,
 ) {
 	describe(`${engine} driver contract`, () => {
-		let database: SampleDatabase;
+		let database: SampleDatabase<E>;
 		let driver: DatabaseDriver;
 		let structure: DatabaseStructure;
 

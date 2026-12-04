@@ -1,5 +1,10 @@
 import pg from "pg";
-import type { DatabaseDriver, DriverFactory } from "../port.ts";
+import type {
+	DatabaseDriver,
+	DriverFactory,
+	ServerConnectionSettings,
+	SslMode,
+} from "../port.ts";
 import { isDatabaseFailure, toDriverError } from "./errors.ts";
 import { assembleStructure, readCatalog } from "./introspection.ts";
 import { pageQuery } from "./page.ts";
@@ -108,8 +113,16 @@ function requireInteger(name: string, value: number, min: number, max: number) {
 	}
 }
 
+const sslOptions: Record<SslMode, pg.PoolConfig["ssl"]> = {
+	disable: false,
+	require: { rejectUnauthorized: false },
+	"verify-full": true,
+};
+
 /** PostgreSQL adapter of the DatabaseDriver port, on a `pg` pool created on first use. */
-export const createPostgresDriver: DriverFactory = (settings) => {
+export const createPostgresDriver: DriverFactory<
+	ServerConnectionSettings<"postgres">
+> = (settings) => {
 	let pool: pg.Pool | undefined;
 
 	function connection(): pg.Pool {
@@ -119,7 +132,10 @@ export const createPostgresDriver: DriverFactory = (settings) => {
 				port: settings.port,
 				database: settings.database,
 				user: settings.user,
-				password: settings.password,
+				// An undefined password would make `pg` fall back to PGPASSWORD and ~/.pgpass,
+				// sending the server's own credentials to whatever host the user entered.
+				password: settings.password ?? (() => ""),
+				ssl: sslOptions[settings.ssl],
 				max: 5,
 				// Idle connections close after 30 s; the pool reopens them when needed.
 				idleTimeoutMillis: 30_000,
