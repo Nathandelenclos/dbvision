@@ -1,0 +1,171 @@
+import { randomUUID } from "node:crypto";
+import {
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import Database from "better-sqlite3";
+import { eq } from "drizzle-orm";
+import { afterEach, describe, expect, it } from "vitest";
+import { type MetadataDatabase, openDatabase } from "./index.ts";
+import { session, user } from "./schema.ts";
+
+const dirs: string[] = [];
+
+function tempDir() {
+	const dir = mkdtempSync(join(tmpdir(), "dbvision-db-"));
+	dirs.push(dir);
+	return dir;
+}
+
+afterEach(() => {
+	for (const dir of dirs.splice(0))
+		rmSync(dir, { recursive: true, force: true });
+});
+
+function tableNames(db: MetadataDatabase) {
+	return db.$client
+		.prepare(
+			"SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '__drizzle%' ORDER BY name",
+		)
+		.pluck()
+		.all();
+}
+
+function addUser(db: MetadataDatabase, id: string) {
+	db.insert(user)
+		.values({ id, name: id, email: `${id}@example.com` })
+		.run();
+}
+
+function addSession(db: MetadataDatabase, userId: string) {
+	db.insert(session)
+		.values({
+			id: randomUUID(),
+			token: randomUUID(),
+			userId,
+			expiresAt: new Date(Date.now() + 60_000),
+			updatedAt: new Date(),
+		})
+		.run();
+}
+
+function userIds(db: MetadataDatabase) {
+	return db
+		.select()
+		.from(user)
+		.all()
+		.map((u) => u.id);
+}
+
+function deleteUser(db: MetadataDatabase, id: string) {
+	db.delete(user).where(eq(user.id, id)).run();
+}
+
+function sessionsOf(db: MetadataDatabase, userId: string) {
+	return db.select().from(session).where(eq(session.userId, userId)).all();
+}
+
+/** Another process holding an open read transaction on the database file. */
+function startReading(dataDir: string) {
+	const reader = new Database(join(dataDir, "dbvision.db"));
+	reader.exec("BEGIN");
+	reader.prepare("SELECT count(*) FROM user").get();
+	return {
+		stop() {
+			reader.exec("COMMIT");
+			reader.close();
+		},
+	};
+}
+
+/** Makes a write fail at once when the file is locked, instead of waiting for the lock. */
+function failInsteadOfWaiting(db: MetadataDatabase) {
+	db.$client.pragma("busy_timeout = 0");
+}
+
+/** A migrations folder whose only migration is invalid SQL. */
+function brokenMigrations() {
+	const migrations = tempDir();
+	mkdirSync(join(migrations, "meta"));
+	const journal = {
+		version: "7",
+		dialect: "sqlite",
+		entries: [
+			{ idx: 0, version: "6", when: 1, tag: "0000_broken", breakpoints: true },
+		],
+	};
+	writeFileSync(
+		join(migrations, "meta", "_journal.json"),
+		JSON.stringify(journal),
+	);
+	writeFileSync(join(migrations, "0000_broken.sql"), "CREATE TABLE broken (");
+	return migrations;
+}
+
+describe("metadata database", () => {
+	it("creates the auth tables in the data directory on first start", () => {
+		const dataDir = join(tempDir(), "data");
+
+		const db = openDatabase(dataDir);
+
+		expect(tableNames(db)).toEqual([
+			"account",
+			"session",
+			"user",
+			"verification",
+		]);
+		expect(db.$client.name).toBe(join(dataDir, "dbvision.db"));
+		db.$client.close();
+	});
+
+	it("keeps a new data directory private to the server's user", () => {
+		const dataDir = join(tempDir(), "data");
+
+		openDatabase(dataDir).$client.close();
+
+		expect(statSync(dataDir).mode & 0o777).toBe(0o700);
+	});
+
+	it("keeps existing data across restarts", () => {
+		const dataDir = tempDir();
+		const first = openDatabase(dataDir);
+		addUser(first, "ada");
+		first.$client.close();
+
+		const db = openDatabase(dataDir);
+
+		expect(userIds(db)).toEqual(["ada"]);
+		db.$client.close();
+	});
+
+	it("deletes a user's sessions with the user", () => {
+		const db = openDatabase(tempDir());
+		addUser(db, "ada");
+		addSession(db, "ada");
+
+		deleteUser(db, "ada");
+
+		expect(sessionsOf(db, "ada")).toEqual([]);
+		db.$client.close();
+	});
+
+	it("lets the server write while another process reads", () => {
+		const dataDir = tempDir();
+		const db = openDatabase(dataDir);
+		const reader = startReading(dataDir);
+		failInsteadOfWaiting(db);
+
+		expect(() => addUser(db, "ada")).not.toThrow();
+		reader.stop();
+		db.$client.close();
+	});
+
+	it("refuses to start when a migration fails", () => {
+		expect(() => openDatabase(tempDir(), brokenMigrations())).toThrow();
+	});
+});

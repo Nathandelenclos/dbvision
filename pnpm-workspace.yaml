@@ -1,6 +1,10 @@
 # Install scripts of transitive Testcontainers dependencies stay disabled:
 # ssh2 and cpu-features only build optional native bindings, protobufjs only checks its version.
+# esbuild (from drizzle-kit) only checks its prebuilt binary, which pnpm installs as an optional dependency.
+# better-sqlite3 builds the native SQLite binding the metadata store needs.
 allowBuilds:
+  better-sqlite3: true
   cpu-features: false
+  esbuild: false
   protobufjs: false
   ssh2: false
