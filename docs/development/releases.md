@@ -1,0 +1,71 @@
+# Releases
+
+DBVision is self-hosted. A release is a GitHub Release plus a signed container image that anyone can install. There is no staging or production environment run by the project.
+
+## Versioning
+
+- Semantic Versioning derived from Conventional Commits: `fix` bumps the patch, `feat` the minor, `!` or `BREAKING CHANGE:` the major.
+- Versions stay in `0.x` until the v1 scope ships (explorer, MCP server, AI features). In `0.x`, minor versions may break compatibility; release notes say so.
+- A tag is immutable. A bad release is fixed by the next version, never by moving a tag.
+- Commits typed `docs`, `test`, `refactor`, `chore`, `build`, `ci` or `style` alone do not produce a release.
+
+## Pipeline
+
+On every push to `main`, once CI is green:
+
+1. `git cliff --bumped-version` computes the next version. No releasable commit: stop.
+2. The image is built once for `linux/amd64` and `linux/arm64`, then verified (see below). The released image is exactly the verified one, referenced by digest.
+3. `git cliff --unreleased --tag <version>` generates the raw release notes from commit history.
+4. An AI step rewrites the notes for readers (see below).
+5. The tag and the GitHub Release are created. The image is pushed to GHCR with tags `X.Y.Z`, `X.Y`, `X` and `latest`, plus an SBOM, a build provenance attestation and a cosign signature. `compose.yaml` is attached to the release.
+
+Every step uses standard tooling, with no homemade versioning or publishing script: `orhun/git-cliff-action`, `docker/build-push-action` (SBOM included), `actions/attest-build-provenance`, `sigstore/cosign-installer` and `gh release create`.
+
+There is no committed `CHANGELOG.md`: the history lives in GitHub Releases, so no bot commits on `main`.
+
+## AI release notes
+
+git-cliff output is accurate but terse. A `claude-code-action` step adds, above the generated list:
+
+- a short summary of what changed for users;
+- upgrade notes: breaking changes, migrations, new required settings.
+
+Inputs: the git-cliff output, and the titles and bodies of the PRs in the range. Guardrails:
+
+- the generated commit list stays below the summary, unchanged;
+- every `#number` in the AI text must belong to the release range, otherwise the AI text is dropped;
+- if the AI step fails or times out, the release ships with the raw notes. AI never blocks a release.
+
+## Pre-release verification
+
+This replaces a staging environment:
+
+- **Smoke test.** Run the image, wait for the health check, then check OAuth discovery, an MCP `initialize` call, and a Playwright smoke run.
+- **Upgrade test.** Start the previous release with seeded data, stop it, start the candidate on the same volume. Migrations must pass and the data must stay readable.
+- **Rollback test.** Start the previous release again on the migrated volume. It must start and serve reads.
+
+## Migrations
+
+The data cannot be rolled back, so migrations are expand then contract:
+
+1. add the new schema elements, compatible with the previous release;
+2. ship the code that uses them;
+3. remove the old elements in a later release.
+
+A destructive change never ships in the same release as the code that depends on it. The rollback test enforces this.
+
+## Installing
+
+Pin a version in production; `latest` is a convenience alias.
+
+```sh
+docker run -d -p 3000:3000 -v dbvision-data:/data ghcr.io/<org>/dbvision:0.1.0
+```
+
+`<org>` is the GitHub organization chosen when the repository moves (ADR-0003).
+
+The encryption master key is generated on first start and stored in the data volume, unless `DBVISION_MASTER_KEY` is set. Setting it is recommended, so that a copy of the volume alone does not expose stored secrets.
+
+## Rolling back
+
+Run the previous version on the same volume. The rollback test guarantees it starts. Then ship a fix as the next patch version.
