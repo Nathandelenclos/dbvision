@@ -35,6 +35,25 @@ pnpm typecheck
 pnpm lint
 ```
 
+### Sample databases
+
+`compose.yaml` starts PostgreSQL, MySQL and SQL Server, each seeded with the same small shop database from `dev/seed` (customers, products, categories, orders, order items and an `order_totals` view):
+
+```sh
+docker compose up -d     # SQL Server takes about a minute to load its seed
+docker compose down -v   # stop and delete the data
+```
+
+| Engine | Connection string |
+| --- | --- |
+| PostgreSQL | `postgresql://dbvision:dbvision-dev-only@127.0.0.1:5432/shop` |
+| MySQL | `mysql://dbvision:dbvision-dev-only@127.0.0.1:3306/shop` |
+| SQL Server | `Server=127.0.0.1,1433;Database=shop;User Id=sa;Password=DBVision-dev-0nly;Encrypt=false` |
+
+These passwords are development-only values for containers that listen on 127.0.0.1. They are not secrets; never reuse them.
+
+Integration tests start the same databases with Testcontainers and need Docker. CI runs them for every engine. Locally, run one engine at a time, for example `pnpm test:integration -t postgres`.
+
 The commands and code conventions are listed in [AGENTS.md](AGENTS.md#commands). The full workflow is described in [docs/development/workflow.md](docs/development/workflow.md), and significant decisions in [docs/adr](docs/adr/README.md).
 
 ## License
