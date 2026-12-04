@@ -16,6 +16,7 @@ One file per durable decision that is costly to undo: `docs/adr/NNNN-title-in-ke
 | [0010](0010-access-target-databases-through-a-driver-port.md) | Access target databases through a driver port | Accepted |
 | [0011](0011-organize-code-in-vertical-slices-with-clean-architecture.md) | Organize code in vertical slices with clean architecture | Accepted |
 | [0012](0012-restrict-sqlite-connections-to-files-under-one-directory.md) | Restrict SQLite connections to files under one directory | Accepted |
+| [0013](0013-keep-sql-server-read-only-through-a-db-datareader-login.md) | Keep SQL Server read-only through a db_datareader login | Proposed |
 | [0014](0014-route-target-database-executions-through-an-audited-driver.md) | Route target database executions through an audited driver | Accepted |
 
 ## Lifecycle
