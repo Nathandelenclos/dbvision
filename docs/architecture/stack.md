@@ -32,7 +32,7 @@ Out of scope:
 | SQL editor | CodeMirror 6 | Modular, with a SQL language package and a small bundle. Monaco was rejected for its bundle weight. |
 | Schema diagrams | React Flow with ELK.js | React Flow draws the tables and relations, ELK.js computes the layout. |
 | LLM calls | AI SDK | One API for several providers with the user's own key, and typed tool parts in the chat stream to render generated UI. |
-| Database access | Native drivers behind a `DatabaseDriver` port | v1: `pg`, `mysql2`, `better-sqlite3`, `mssql`. v2: ClickHouse, DuckDB (including CSV and Parquet files), MongoDB, Oracle. The port design comes in a later ADR. |
+| Database access | Native drivers behind a `DatabaseDriver` port | v1: `pg`, `mysql2`, `better-sqlite3`, `mssql`. v2: ClickHouse, DuckDB (including CSV and Parquet files), MongoDB, Oracle. Port design: [ADR-0010](../adr/0010-access-target-databases-through-a-driver-port.md). |
 | Unit and integration tests | Vitest | Shares the Vite configuration and runs TypeScript without a separate build. |
 | Database integration tests | Testcontainers | Real database engines in containers, one per supported driver. Runs in CI only. |
 | End-to-end tests | Playwright | Drives the built SPA in real browsers. Runs in CI only. |
