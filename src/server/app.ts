@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { type Auth, requireSession } from "./auth.ts";
 import type { ConnectionCommandDeps } from "./connections/application/commands/create-connection.ts";
 import { createConnectionDrivers } from "./connections/application/queries/connection-drivers.ts";
-import { connectionRoutes } from "./connections/http/routes.ts";
+import { connectionRoutes, engineRoutes } from "./connections/http/routes.ts";
 import { createDrizzleConnectionRepository } from "./connections/infrastructure/drizzle-connection-repository.ts";
 import { createDrizzleConnectionViews } from "./connections/infrastructure/drizzle-connection-views.ts";
 import type { createSecretBox } from "./crypto/secret-box.ts";
@@ -36,11 +36,12 @@ export function createApp({
 }: AppDeps) {
 	const repository = createDrizzleConnectionRepository(db, secretBox);
 	// Stored passwords are unsealed by the use cases that open a driver, nowhere else.
-	const drivers = createConnectionDrivers({
+	const driverDeps = {
 		connections: repository,
 		openSecret: secretBox.open,
 		createDriver,
-	});
+	};
+	const drivers = createConnectionDrivers(driverDeps);
 	return (
 		new Hono()
 			.get("/api/health", (c) => c.json({ status: "ok" }))
@@ -48,9 +49,11 @@ export function createApp({
 			// Lets the sign-in page hide the sign-up link once sign-up is closed.
 			.get("/api/sign-up", async (c) => c.json({ open: await isSignUpOpen() }))
 			.use("/api/*", requireSession(auth))
+			.route("/api/engines", engineRoutes({ supportedEngines }))
 			.route(
 				"/api/connections",
 				connectionRoutes({
+					...driverDeps,
 					repository,
 					views: createDrizzleConnectionViews(db),
 					supportedEngines,
