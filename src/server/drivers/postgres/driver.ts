@@ -132,7 +132,9 @@ export const createPostgresDriver: DriverFactory<
 				port: settings.port,
 				database: settings.database,
 				user: settings.user,
-				password: settings.password ?? undefined,
+				// An undefined password would make `pg` fall back to PGPASSWORD and ~/.pgpass,
+				// sending the server's own credentials to whatever host the user entered.
+				password: settings.password ?? (() => ""),
 				ssl: sslOptions[settings.ssl],
 				max: 5,
 				// Idle connections close after 30 s; the pool reopens them when needed.

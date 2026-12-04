@@ -35,16 +35,18 @@ describe("createPostgresDriver", () => {
 		}
 	});
 
-	it("accepts settings without a password", async () => {
+	it("never falls back to the environment password when none is set", async () => {
+		vi.stubEnv("PGPASSWORD", "from-environment");
 		using pool = vi.spyOn(pg, "Pool");
 		const driver = createPostgresDriver({ ...unreachable, password: null });
 		try {
 			await expect(driver.test()).rejects.toMatchObject({ code: "connection" });
-			expect(pool).toHaveBeenCalledWith(
-				expect.objectContaining({ password: undefined }),
-			);
+			const { password } = pool.mock.calls[0]?.[0] ?? {};
+			expect(typeof password).toBe("function");
+			expect(await (password as () => string | Promise<string>)()).toBe("");
 		} finally {
 			await driver.close();
+			vi.unstubAllEnvs();
 		}
 	});
 
