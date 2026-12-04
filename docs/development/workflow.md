@@ -87,6 +87,19 @@ External contributions get an AI review with restricted tools. They are never au
 
 Dependabot PRs go through the same loop. Minor and patch updates auto-merge when checks pass. Major updates need the maintainer.
 
+#### Secrets
+
+The `update-branches` workflow rebases outdated PRs with auto-merge enabled. It uses the `PAT` repository secret, because pushes made with the default `GITHUB_TOKEN` do not trigger CI.
+
+- Owner: the maintainer.
+- Token: fine-grained personal access token, scoped to this repository only, with `contents: write` and `pull-requests: write`.
+- Expiry: 30 days.
+- Rotation, before expiry: create the new token, update the `PAT` secret, then revoke the old token.
+- When it expires, `update-branches` fails and outdated PRs must be rebased by hand until the secret is updated.
+- If it leaks: revoke the token immediately, then create a new one and update the secret.
+
+Never write a token value in code, docs, logs or tickets.
+
 ## Board columns
 
 To Do, In Progress, In Review, Blocked, Done. Kaneo moves tickets on GitHub events: branch pushed to In Progress, PR opened to In Review, PR merged to Done. Escalations move to Blocked.
