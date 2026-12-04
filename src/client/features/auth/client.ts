@@ -1,20 +1,11 @@
 import { queryOptions } from "@tanstack/react-query";
 import { createAuthClient } from "better-auth/react";
+import { RequestError } from "../../lib/request-error.ts";
 
 /** Talks to the Better Auth routes of this server, under `/api/auth`. */
 export const authClient = createAuthClient();
 
 export type Session = NonNullable<typeof authClient.$Infer.Session>;
-
-/** A failed request. `status` tells a refusal (4xx) from a failure worth retrying. */
-export class RequestError extends Error {
-	readonly status: number;
-
-	constructor(message: string, status: number) {
-		super(message);
-		this.status = status;
-	}
-}
 
 /** Retries a failed query at most twice, and never when the server refused it (4xx). */
 export function retryTransient(failureCount: number, error: Error) {

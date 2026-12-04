@@ -27,7 +27,7 @@ afterEach(() => {
 	fetchMock.mockReset();
 });
 
-const ada = { user: { email: "ada@example.com" } } as Session;
+const ada = { user: { id: "ada", email: "ada@example.com" } } as Session;
 
 /** Makes every request get this answer from the server. */
 function serverAnswers(status: number, body: unknown = {}) {
@@ -66,23 +66,29 @@ function visit(
 }
 
 describe("protected pages", () => {
-	it("send a visitor to sign-in, remembering the page they asked for", async () => {
-		const router = visit("/?tab=recent");
+	it.each(["/?tab=recent", "/connections"])(
+		"sends a visitor from %s to sign-in, remembering the path",
+		async (path) => {
+			const router = visit(path);
 
-		expect(
-			await screen.findByRole("heading", { name: "Sign in to DBVision" }),
-		).toBeDefined();
-		expect(router.state.location.pathname).toBe("/login");
-		expect(router.state.location.search).toEqual({ redirect: "/?tab=recent" });
-	});
+			expect(
+				await screen.findByRole("heading", { name: "Sign in to DBVision" }),
+			).toBeDefined();
+			expect(router.state.location.pathname).toBe("/login");
+			expect(router.state.location.search).toEqual({ redirect: path });
+		},
+	);
 
 	it("open for a signed-in user", async () => {
+		serverAnswers(200, []);
 		visit("/", { session: ada });
 
 		expect(
 			await screen.findByRole("heading", { name: "DBVision" }),
 		).toBeDefined();
 		expect(screen.getByText("Signed in as ada@example.com")).toBeDefined();
+		fireEvent.click(screen.getByRole("link", { name: "Connections" }));
+		expect(await screen.findByText("No connections yet.")).toBeDefined();
 	});
 });
 
