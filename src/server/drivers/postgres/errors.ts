@@ -1,0 +1,48 @@
+import { DriverError, type DriverErrorCode } from "../errors.ts";
+
+// Node.js socket and DNS errors raised before PostgreSQL answers.
+const networkErrors = new Set([
+	"ECONNREFUSED",
+	"ECONNRESET",
+	"ENOTFOUND",
+	"EAI_AGAIN",
+	"ETIMEDOUT",
+	"EHOSTUNREACH",
+]);
+
+/**
+ * Maps an error thrown by `pg` to a DriverError, from its SQLSTATE (PostgreSQL appendix A)
+ * or its Node.js error code. `uncoded` applies to errors with neither, such as the timeouts
+ * `pg` raises itself while connecting.
+ */
+export function toDriverError(
+	error: unknown,
+	uncoded: DriverErrorCode = "other",
+): DriverError {
+	if (error instanceof DriverError) return error;
+	if (!(error instanceof Error)) {
+		return new DriverError(uncoded, String(error), { cause: error });
+	}
+	const code = "code" in error && error.code != null ? String(error.code) : "";
+	return new DriverError(code ? codeOf(code) : uncoded, error.message, {
+		cause: error,
+	});
+}
+
+function codeOf(code: string): DriverErrorCode {
+	if (networkErrors.has(code)) return "connection";
+	if (code === "57014") return "timeout"; // query_canceled, raised by statement_timeout
+	if (code === "42501") return "permission"; // insufficient_privilege
+	if (code === "25006") return "read-only"; // read_only_sql_transaction
+	if (code === "3D000") return "connection"; // invalid_catalog_name: the database does not exist
+	switch (code.slice(0, 2)) {
+		case "08": // connection_exception
+			return "connection";
+		case "28": // invalid_authorization_specification
+			return "auth";
+		case "42": // syntax_error_or_access_rule_violation
+			return "syntax";
+		default:
+			return "other";
+	}
+}
