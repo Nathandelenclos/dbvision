@@ -19,14 +19,32 @@ export type FileChange = {
 	added: string[];
 };
 
+// A `diff --git` header is ambiguous when a path contains " b/". Both of its paths are equal
+// unless the file is renamed or copied, and then the rename or copy lines give the exact paths.
+function headerPath(rest: string): string | null {
+	for (const [open, separator, close] of [
+		["a/", " b/", ""],
+		['"a/', '" "b/', '"'],
+	] as const) {
+		const size =
+			(rest.length - open.length - separator.length - close.length) / 2;
+		const path = rest.slice(open.length, open.length + size);
+		if (rest === `${open}${path}${separator}${path}${close}`) return path;
+	}
+	return null;
+}
+
+const unquote = (path: string) =>
+	path.startsWith('"') && path.endsWith('"') ? path.slice(1, -1) : path;
+
 export function parseDiff(diff: string): FileChange[] {
 	const files: FileChange[] = [];
 	let current: FileChange | undefined;
 	let inHunk = false;
 	for (const line of diff.split("\n")) {
-		const header = /^diff --git "?a\/(.+?)"? "?b\/(.+?)"?$/.exec(line);
-		if (header) {
-			current = { from: header[1] ?? null, to: header[2] ?? null, added: [] };
+		if (line.startsWith("diff --git ")) {
+			const path = headerPath(line.slice("diff --git ".length));
+			current = { from: path, to: path, added: [] };
 			files.push(current);
 			inHunk = false;
 			continue;
@@ -40,6 +58,10 @@ export function parseDiff(diff: string): FileChange[] {
 			current.from = null;
 		} else if (line.startsWith("deleted file mode")) {
 			current.to = null;
+		} else {
+			const moved = /^(?:rename|copy) (from|to) (.+)$/.exec(line);
+			if (moved?.[1] === "from") current.from = unquote(moved[2] ?? "");
+			if (moved?.[1] === "to") current.to = unquote(moved[2] ?? "");
 		}
 	}
 	return files;
@@ -53,6 +75,10 @@ export function findRisks(
 		return ["no file found in the diff: the gate cannot check it"];
 	const risks: string[] = [];
 	for (const { from, to, added } of files) {
+		if (!from && !to) {
+			risks.push("a diff entry has no readable path: the gate cannot check it");
+			continue;
+		}
 		for (const path of new Set([from, to])) {
 			if (path && SENSITIVE_PATHS.some((pattern) => pattern.test(path))) {
 				risks.push(`${path}: sensitive path`);

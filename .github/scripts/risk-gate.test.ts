@@ -38,6 +38,14 @@ describe("risk gate", () => {
 		]);
 	});
 
+	it("reads exact paths when a path contains ' b/'", () => {
+		expect(findRisks(fixture("ambiguous-paths.diff"), false)).toEqual([
+			".github/workflows/evil.yml: sensitive path",
+			".github/w\\303\\266rk.yml: sensitive path",
+			"a diff entry has no readable path: the gate cannot check it",
+		]);
+	});
+
 	it("fails closed on an empty or unreadable diff", () => {
 		expect(findRisks(parseDiff(""), false)).toEqual([
 			"no file found in the diff: the gate cannot check it",
