@@ -54,6 +54,22 @@ function addSession(db: MetadataDatabase, userId: string) {
 		.run();
 }
 
+function userIds(db: MetadataDatabase) {
+	return db
+		.select()
+		.from(user)
+		.all()
+		.map((u) => u.id);
+}
+
+function deleteUser(db: MetadataDatabase, id: string) {
+	db.delete(user).where(eq(user.id, id)).run();
+}
+
+function sessionsOf(db: MetadataDatabase, userId: string) {
+	return db.select().from(session).where(eq(session.userId, userId)).all();
+}
+
 /** Another process holding an open read transaction on the database file. */
 function startReading(dataDir: string) {
 	const reader = new Database(join(dataDir, "dbvision.db"));
@@ -123,13 +139,7 @@ describe("metadata database", () => {
 
 		const db = openDatabase(dataDir);
 
-		expect(
-			db
-				.select()
-				.from(user)
-				.all()
-				.map((u) => u.id),
-		).toEqual(["ada"]);
+		expect(userIds(db)).toEqual(["ada"]);
 		db.$client.close();
 	});
 
@@ -138,9 +148,9 @@ describe("metadata database", () => {
 		addUser(db, "ada");
 		addSession(db, "ada");
 
-		db.delete(user).where(eq(user.id, "ada")).run();
+		deleteUser(db, "ada");
 
-		expect(db.select().from(session).all()).toEqual([]);
+		expect(sessionsOf(db, "ada")).toEqual([]);
 		db.$client.close();
 	});
 
