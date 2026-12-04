@@ -1,0 +1,28 @@
+# Contributing to DBVision
+
+Thanks for your interest. DBVision is maintained by one person with the help of coding agents, so the process below is strict about scope and tests.
+
+## Issues
+
+- **Bug:** current behaviour, expected behaviour, numbered steps to reproduce, version and database engine.
+- **Feature:** the problem to solve first, then measurable acceptance criteria and what is out of scope.
+- One issue, one problem.
+- Security issues: do not open a public issue. Use GitHub's private vulnerability reporting on this repository.
+
+## Pull requests
+
+1. Open or pick an issue first, and wait for the maintainer to agree on the approach.
+2. Keep the PR small: one change, about 400 changed lines at most.
+3. Write tests with the code. Every new function, route and component is covered.
+4. Title in [Conventional Commits](https://www.conventionalcommits.org/) format, for example `feat: add MySQL adapter`. It becomes the squash commit and drives the version.
+5. Reference the issue in the body: `Closes #123`.
+
+PRs from forks get an automated review. They are never merged automatically: the maintainer reviews and merges them.
+
+## Development
+
+Setup commands come with the project scaffold. The full workflow is described in [docs/development/workflow.md](docs/development/workflow.md), and significant decisions in [docs/adr](docs/adr/README.md).
+
+## License
+
+By contributing, you agree that your contributions are licensed under the Apache License 2.0, like the rest of the project.

@@ -1,0 +1,99 @@
+# Delivery workflow
+
+This is the target workflow. Rollout status is tracked in the "Workflow" issues (lots A, B and C).
+
+A human approves two things: the plan of a ticket and the acceptance of an ADR. Everything after plan approval runs without a human, up to the published release, except for the risky changes listed in [Risk gate](#risk-gate).
+
+## Stages
+
+| Stage | Who | Output | Gate |
+| --- | --- | --- | --- |
+| Ticket | Maintainer or contributor | GitHub issue (mirrored on the maintainer's Kaneo board) | Acceptance criteria are verifiable |
+| Plan | Agent | Plan comment on the ticket | Maintainer approves it, wave by wave |
+| ADR | Agent | `docs/adr/NNNN-*.md` with status `Proposed` | Maintainer accepts it |
+| Implementation | Agent, in its own worktree | Commits on a short-lived branch | Tests green, Grace review recorded |
+| Pull request | Agent | PR with auto-merge enabled | Conventional title, template filled |
+| Review and fixes | CI agents | Review comments, fix commits | No blocking finding left, all threads resolved |
+| Merge | GitHub merge queue | One squash commit on `main` | Required checks green on the queued merge |
+| Release | CI | Git tag, GitHub Release, signed image | Pre-release verification green |
+
+### Ticket
+
+- One ticket, one problem. Sections: context, need, acceptance criteria, out of scope, depends on, touched areas.
+- "Depends on" and "Touched areas" let the orchestrator group tickets into waves. See [parallel delivery](parallel-delivery.md).
+- Target size: one PR of about 400 changed lines at most. Split larger tickets before planning.
+
+### Plan
+
+The agent reads the ticket, prepares the Grace talents it touches, then writes the plan as the first comment on the ticket:
+
+- outcome and scope, with explicit exclusions;
+- steps;
+- touched files and areas;
+- tests to write and checks to run;
+- whether an ADR is needed (new dependency, new pattern, data model change);
+- whether the change hits the risk gate.
+
+Plans of a wave are submitted together. Approval is recorded on each ticket (who, when). No code is written before approval.
+
+### ADR
+
+Write an ADR only for a durable decision that is costly to undo. One decision per ADR. Format and lifecycle: [docs/adr/README.md](../adr/README.md). An accepted ADR is never rewritten; a new ADR supersedes it.
+
+### Implementation
+
+- Branch from `main` in a dedicated git worktree. Branch name: `<type>/<short-slug>`, for example `feat/mysql-adapter`. Branches live less than two days.
+- Tests come with the code, first when possible. Locally, run targeted tests only; integration and end-to-end suites run in CI.
+- Git hooks run with lefthook: Biome and gitleaks on pre-commit, commitlint (`@commitlint/config-conventional`) on commit messages.
+- Before opening the PR: run the Grace review, record the validation, and check that the diff matches the approved plan.
+
+### Pull request
+
+- Title in Conventional Commits format. It becomes the squash commit message, so it drives the version bump.
+- Body: what, why, impact, tests, risks, and `Closes #<issue>`.
+- The agent enables auto-merge (`gh pr merge --auto --squash`) right after opening the PR.
+
+### Autonomous review, fixes and merge
+
+| Step | Mechanism |
+| --- | --- |
+| Review | `ai-review` job (`anthropics/claude-code-action`): inline comments; the job fails when a blocking finding remains |
+| Fix | `autofix` workflow, triggered by a failed CI run or a blocking review. It reads failures and comments, pushes a fix, replies to and resolves the threads. It pushes through the Claude GitHub App so that CI runs again |
+| Merge | Auto-merge through the merge queue once required checks pass and all conversations are resolved |
+| Escalation | After 3 fix attempts, or when the risk gate triggers: label `needs-human`, a PR comment, and the ticket moves to "Blocked" |
+
+Required checks: `gate` (aggregates CI jobs), `pr-title` (`amannn/action-semantic-pull-request`), `ai-review`, `risk-gate`.
+
+#### Risk gate
+
+`risk-gate` fails unless the maintainer adds the `human-approved` label when a PR:
+
+- touches `.github/**`;
+- touches authentication, authorization or encryption code;
+- adds or changes a database migration;
+- changes test, coverage or lint configuration;
+- changes release configuration;
+- declares a breaking change (`type!:` or `BREAKING CHANGE:`).
+
+CI also fails when a test file is deleted, when `.skip` or `.only` appears, or when diff coverage drops below the threshold. The `autofix` agent cannot edit `.github/**` nor test configuration.
+
+#### Pull requests from forks
+
+External contributions get an AI review with restricted tools. They are never auto-fixed nor auto-merged: the maintainer merges them. `claude-code-action` skips fork PRs and restricts authors without write access by default; keep it that way.
+
+#### Dependency updates
+
+Dependabot PRs go through the same loop. Minor and patch updates auto-merge when checks pass. Major updates need the maintainer.
+
+## Board columns
+
+To Do, In Progress, In Review, Blocked, Done. Kaneo moves tickets on GitHub events: branch pushed to In Progress, PR opened to In Review, PR merged to Done. Escalations move to Blocked.
+
+## Definition of done
+
+- Acceptance criteria met and checked against the plan.
+- Tests cover every new function, route and component.
+- Grace validation recorded for the resolution.
+- Docs and ADRs updated when behaviour or decisions changed.
+- No secret in code, logs or test fixtures.
+- Merged on `main` with all required checks green.
