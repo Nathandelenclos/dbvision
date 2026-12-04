@@ -1,0 +1,66 @@
+# Sample databases for local development, seeded from dev/seed.
+# The passwords below are development-only values for throwaway local containers
+# that listen on 127.0.0.1 only. They are not secrets: never reuse them elsewhere.
+
+x-mssql: &mssql
+  image: mcr.microsoft.com/mssql/server:2025-CU11-ubuntu-24.04
+  environment:
+    ACCEPT_EULA: "Y"
+    MSSQL_SA_PASSWORD: DBVision-dev-0nly
+    # Read by sqlcmd, so the password stays out of command lines.
+    SQLCMDPASSWORD: DBVision-dev-0nly
+
+services:
+  postgres:
+    image: postgres:18.7
+    environment:
+      POSTGRES_DB: shop
+      POSTGRES_USER: dbvision
+      POSTGRES_PASSWORD: dbvision-dev-only
+    ports:
+      - 127.0.0.1:5432:5432
+    volumes:
+      - ./dev/seed/postgres.sql:/docker-entrypoint-initdb.d/seed.sql:ro
+
+  mysql:
+    image: mysql:8.4.13
+    environment:
+      MYSQL_DATABASE: shop
+      MYSQL_USER: dbvision
+      MYSQL_PASSWORD: dbvision-dev-only
+      MYSQL_ROOT_PASSWORD: dbvision-dev-only
+    ports:
+      - 127.0.0.1:3306:3306
+    volumes:
+      - ./dev/seed/mysql.sql:/docker-entrypoint-initdb.d/seed.sql:ro
+
+  mssql:
+    <<: *mssql
+    ports:
+      - 127.0.0.1:1433:1433
+    healthcheck:
+      test: /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -Q "SELECT 1" -b -o /dev/null
+      interval: 5s
+      retries: 30
+      start_period: 20s
+
+  # SQL Server has no init folder: this one-shot service loads the seed once the
+  # server is healthy, and skips it when the shop database already exists.
+  mssql-seed:
+    <<: *mssql
+    depends_on:
+      mssql:
+        condition: service_healthy
+    volumes:
+      - ./dev/seed/mssql.sql:/seed/mssql.sql:ro
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        sqlcmd="/opt/mssql-tools18/bin/sqlcmd -C -S mssql -U sa -b"
+        if $$sqlcmd -Q "IF DB_ID('shop') IS NULL RAISERROR('missing', 16, 1)" -o /dev/null; then
+          echo "shop database already seeded"
+        else
+          $$sqlcmd -i /seed/mssql.sql
+        fi
+    restart: "no"
