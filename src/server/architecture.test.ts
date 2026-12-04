@@ -132,6 +132,10 @@ it("keeps dependencies within the layer and slice boundaries", () => {
 		},
 	).map((file) => file.split(sep).join("/"));
 
+	// A glob that matches nothing would pass without checking anything.
+	expect(files.some((file) => file.startsWith("src/server/"))).toBe(true);
+	expect(files.some((file) => file.startsWith("src/client/"))).toBe(true);
+
 	const violations = files.sort().flatMap((file) =>
 		importsOf(file, readFileSync(join(root, file), "utf8")).flatMap(
 			(specifier) => {
