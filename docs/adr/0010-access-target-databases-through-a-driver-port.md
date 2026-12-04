@@ -78,6 +78,7 @@ The port:
 - DBV-7: PostgreSQL adapter and the contract suite.
 - DBV-8, DBV-9, DBV-29: other v1 engines, each passing the contract suite.
 - DBV-10, DBV-11, DBV-12: routes that call the port and map `DriverError` codes to responses.
+- ADR-0011 (2026-12-04) amends the file paths named here: `src/server/drivers/` becomes `src/server/target-databases/`, with the port in `domain/` and the adapters in `infrastructure/<engine>/`. The decisions of this ADR are unchanged.
 
 ## Links
 - [Stack](../architecture/stack.md)
