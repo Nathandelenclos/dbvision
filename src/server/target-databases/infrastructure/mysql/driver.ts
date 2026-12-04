@@ -12,6 +12,7 @@ import type {
 	ServerConnectionSettings,
 } from "../../domain/port.ts";
 import { createMysqlConnections, poolOptions } from "./connection.ts";
+import { toDriverError } from "./errors.ts";
 import { assembleStructure, readCatalog } from "./introspection.ts";
 import { pageQuery } from "./page.ts";
 import { resultColumns, toValue } from "./values.ts";
@@ -66,9 +67,16 @@ async function streamRows(
 	};
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let timedOut = false;
+	// mysql2 reports a connection lost mid-statement (server restart, KILL CONNECTION) only on
+	// the connection, never on the command, so the statement would hang until the timeout.
+	let onClientError: ((error: Error) => void) | undefined;
 	try {
 		await Promise.race([
 			read(),
+			new Promise<never>((_, reject) => {
+				onClientError = (error) => reject(toDriverError(error, "connection"));
+				client.once("error", onClientError);
+			}),
 			new Promise<never>((_, reject) => {
 				timer = setTimeout(() => {
 					timedOut = true;
@@ -84,6 +92,7 @@ async function streamRows(
 		return result;
 	} finally {
 		clearTimeout(timer);
+		if (onClientError) client.off("error", onClientError);
 		if (timedOut || result.truncated) {
 			// Keep the target connection open until the cancellation is sent, so the ID cannot be reused.
 			await cancel(client.threadId).catch(() => {});

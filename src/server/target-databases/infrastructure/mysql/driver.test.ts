@@ -32,13 +32,13 @@ function setup(rows?: number[][]) {
 	const command = Object.assign(new EventEmitter(), { stream: () => source });
 	const query = vi.fn(() => command);
 	const execute = vi.fn(() => command);
-	const client = {
+	const client = Object.assign(new EventEmitter(), {
 		promise: () => ({ query: sessionQuery, rollback }),
 		query,
 		execute,
 		destroy,
 		threadId: 7,
-	};
+	});
 	vi.mocked(mysql.createPool).mockImplementation(
 		() =>
 			({
@@ -57,7 +57,7 @@ function setup(rows?: number[][]) {
 				promise: () => ({ query: kill, destroy: vi.fn() }),
 			}) as unknown as ReturnType<typeof mysql.createConnection>,
 	);
-	return { query, execute, sessionQuery, rollback, kill, destroy };
+	return { query, execute, sessionQuery, rollback, kill, destroy, client };
 }
 
 afterEach(() => {
@@ -119,5 +119,22 @@ it("cancels a timed-out statement and discards the connection", async () => {
 	expect(kill).toHaveBeenCalledWith(
 		expect.objectContaining({ sql: "KILL QUERY 7" }),
 	);
+	expect(destroy).toHaveBeenCalledOnce();
+});
+
+it("fails with the connection code when the connection drops mid-statement", async () => {
+	const { client, kill, destroy } = setup();
+	const pending = createMysqlDriver(settings).execute("SELECT SLEEP(60)", {
+		maxRows: 1,
+		timeoutMs: 60_000,
+	});
+	await vi.waitFor(() => expect(client.listenerCount("error")).toBe(1));
+	client.emit(
+		"error",
+		Object.assign(new Error("lost"), { code: "PROTOCOL_CONNECTION_LOST" }),
+	);
+	await expect(pending).rejects.toMatchObject({ code: "connection" });
+	expect(client.listenerCount("error")).toBe(0);
+	expect(kill).not.toHaveBeenCalled();
 	expect(destroy).toHaveBeenCalledOnce();
 });
