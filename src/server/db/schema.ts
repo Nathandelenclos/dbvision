@@ -6,8 +6,8 @@ import {
 	text,
 	uniqueIndex,
 } from "drizzle-orm/sqlite-core";
+import type { Engine, SslMode } from "../connections/domain/connection.ts";
 import type { SealedSecret } from "../crypto/secret-box.ts";
-import type { Engine, SslMode } from "../drivers/port.ts";
 
 export const user = sqliteTable("user", {
 	id: text("id").primaryKey(),

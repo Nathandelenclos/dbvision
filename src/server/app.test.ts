@@ -1,77 +1,15 @@
-import { randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import { createApp } from "./app.ts";
-import { createAuth, isSignUpOpen } from "./auth.ts";
-import { openDatabase } from "./db/index.ts";
-
-const cleanups: (() => void)[] = [];
-
-afterEach(() => {
-	for (const cleanup of cleanups.splice(0)) cleanup();
-});
-
-function newDataDir() {
-	const dataDir = mkdtempSync(join(tmpdir(), "dbvision-app-"));
-	cleanups.push(() => rmSync(dataDir, { recursive: true, force: true }));
-	return dataDir;
-}
-
-function newSecret() {
-	return randomBytes(32).toString("base64url");
-}
-
-function startApp({
-	allowSignUp = false,
-	dataDir = newDataDir(),
-	secret = newSecret(),
-} = {}) {
-	const db = openDatabase(dataDir);
-	cleanups.unshift(() => db.$client.close());
-	return createApp(createAuth(db, { secret, allowSignUp }), () =>
-		isSignUpOpen(db, allowSignUp),
-	);
-}
-
-type App = ReturnType<typeof startApp>;
-
-const origin = "http://localhost";
-
-function post(app: App, path: string, body: unknown, cookie = "") {
-	return app.request(path, {
-		method: "POST",
-		headers: { "content-type": "application/json", origin, cookie },
-		body: JSON.stringify(body),
-	});
-}
-
-function credentials(name: string) {
-	return {
-		name,
-		email: `${name}@example.com`,
-		password: randomBytes(12).toString("hex"),
-	};
-}
-
-function signUp(app: App, user: ReturnType<typeof credentials>) {
-	return post(app, "/api/auth/sign-up/email", user);
-}
-
-function signIn(app: App, user: ReturnType<typeof credentials>) {
-	return post(app, "/api/auth/sign-in/email", {
-		email: user.email,
-		password: user.password,
-	});
-}
-
-function cookieFrom(response: Response) {
-	return response.headers
-		.getSetCookie()
-		.map((cookie) => cookie.split(";")[0])
-		.join("; ");
-}
+import { describe, expect, it } from "vitest";
+import {
+	type App,
+	cookieFrom,
+	credentials,
+	newDataDir,
+	newSecret,
+	post,
+	signIn,
+	signUp,
+	startApp,
+} from "./testing/app.ts";
 
 function getSession(app: App, cookie: string) {
 	return app.request("/api/auth/get-session", { headers: { cookie } });
@@ -174,7 +112,7 @@ describe("protected API routes", () => {
 			headers: { cookie },
 		});
 
-		expect(response.status).toBe(404);
+		expect(response.status).toBe(200);
 	});
 });
 

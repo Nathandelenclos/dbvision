@@ -1,0 +1,34 @@
+import {
+	type Engine,
+	supportedTarget,
+	type TargetFields,
+} from "../../domain/connection.ts";
+import type { ConnectionRepository } from "../../domain/connection-repository.ts";
+
+export interface CreateConnection extends TargetFields {
+	readonly userId: string;
+	readonly name: string;
+	/** Plaintext. Absent or null saves the connection without a password. */
+	readonly password?: string | null;
+}
+
+export interface ConnectionCommandDeps {
+	repository: ConnectionRepository;
+	/** Engines that have a driver adapter. */
+	supportedEngines: () => readonly Engine[];
+}
+
+/** Saves a new connection for the user and returns its id. */
+export async function createConnection(
+	deps: ConnectionCommandDeps,
+	{ userId, name, password = null, ...fields }: CreateConnection,
+): Promise<string> {
+	const target = supportedTarget(fields, deps.supportedEngines());
+	const id = crypto.randomUUID();
+	await deps.repository.add(
+		{ id, userId, name, target },
+		// A SQLite file has no password.
+		target.engine === "sqlite" ? null : password,
+	);
+	return id;
+}

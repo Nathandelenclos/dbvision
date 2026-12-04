@@ -1,0 +1,93 @@
+import { randomBytes } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { onTestFinished } from "vitest";
+import { type AppDeps, createApp } from "../app.ts";
+import { createAuth, isSignUpOpen } from "../auth.ts";
+import { createSecretBox } from "../crypto/secret-box.ts";
+import { openDatabase } from "../db/index.ts";
+
+/** A data directory removed when the current test ends. */
+export function newDataDir() {
+	const dataDir = mkdtempSync(join(tmpdir(), "dbvision-app-"));
+	onTestFinished(() => rmSync(dataDir, { recursive: true, force: true }));
+	return dataDir;
+}
+
+export function newSecret() {
+	return randomBytes(32).toString("base64url");
+}
+
+/** The whole API on a temporary metadata database, closed when the current test ends. */
+export function startApp({
+	allowSignUp = false,
+	dataDir = newDataDir(),
+	secret = newSecret(),
+	secretBox = createSecretBox(randomBytes(32)),
+	supportedEngines,
+}: {
+	allowSignUp?: boolean;
+	dataDir?: string;
+	secret?: string;
+} & Partial<Pick<AppDeps, "secretBox" | "supportedEngines">> = {}) {
+	const db = openDatabase(dataDir);
+	onTestFinished(() => {
+		db.$client.close();
+	});
+	return createApp({
+		auth: createAuth(db, { secret, allowSignUp }),
+		db,
+		secretBox,
+		isSignUpOpen: () => isSignUpOpen(db, allowSignUp),
+		supportedEngines,
+	});
+}
+
+export type App = ReturnType<typeof startApp>;
+
+const origin = "http://localhost";
+
+export function send(
+	app: App,
+	method: string,
+	path: string,
+	body?: unknown,
+	cookie = "",
+) {
+	return app.request(path, {
+		method,
+		headers: { "content-type": "application/json", origin, cookie },
+		body: body === undefined ? undefined : JSON.stringify(body),
+	});
+}
+
+export function post(app: App, path: string, body: unknown, cookie = "") {
+	return send(app, "POST", path, body, cookie);
+}
+
+export function credentials(name: string) {
+	return {
+		name,
+		email: `${name}@example.com`,
+		password: randomBytes(12).toString("hex"),
+	};
+}
+
+export function signUp(app: App, user: ReturnType<typeof credentials>) {
+	return post(app, "/api/auth/sign-up/email", user);
+}
+
+export function signIn(app: App, user: ReturnType<typeof credentials>) {
+	return post(app, "/api/auth/sign-in/email", {
+		email: user.email,
+		password: user.password,
+	});
+}
+
+export function cookieFrom(response: Response) {
+	return response.headers
+		.getSetCookie()
+		.map((cookie) => cookie.split(";")[0])
+		.join("; ");
+}
