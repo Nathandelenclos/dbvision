@@ -1,18 +1,24 @@
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Session, sessionQuery, signUpOpenQuery } from "./auth/client.ts";
 import { App, createAppRouter } from "./router.tsx";
 
-afterEach(cleanup);
+afterEach(() => {
+	cleanup();
+	vi.unstubAllGlobals();
+});
 
 const ada = { user: { email: "ada@example.com" } } as Session;
 
 /** Opens `path` with the server answers already known, so no request leaves the test. */
 function visit(
 	path: string,
-	{ session = null as Session | null, signUpOpen = false } = {},
+	{
+		session = null as Session | null,
+		signUpOpen = false as boolean | undefined,
+	} = {},
 ) {
 	const queryClient = new QueryClient({
 		defaultOptions: {
@@ -20,7 +26,9 @@ function visit(
 		},
 	});
 	queryClient.setQueryData(sessionQuery.queryKey, session);
-	queryClient.setQueryData(signUpOpenQuery.queryKey, signUpOpen);
+	if (signUpOpen !== undefined) {
+		queryClient.setQueryData(signUpOpenQuery.queryKey, signUpOpen);
+	}
 	const router = createAppRouter(
 		queryClient,
 		createMemoryHistory({ initialEntries: [path] }),
@@ -76,6 +84,19 @@ describe("sign-up page", () => {
 			await screen.findByRole("heading", { name: "Sign in to DBVision" }),
 		).toBeDefined();
 		await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
+		expect(screen.queryByRole("link", { name: "Create one" })).toBeNull();
+	});
+
+	it("leaves sign-in available when the server cannot say whether sign-up is open", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockRejectedValue(new TypeError("Failed to fetch")),
+		);
+		visit("/login", { signUpOpen: undefined });
+
+		expect(
+			await screen.findByRole("button", { name: "Sign in" }),
+		).toBeDefined();
 		expect(screen.queryByRole("link", { name: "Create one" })).toBeNull();
 	});
 });
