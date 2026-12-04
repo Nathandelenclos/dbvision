@@ -27,6 +27,15 @@ describe("createPostgresDriver", () => {
 		await expect(driver.introspect()).rejects.toMatchObject({
 			code: "connection",
 		});
+		await expect(
+			driver.readPage(
+				{ schema: "public", name: "orders" },
+				{ limit: 1, offset: 0 },
+			),
+		).rejects.toMatchObject({ code: "connection" });
+		await expect(
+			driver.execute("SELECT 1", { maxRows: 1, timeoutMs: 1000 }),
+		).rejects.toMatchObject({ code: "connection" });
 		await driver.close();
 	});
 
@@ -35,6 +44,35 @@ describe("createPostgresDriver", () => {
 		await driver.close();
 
 		await expect(driver.test()).rejects.toMatchObject({ code: "connection" });
+		await driver.close();
+	});
+
+	it.each([
+		{ maxRows: 0, timeoutMs: 1000 },
+		{ maxRows: 1.5, timeoutMs: 1000 },
+		{ maxRows: 2_147_483_647, timeoutMs: 1000 },
+		{ maxRows: 10, timeoutMs: 0 },
+		{ maxRows: 10, timeoutMs: Number.POSITIVE_INFINITY },
+		{ maxRows: 10, timeoutMs: 2_147_483_648 },
+	])("refuses execute options %o before connecting", async (options) => {
+		const driver = createPostgresDriver(unreachable);
+
+		await expect(driver.execute("SELECT 1", options)).rejects.toBeInstanceOf(
+			RangeError,
+		);
+		await driver.close();
+	});
+
+	it.each([
+		{ limit: 0, offset: 0 },
+		{ limit: 1.5, offset: 0 },
+		{ limit: 10, offset: -1 },
+	])("refuses page %o before connecting", async (page) => {
+		const driver = createPostgresDriver(unreachable);
+
+		await expect(
+			driver.readPage({ schema: "public", name: "orders" }, page),
+		).rejects.toBeInstanceOf(RangeError);
 		await driver.close();
 	});
 });

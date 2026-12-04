@@ -186,5 +186,190 @@ export function describeDriverContract(
 				]),
 			);
 		});
+
+		describe("readPage", () => {
+			const orders = () => ({
+				schema: schemaOf("orders") ?? "",
+				name: "orders",
+			});
+			const ids = (rows: unknown[][]) => rows.map((row) => Number(row[0]));
+
+			it("reads a page of rows as arrays, with column names and types", async () => {
+				const page = await driver.readPage(orders(), {
+					limit: 3,
+					offset: 0,
+					orderBy: [{ column: "id", direction: "asc" }],
+				});
+
+				expect(page.columns).toEqual([
+					{ name: "id", type: expect.stringMatching(/int/i) },
+					{ name: "customer_id", type: expect.stringMatching(/int/i) },
+					{ name: "status", type: expect.stringMatching(/char/i) },
+					{ name: "created_at", type: expect.stringMatching(/time/i) },
+				]);
+				expect(page.rows[0]).toEqual([
+					1,
+					8,
+					"paid",
+					expect.stringMatching(/^2024-01-02T01:00:00/),
+				]);
+				expect(ids(page.rows)).toEqual([1, 2, 3]);
+				expect(page.truncated).toBe(true);
+			});
+
+			it("reads the last page, then nothing", async () => {
+				const sort = [{ column: "id", direction: "asc" } as const];
+
+				const last = await driver.readPage(orders(), {
+					limit: 10,
+					offset: 9995,
+					orderBy: sort,
+				});
+				const after = await driver.readPage(orders(), {
+					limit: 10,
+					offset: 10000,
+					orderBy: sort,
+				});
+
+				expect(ids(last.rows)).toEqual([9996, 9997, 9998, 9999, 10000]);
+				expect(last.truncated).toBe(false);
+				expect(after).toEqual(
+					expect.objectContaining({ rows: [], truncated: false }),
+				);
+			});
+
+			it("sorts by several columns", async () => {
+				const page = await driver.readPage(orders(), {
+					limit: 2,
+					offset: 0,
+					orderBy: [
+						{ column: "status", direction: "desc" },
+						{ column: "id", direction: "desc" },
+					],
+				});
+
+				expect(page.rows.map((row) => [row[2], Number(row[0])])).toEqual([
+					["shipped", 9998],
+					["shipped", 9994],
+				]);
+			});
+
+			it("filters with comparisons and AND", async () => {
+				const page = await driver.readPage(orders(), {
+					limit: 10,
+					offset: 0,
+					orderBy: [{ column: "id", direction: "asc" }],
+					filters: [
+						{ column: "status", operator: "eq", value: "paid" },
+						{ column: "id", operator: "lte", value: 10 },
+					],
+				});
+
+				expect(ids(page.rows)).toEqual([1, 5, 9]);
+			});
+
+			it("filters with LIKE and null checks", async () => {
+				const customers = {
+					schema: schemaOf("customers") ?? "",
+					name: "customers",
+				};
+
+				const like = await driver.readPage(customers, {
+					limit: 10,
+					offset: 0,
+					filters: [
+						{ column: "email", operator: "like", value: "customer1@%" },
+					],
+				});
+				const none = await driver.readPage(customers, {
+					limit: 10,
+					offset: 0,
+					filters: [{ column: "created_at", operator: "is-null" }],
+				});
+
+				expect(ids(like.rows)).toEqual([1]);
+				expect(none.rows).toEqual([]);
+			});
+		});
+
+		describe("execute", () => {
+			const limits = { maxRows: 100, timeoutMs: 10_000 };
+
+			it("returns the rows of a query with column names and types", async () => {
+				const result = await driver.execute(
+					"SELECT id, name FROM categories ORDER BY id",
+					limits,
+				);
+
+				expect(result.columns).toEqual([
+					{ name: "id", type: expect.stringMatching(/int/i) },
+					{ name: "name", type: expect.stringMatching(/char/i) },
+				]);
+				expect(result.rows).toHaveLength(20);
+				expect(result.rows[0]).toEqual([1, "Category 1"]);
+				expect(result.truncated).toBe(false);
+			});
+
+			it("stops at maxRows and says the result is truncated", async () => {
+				const result = await driver.execute(
+					"SELECT id FROM orders ORDER BY id",
+					{
+						...limits,
+						maxRows: 50,
+					},
+				);
+
+				expect(result.rows).toHaveLength(50);
+				expect(result.rows.at(-1)).toEqual([50]);
+				expect(result.truncated).toBe(true);
+			});
+
+			it("serializes exact decimals as strings and timestamps in ISO 8601", async () => {
+				const result = await driver.execute(
+					"SELECT p.price, c.created_at FROM products p JOIN customers c ON c.id = p.id WHERE p.id = 1",
+					limits,
+				);
+
+				expect(result.rows).toEqual([
+					["1.37", expect.stringMatching(/^2024-01-02T00:00:00/)],
+				]);
+			});
+
+			it.each([
+				"INSERT INTO categories (id, name) VALUES (999, 'Written')",
+				"UPDATE categories SET name = 'Written' WHERE id = 1",
+				"DELETE FROM order_items",
+			])("refuses the write %s with the read-only code", async (sql) => {
+				await expect(driver.execute(sql, limits)).rejects.toMatchObject({
+					name: "DriverError",
+					code: "read-only",
+				});
+				const [[count]] = (
+					await driver.execute("SELECT COUNT(*) FROM categories", limits)
+				).rows as [[unknown]];
+				expect(Number(count)).toBe(20);
+			});
+
+			it("cancels a statement that runs past the timeout", async () => {
+				await expect(
+					driver.execute(
+						"SELECT COUNT(*) FROM order_items a CROSS JOIN order_items b",
+						{ ...limits, timeoutMs: 200 },
+					),
+				).rejects.toMatchObject({ code: "timeout" });
+			});
+
+			it("reports a syntax error with the syntax code", async () => {
+				await expect(driver.execute("SELEC 1", limits)).rejects.toMatchObject({
+					code: "syntax",
+				});
+			});
+
+			it("runs one statement per call", async () => {
+				await expect(
+					driver.execute("SELECT 1; SELECT 2", limits),
+				).rejects.toMatchObject({ name: "DriverError" });
+			});
+		});
 	});
 }

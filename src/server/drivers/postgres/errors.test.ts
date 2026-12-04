@@ -1,6 +1,7 @@
+import pg from "pg";
 import { describe, expect, it } from "vitest";
 import { DriverError } from "../errors.ts";
-import { toDriverError } from "./errors.ts";
+import { isDatabaseFailure, toDriverError } from "./errors.ts";
 
 /** Shape of the errors `pg` rejects with: a message and the SQLSTATE in `code`. */
 function postgresError(code: string | undefined, message = "engine message") {
@@ -69,5 +70,28 @@ describe("toDriverError", () => {
 		expect(toDriverError(postgresError("28P01"), "connection").code).toBe(
 			"auth",
 		);
+	});
+});
+
+describe("isDatabaseFailure", () => {
+	it("accepts server errors and plain errors from the connection", () => {
+		expect(isDatabaseFailure(new pg.DatabaseError("boom", 0, "error"))).toBe(
+			true,
+		);
+		expect(isDatabaseFailure(postgresError("ECONNRESET"))).toBe(true);
+		expect(
+			isDatabaseFailure(new Error("Connection terminated unexpectedly")),
+		).toBe(true);
+		expect(
+			isDatabaseFailure(
+				Object.assign(new AggregateError([]), { code: "ECONNREFUSED" }),
+			),
+		).toBe(true);
+	});
+
+	it("rejects programming errors and non-errors", () => {
+		expect(isDatabaseFailure(new TypeError("x is undefined"))).toBe(false);
+		expect(isDatabaseFailure(new RangeError("bad limit"))).toBe(false);
+		expect(isDatabaseFailure("boom")).toBe(false);
 	});
 });

@@ -5,6 +5,16 @@
 export interface DatabaseDriver {
 	/** Schemas with their tables, base tables and views alike. */
 	introspect(): Promise<DatabaseStructure>;
+	/**
+	 * Reads one page of a table or view, in a read-only transaction. Sorts and filters
+	 * are values, never SQL text. `truncated` is true when rows follow this page.
+	 */
+	readPage(table: TableRef, page: PageRequest): Promise<ResultSet>;
+	/**
+	 * Runs one SQL statement in a read-only transaction that is then rolled back, so the
+	 * engine refuses any write. Returns at most `maxRows` rows; `truncated` says more exist.
+	 */
+	execute(sql: string, options: ExecuteOptions): Promise<ResultSet>;
 	/** Opens a connection and runs a trivial query. */
 	test(): Promise<void>;
 	/** Closes every open connection. The driver opens new ones if used again. */
@@ -64,3 +74,64 @@ export interface ForeignKey {
 	columns: string[];
 	references: { schema: string; table: string; columns: string[] };
 }
+
+export interface TableRef {
+	schema: string;
+	name: string;
+}
+
+export interface PageRequest {
+	limit: number;
+	offset: number;
+	orderBy?: Sort[];
+	/** Combined with AND. */
+	filters?: Filter[];
+}
+
+export interface Sort {
+	column: string;
+	direction: "asc" | "desc";
+}
+
+export type Filter =
+	| {
+			column: string;
+			operator: "eq" | "ne" | "lt" | "lte" | "gt" | "gte";
+			value: string | number | boolean;
+	  }
+	/** SQL LIKE pattern, matched against the column as text. */
+	| { column: string; operator: "like"; value: string }
+	| { column: string; operator: "is-null" | "is-not-null" };
+
+export interface ExecuteOptions {
+	/** Positive integer. */
+	maxRows: number;
+	/** Positive integer, in milliseconds. The engine cancels the statement after it. */
+	timeoutMs: number;
+}
+
+/** Rows as arrays, in the order of `columns`, with JSON-safe values. */
+export interface ResultSet {
+	columns: ResultColumn[];
+	rows: Value[][];
+	/** True when rows were left out: past `maxRows`, or after the requested page. */
+	truncated: boolean;
+}
+
+export interface ResultColumn {
+	name: string;
+	/** Type name as the engine reports it. */
+	type: string;
+}
+
+/**
+ * A value as JSON can carry it without loss: integers beyond 2^53 and exact decimals are
+ * strings, dates and times are ISO 8601 strings, binary data is a base64 string.
+ */
+export type Value =
+	| string
+	| number
+	| boolean
+	| null
+	| Value[]
+	| { [key: string]: Value };
