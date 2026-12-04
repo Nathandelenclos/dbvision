@@ -8,7 +8,7 @@ import { describeDriverContract } from "../../../testing/driver-contract.ts";
 import type { DatabaseDriver } from "../../domain/port.ts";
 import { createMysqlDriver } from "./driver.ts";
 
-describeDriverContract("mysql", createMysqlDriver);
+describeDriverContract("mysql", createMysqlDriver, "SELECT SLEEP(2)");
 
 it("refuses direct FILE and FILE held through a default or mandatory role", async () => {
 	const container = await new MySqlContainer("mysql:8.4.13")

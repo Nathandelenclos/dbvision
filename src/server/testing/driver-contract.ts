@@ -13,8 +13,10 @@ import { startSampleDatabase } from "./databases.ts";
 export function describeDriverContract<E extends ServerEngine>(
 	engine: E,
 	createDriver: DriverFactory<ServerConnectionSettings<NoInfer<E>>>,
+	slowStatement?: string,
 ) {
 	describeDriverContractWithFixture(engine, {
+		slowStatement,
 		start: () => startSampleDatabase(engine),
 		connect: ({ config }) => createDriver(config),
 		connectWithWrongPassword: ({ config }) =>
@@ -32,6 +34,7 @@ export function describeDriverContractWithFixture<
 >(
 	engine: Engine,
 	fixture: {
+		slowStatement?: string | undefined;
 		start(): Promise<Fixture>;
 		connect(database: Fixture): DatabaseDriver;
 		connectWithWrongPassword?(database: Fixture): DatabaseDriver;
@@ -408,10 +411,14 @@ export function describeDriverContractWithFixture<
 			it("cancels a statement that runs past the timeout", async () => {
 				await expect(
 					driver.execute(
-						"SELECT COUNT(*) FROM order_items a CROSS JOIN order_items b",
+						fixture.slowStatement ??
+							"SELECT COUNT(*) FROM order_items a CROSS JOIN order_items b",
 						{ ...limits, timeoutMs: 200 },
 					),
 				).rejects.toMatchObject({ code: "timeout" });
+				await expect(
+					driver.execute("SELECT id FROM categories WHERE id = 1", limits),
+				).resolves.toMatchObject({ rows: [[1]] });
 			});
 
 			it("reports a syntax error with the syntax code", async () => {

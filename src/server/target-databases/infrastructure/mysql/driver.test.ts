@@ -63,7 +63,16 @@ function setup(rows?: number[][], globalGrant = "USAGE") {
 				promise: () => ({ query: kill, destroy: vi.fn() }),
 			}) as unknown as ReturnType<typeof mysql.createConnection>,
 	);
-	return { query, execute, sessionQuery, rollback, kill, destroy, client };
+	return {
+		query,
+		execute,
+		sessionQuery,
+		rollback,
+		kill,
+		destroy,
+		client,
+		source,
+	};
 }
 
 afterEach(() => {
@@ -145,6 +154,28 @@ it("cancels a timed-out statement and discards the connection", async () => {
 	expect(kill).toHaveBeenCalledWith(
 		expect.objectContaining({ sql: "KILL QUERY 7" }),
 	);
+	expect(destroy).toHaveBeenCalledOnce();
+});
+
+it("keeps the timeout when an interrupted SLEEP returns a row", async () => {
+	vi.useFakeTimers();
+	const { kill, source, rollback, destroy } = setup();
+	kill.mockImplementationOnce(async () => {
+		source.push([1]);
+		source.push(null);
+	});
+	const pending = createMysqlDriver(settings).execute("SELECT SLEEP(2)", {
+		maxRows: 100,
+		timeoutMs: 200,
+	});
+	const check = expect(pending).rejects.toMatchObject({
+		name: "DriverError",
+		code: "timeout",
+	});
+	await vi.advanceTimersByTimeAsync(200);
+	await check;
+	expect(kill).toHaveBeenCalledOnce();
+	expect(rollback).not.toHaveBeenCalled();
 	expect(destroy).toHaveBeenCalledOnce();
 });
 
