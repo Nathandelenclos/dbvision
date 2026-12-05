@@ -18,6 +18,7 @@ import { Route as AuthenticatedConsentRouteImport } from "./routes/_authenticate
 import { Route as AuthenticatedConnectionsConnectionIdRouteImport } from "./routes/_authenticated/connections_.$connectionId"
 import { Route as AuthenticatedConnectionsNewRouteImport } from "./routes/_authenticated/connections_.new"
 import { Route as AuthenticatedSettingsAiRouteImport } from "./routes/_authenticated/settings/ai"
+import { Route as AuthenticatedConnectionsConnectionIdChatRouteImport } from "./routes/_authenticated/connections_.$connectionId.chat"
 import { Route as AuthenticatedConnectionsConnectionIdDiagramRouteImport } from "./routes/_authenticated/connections_.$connectionId.diagram"
 import { Route as AuthenticatedConnectionsConnectionIdEditRouteImport } from "./routes/_authenticated/connections_.$connectionId.edit"
 import { Route as AuthenticatedConnectionsConnectionIdSqlRouteImport } from "./routes/_authenticated/connections_.$connectionId.sql"
@@ -72,6 +73,12 @@ const AuthenticatedSettingsAiRoute = AuthenticatedSettingsAiRouteImport.update({
   path: "/settings/ai",
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedConnectionsConnectionIdChatRoute =
+  AuthenticatedConnectionsConnectionIdChatRouteImport.update({
+    id: "/chat",
+    path: "/chat",
+    getParentRoute: () => AuthenticatedConnectionsConnectionIdRoute,
+  } as any)
 const AuthenticatedConnectionsConnectionIdDiagramRoute =
   AuthenticatedConnectionsConnectionIdDiagramRouteImport.update({
     id: "/diagram",
@@ -120,6 +127,7 @@ export interface FileRoutesByFullPath {
   "/connections/$connectionId": typeof AuthenticatedConnectionsConnectionIdRouteWithChildren
   "/connections/new": typeof AuthenticatedConnectionsNewRoute
   "/settings/ai": typeof AuthenticatedSettingsAiRoute
+  "/connections/$connectionId/chat": typeof AuthenticatedConnectionsConnectionIdChatRoute
   "/connections/$connectionId/diagram": typeof AuthenticatedConnectionsConnectionIdDiagramRoute
   "/connections/$connectionId/edit": typeof AuthenticatedConnectionsConnectionIdEditRoute
   "/connections/$connectionId/sql": typeof AuthenticatedConnectionsConnectionIdSqlRoute
@@ -136,6 +144,7 @@ export interface FileRoutesByTo {
   "/connections/$connectionId": typeof AuthenticatedConnectionsConnectionIdRouteWithChildren
   "/connections/new": typeof AuthenticatedConnectionsNewRoute
   "/settings/ai": typeof AuthenticatedSettingsAiRoute
+  "/connections/$connectionId/chat": typeof AuthenticatedConnectionsConnectionIdChatRoute
   "/connections/$connectionId/diagram": typeof AuthenticatedConnectionsConnectionIdDiagramRoute
   "/connections/$connectionId/edit": typeof AuthenticatedConnectionsConnectionIdEditRoute
   "/connections/$connectionId/sql": typeof AuthenticatedConnectionsConnectionIdSqlRoute
@@ -153,6 +162,7 @@ export interface FileRoutesById {
   "/_authenticated/connections_/$connectionId": typeof AuthenticatedConnectionsConnectionIdRouteWithChildren
   "/_authenticated/connections_/new": typeof AuthenticatedConnectionsNewRoute
   "/_authenticated/settings/ai": typeof AuthenticatedSettingsAiRoute
+  "/_authenticated/connections_/$connectionId/chat": typeof AuthenticatedConnectionsConnectionIdChatRoute
   "/_authenticated/connections_/$connectionId/diagram": typeof AuthenticatedConnectionsConnectionIdDiagramRoute
   "/_authenticated/connections_/$connectionId/edit": typeof AuthenticatedConnectionsConnectionIdEditRoute
   "/_authenticated/connections_/$connectionId/sql": typeof AuthenticatedConnectionsConnectionIdSqlRoute
@@ -171,6 +181,7 @@ export interface FileRouteTypes {
     | "/connections/$connectionId"
     | "/connections/new"
     | "/settings/ai"
+    | "/connections/$connectionId/chat"
     | "/connections/$connectionId/diagram"
     | "/connections/$connectionId/edit"
     | "/connections/$connectionId/sql"
@@ -187,6 +198,7 @@ export interface FileRouteTypes {
     | "/connections/$connectionId"
     | "/connections/new"
     | "/settings/ai"
+    | "/connections/$connectionId/chat"
     | "/connections/$connectionId/diagram"
     | "/connections/$connectionId/edit"
     | "/connections/$connectionId/sql"
@@ -203,6 +215,7 @@ export interface FileRouteTypes {
     | "/_authenticated/connections_/$connectionId"
     | "/_authenticated/connections_/new"
     | "/_authenticated/settings/ai"
+    | "/_authenticated/connections_/$connectionId/chat"
     | "/_authenticated/connections_/$connectionId/diagram"
     | "/_authenticated/connections_/$connectionId/edit"
     | "/_authenticated/connections_/$connectionId/sql"
@@ -282,6 +295,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof AuthenticatedSettingsAiRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    "/_authenticated/connections_/$connectionId/chat": {
+      id: "/_authenticated/connections_/$connectionId/chat"
+      path: "/chat"
+      fullPath: "/connections/$connectionId/chat"
+      preLoaderRoute: typeof AuthenticatedConnectionsConnectionIdChatRouteImport
+      parentRoute: typeof AuthenticatedConnectionsConnectionIdRoute
+    }
     "/_authenticated/connections_/$connectionId/diagram": {
       id: "/_authenticated/connections_/$connectionId/diagram"
       path: "/diagram"
@@ -346,6 +366,7 @@ const AuthenticatedConnectionsConnectionIdTablesSchemaTableRouteWithChildren =
   )
 
 interface AuthenticatedConnectionsConnectionIdRouteChildren {
+  AuthenticatedConnectionsConnectionIdChatRoute: typeof AuthenticatedConnectionsConnectionIdChatRoute
   AuthenticatedConnectionsConnectionIdDiagramRoute: typeof AuthenticatedConnectionsConnectionIdDiagramRoute
   AuthenticatedConnectionsConnectionIdEditRoute: typeof AuthenticatedConnectionsConnectionIdEditRoute
   AuthenticatedConnectionsConnectionIdSqlRoute: typeof AuthenticatedConnectionsConnectionIdSqlRoute
@@ -354,6 +375,8 @@ interface AuthenticatedConnectionsConnectionIdRouteChildren {
 
 const AuthenticatedConnectionsConnectionIdRouteChildren: AuthenticatedConnectionsConnectionIdRouteChildren =
   {
+    AuthenticatedConnectionsConnectionIdChatRoute:
+      AuthenticatedConnectionsConnectionIdChatRoute,
     AuthenticatedConnectionsConnectionIdDiagramRoute:
       AuthenticatedConnectionsConnectionIdDiagramRoute,
     AuthenticatedConnectionsConnectionIdEditRoute:

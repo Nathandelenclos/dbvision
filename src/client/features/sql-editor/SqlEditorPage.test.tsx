@@ -99,6 +99,34 @@ function shortcut(editor: HTMLElement) {
 	fireEvent.keyDown(editor, { key: "Enter", ctrlKey: true });
 }
 
+it("loads the SQL from chat navigation and waits for an explicit run", async () => {
+	const client = new QueryClient();
+	client.setQueryData(sessionQuery.queryKey, {
+		user: { id: "ada" },
+	} as Session);
+	const router = createAppRouter(
+		client,
+		createMemoryHistory({ initialEntries: ["/connections/reporting"] }),
+	);
+	render(<App queryClient={client} router={router} />);
+	await screen.findByRole("link", { name: "Chat" });
+	await act(() =>
+		router.navigate({
+			to: "/connections/$connectionId/sql",
+			params: { connectionId: "reporting" },
+			state: { chatSql: { connectionId: "reporting", sql: "select 42" } },
+		}),
+	);
+	const editor = await screen.findByRole("textbox", { name: "SQL statement" });
+	expect(editor.textContent).toBe("select 42");
+	expect(runQuery).not.toHaveBeenCalled();
+	fireEvent.click(screen.getByRole("button", { name: "Run" }));
+	await waitFor(() => expect(runQuery).toHaveBeenCalledOnce());
+	expect(JSON.parse(String(runQuery.mock.lastCall?.[0].body)).sql).toBe(
+		"select 42",
+	);
+});
+
 it.each([
 	["at the cursor", 16, 16, "select 1,\n  nope42"],
 	["over the selection", 9, 16, "select 1,42"],

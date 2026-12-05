@@ -25,6 +25,7 @@
 		"@ai-sdk/mistral": "4.0.94",
 		"@ai-sdk/openai": "4.0.129",
 		"@ai-sdk/openai-compatible": "3.0.99",
+		"@ai-sdk/react": "4.0.195",
 		"@better-auth/cimd": "1.7.29",
 		"@better-auth/mcp": "1.7.29",
 		"@better-auth/oauth-provider": "1.7.29",

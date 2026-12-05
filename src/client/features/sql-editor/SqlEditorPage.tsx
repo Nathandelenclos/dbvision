@@ -26,16 +26,18 @@ import { SqlHistoryPanel } from "./SqlHistoryPanel.tsx";
 export function SqlEditorPage({
 	userId,
 	connectionId,
+	initialStatement,
 }: {
 	userId: string;
 	connectionId: string;
+	initialStatement?: { sql: string };
 }) {
 	const id = useId();
 	const queryClient = useQueryClient();
 	const form = useRef<HTMLFormElement>(null);
 	const running = useRef(false);
 	const [statement, setStatement] = useState("");
-	const [loadedStatement, setLoadedStatement] = useState<{ sql: string }>();
+	const [loadedStatement, setLoadedStatement] = useState(initialStatement);
 	const [request, setRequest] = useState("");
 	const connection = useQuery(connectionQuery(userId, connectionId));
 	const completions = useQuery(completionsQuery(userId, connectionId));

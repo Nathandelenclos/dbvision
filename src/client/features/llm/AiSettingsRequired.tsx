@@ -5,8 +5,10 @@ import { llmSettingsQuery } from "./api.ts";
 
 export function useLlmConfigured() {
 	const { data: session } = useQuery({ ...sessionQuery, enabled: false });
-	const { data, isPending } = useQuery(llmSettingsQuery(session?.user.id));
-	return { configured: data?.configured, isPending };
+	const { data, isPending, isError, refetch } = useQuery(
+		llmSettingsQuery(session?.user.id),
+	);
+	return { configured: data?.configured, isPending, isError, refetch };
 }
 
 export function AiSettingsRequired() {
