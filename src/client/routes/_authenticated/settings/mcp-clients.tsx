@@ -1,0 +1,25 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Button } from "../../../components/ui/button.tsx";
+import {
+	McpClientsPage,
+	useMcpClients,
+} from "../../../features/mcp-clients/index.ts";
+
+export const Route = createFileRoute("/_authenticated/settings/mcp-clients")({
+	component: McpClients,
+});
+
+function McpClients() {
+	const { session } = Route.useRouteContext();
+	const clients = useMcpClients(session.user.id);
+	return (
+		<McpClientsPage
+			{...clients}
+			backLink={
+				<Button asChild variant="outline">
+					<Link to="/">Back to home</Link>
+				</Button>
+			}
+		/>
+	);
+}

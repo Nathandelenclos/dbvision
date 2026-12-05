@@ -92,6 +92,16 @@ describe("protected pages", () => {
 		expect(router.state.location.pathname).toBe("/settings/ai");
 	});
 
+	it("opens MCP client settings from the signed-in home", async () => {
+		serverAnswers(200, []);
+		const router = visit("/", { session: ada });
+
+		fireEvent.click(await screen.findByRole("link", { name: "MCP clients" }));
+
+		expect(await screen.findByText("No authorized MCP clients.")).toBeDefined();
+		expect(router.state.location.pathname).toBe("/settings/mcp-clients");
+	});
+
 	it.each([
 		"/?tab=recent",
 		"/connections",
@@ -102,6 +112,7 @@ describe("protected pages", () => {
 		"/connections/reporting/tables/sales/items",
 		"/connections/reporting/diagram?schema=sales",
 		"/settings/ai",
+		"/settings/mcp-clients",
 	])(
 		"sends a visitor from %s to sign-in, remembering the path",
 		async (path) => {

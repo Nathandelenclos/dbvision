@@ -42,6 +42,9 @@ export function SignedInHome({ email }: { email: string }) {
 			<Button asChild variant="outline" className="justify-self-start">
 				<Link to="/settings/ai">AI settings</Link>
 			</Button>
+			<Button asChild variant="outline" className="justify-self-start">
+				<Link to="/settings/mcp-clients">MCP clients</Link>
+			</Button>
 			<p className="text-sm text-muted-foreground">Signed in as {email}</p>
 		</main>
 	);
