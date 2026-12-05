@@ -14,7 +14,7 @@ export class ChartErrorBoundary extends Component<
 	render() {
 		return this.state.failed ? (
 			<p role="alert" className="text-destructive">
-				Could not display the charts. Try again.
+				Could not display this chart.
 			</p>
 		) : (
 			this.props.children

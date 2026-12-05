@@ -17,26 +17,9 @@ import { type Session, sessionQuery } from "../auth/index.ts";
 import type { ChartSource } from "./api.ts";
 import { ChartSuggestions } from "./ChartSuggestions.tsx";
 
-vi.mock("./Chart.tsx", () => ({
-	Chart: ({
-		spec,
-		data,
-		large,
-		expandable,
-	}: {
-		spec: { title: string };
-		data: { rows: unknown[] };
-		large?: boolean;
-		expandable?: boolean;
-	}) => {
-		if (spec.title === "Broken") throw new Error("render failed");
-		return (
-			<p>
-				{large ? "Large" : "Preview"} of {spec.title}: {data.rows.length} rows
-				{expandable === false && " (not expandable)"}
-			</p>
-		);
-	},
+vi.mock("echarts/core", () => ({
+	use: vi.fn(),
+	init: () => ({ setOption: vi.fn(), resize: vi.fn(), dispose: vi.fn() }),
 }));
 
 const table: ChartSource = { type: "table", schema: "public", name: "sales" };
@@ -66,10 +49,27 @@ const spec = (title: string) => ({
 	y: ["amount"],
 	aggregation: "none",
 });
-const suggestions = ["Sales by day", "Share of sales", "Total sales"].map(spec);
+const suggestions = [
+	spec("Sales by day"),
+	spec("Share of sales"),
+	{
+		type: "kpi",
+		title: "Total sales",
+		sql: query.sql,
+		value: "amount",
+		aggregation: "sum",
+	},
+];
 const suggest = vi.fn<(init: RequestInit) => Response | Promise<Response>>();
 
 beforeEach(() => {
+	vi.stubGlobal(
+		"ResizeObserver",
+		class {
+			observe() {}
+			disconnect() {}
+		},
+	);
 	suggest.mockImplementation(() =>
 		Response.json({ suggestions, result, refreshed: false }),
 	);
@@ -112,6 +112,32 @@ function suggestButton() {
 	});
 }
 
+async function openPreview(title: string) {
+	const trigger = await screen.findByRole("button", {
+		name: `View full-size chart of ${title}`,
+	});
+	const dialog = screen
+		.getAllByRole<HTMLDialogElement>("dialog", { hidden: true })
+		.find((candidate) => candidate.getAttribute("aria-label") === title);
+	if (!dialog) throw new Error(`Missing dialog for ${title}`);
+	// The DOM test environment lacks native modal focus and dismissal.
+	Object.assign(dialog, {
+		showModal: () => {
+			dialog.open = true;
+			within(dialog)
+				.getByRole("button", { name: "Close full-size chart" })
+				.focus();
+		},
+		close: () => {
+			dialog.open = false;
+			fireEvent(dialog, new Event("close"));
+		},
+	});
+	trigger.focus();
+	fireEvent.click(trigger);
+	return { trigger, dialog };
+}
+
 it.each([
 	["a table", table],
 	["a query result", query],
@@ -130,20 +156,35 @@ it("shows loading, then one preview per suggestion over the shared result", asyn
 	const pending = Promise.withResolvers<Response>();
 	suggest.mockReturnValue(pending.promise);
 	show(table);
-	fireEvent.click(suggestButton());
+	const button = suggestButton();
+	button.focus();
+	fireEvent.click(button);
 	expect((await screen.findByRole("status")).textContent).toBe(
 		"Suggesting charts…",
 	);
-	expect(suggestButton().disabled).toBe(true);
+	expect(button.getAttribute("aria-disabled")).toBe("true");
+	expect(document.activeElement).toBe(button);
+	fireEvent.click(button);
+	expect(suggest).toHaveBeenCalledOnce();
 	pending.resolve(Response.json({ suggestions, result, refreshed: false }));
 	await screen.findByText("Suggested charts");
 	expect(screen.queryByText("Suggesting charts…")).toBeNull();
 	for (const { title } of suggestions) {
-		expect(screen.getByText(`Preview of ${title}: 2 rows (not expandable)`));
-		expect(screen.getByRole("button", { name: `View full size of ${title}` }));
+		expect(
+			await screen.findByRole("button", {
+				name: `View full-size chart of ${title}`,
+			}),
+		).toBeDefined();
 	}
+	expect(
+		screen.getByRole("img", { name: "Sales by day", description: /2 rows/ }),
+	).toBeDefined();
+	expect(
+		screen.getByRole("img", { name: "Share of sales", description: /2 rows/ }),
+	).toBeDefined();
+	expect(screen.getByText("9")).toBeDefined();
 	expect(screen.queryByText(/refreshed/i)).toBeNull();
-	expect(suggestButton().disabled).toBe(false);
+	expect(button.getAttribute("aria-disabled")).toBe("false");
 });
 
 it("labels a re-run query and a truncated result", async () => {
@@ -189,6 +230,12 @@ it("falls back to a generic message when the empty answer has no explanation", a
 
 it.each([
 	[404, { error: "Table not found" }, "This table no longer exists."],
+	[404, { error: "Connection not found" }, "This connection no longer exists."],
+	[
+		413,
+		{ error: "Request body too large" },
+		"The statement is too large to send.",
+	],
 	[
 		502,
 		{ error: "chart-suggestion-failed" },
@@ -203,7 +250,7 @@ it.each([
 		show(table);
 		fireEvent.click(suggestButton());
 		expect((await screen.findByRole("alert")).textContent).toBe(label);
-		expect(suggestButton().disabled).toBe(false);
+		expect(suggestButton().getAttribute("aria-disabled")).toBe("false");
 		fireEvent.click(suggestButton());
 		await screen.findByText("Suggested charts");
 		expect(screen.queryByRole("alert")).toBeNull();
@@ -216,52 +263,57 @@ it("asks for an API key when AI is not configured", async () => {
 	);
 	show(table);
 	fireEvent.click(suggestButton());
-	const link = await screen.findByRole("link", { name: "Configure AI" });
+	const link = await within(screen.getByRole("status")).findByRole("link", {
+		name: "Configure AI",
+	});
 	expect(link.getAttribute("href")).toBe("/settings/ai");
 	expect(screen.queryByRole("alert")).toBeNull();
-	expect(suggestButton().disabled).toBe(true);
+	expect(suggestButton().getAttribute("aria-disabled")).toBe("true");
+	fireEvent.click(suggestButton());
+	expect(suggest).toHaveBeenCalledOnce();
 });
 
 it("opens a preview in a dialog that Escape closes, returning focus to the preview", async () => {
 	show(table);
 	fireEvent.click(suggestButton());
-	await screen.findByText("Suggested charts");
-	const trigger = screen.getByRole<HTMLButtonElement>("button", {
-		name: "View full size of Share of sales",
-	});
-	trigger.focus();
-	fireEvent.click(trigger);
-	const dialog = await screen.findByRole("dialog", { name: "Share of sales" });
+	const { trigger, dialog } = await openPreview("Share of sales");
 	expect(
-		within(dialog).getByText(
-			"Large of Share of sales: 2 rows (not expandable)",
-		),
-	).toBeDefined();
+		screen.getByRole("dialog", {
+			name: "Share of sales",
+			description: "2 rows",
+		}),
+	).toBe(dialog);
+	const chart = await within(dialog).findByRole("img", {
+		name: "Share of sales",
+		description: /2 rows/,
+	});
+	expect(chart.className).toContain("h-[min(70dvh,48rem)]");
 	await waitFor(() =>
 		expect(dialog.contains(document.activeElement)).toBe(true),
 	);
-	fireEvent.keyDown(document.activeElement ?? dialog, { key: "Escape" });
+	fireEvent(dialog, new Event("cancel", { cancelable: true }));
 	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 	expect(document.activeElement).toBe(trigger);
+	expect(suggest).toHaveBeenCalledOnce();
 });
 
-it("closes the dialog with its Close button", async () => {
+it("expands a KPI and closes it with its Close button", async () => {
 	show(table);
 	fireEvent.click(suggestButton());
-	await screen.findByText("Suggested charts");
+	const { trigger, dialog } = await openPreview("Total sales");
+	expect(await within(dialog).findByText("9")).toBeDefined();
 	fireEvent.click(
-		screen.getByRole("button", { name: "View full size of Total sales" }),
+		within(dialog).getByRole("button", { name: "Close full-size chart" }),
 	);
-	const dialog = await screen.findByRole("dialog");
-	fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
 	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+	expect(document.activeElement).toBe(trigger);
 });
 
 it("keeps a chart that cannot render from breaking the page", async () => {
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	suggest.mockImplementation(() =>
 		Response.json({
-			suggestions: [spec("Sales by day"), spec("Broken")],
+			suggestions: [spec("Sales by day"), { ...spec("Broken"), x: "missing" }],
 			result,
 			refreshed: false,
 		}),
@@ -269,7 +321,8 @@ it("keeps a chart that cannot render from breaking the page", async () => {
 	show(table);
 	fireEvent.click(suggestButton());
 	expect((await screen.findByRole("alert")).textContent).toBe(
-		"Could not display the charts. Try again.",
+		"Could not display this chart.",
 	);
-	expect(suggestButton().disabled).toBe(false);
+	expect(screen.getByRole("img", { name: "Sales by day" })).toBeDefined();
+	expect(suggestButton().getAttribute("aria-disabled")).toBe("false");
 });

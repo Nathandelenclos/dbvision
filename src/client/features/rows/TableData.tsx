@@ -114,7 +114,6 @@ export function TableData({
 				)}
 			</div>
 			<ChartSuggestions
-				key={`${target.schema}.${target.table}`}
 				connectionId={target.connectionId}
 				source={{ type: "table", schema: target.schema, name: target.table }}
 			/>

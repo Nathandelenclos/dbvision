@@ -48,9 +48,19 @@ it("offers a full-size view by default", async () => {
 	).toBeDefined();
 });
 
-it("leaves the full-size view to the caller when it is not expandable", async () => {
-	render(<Chart spec={spec} data={data} expandable={false} large />);
-	const chart = await screen.findByRole("img", { name: "Sales by day" });
-	expect(chart.className).toContain("h-[min(70dvh,48rem)]");
-	expect(screen.queryByRole("button")).toBeNull();
+it("keeps an inline KPI compact by default", async () => {
+	render(
+		<Chart
+			spec={{
+				type: "kpi",
+				title: "Daily total",
+				sql: spec.sql,
+				value: "amount",
+				aggregation: "sum",
+			}}
+			data={data}
+		/>,
+	);
+	expect(await screen.findByText("4")).toBeDefined();
+	expect(screen.queryByRole("button", { name: /full-size/ })).toBeNull();
 });
