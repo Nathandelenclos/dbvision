@@ -17,21 +17,19 @@ function csvField(text: string, neutralizeFormula = true): string {
 		: value;
 }
 
-function binaryText(value: string): string {
-	try {
-		const bytes = atob(value);
-		if (btoa(bytes) === value) {
-			const hex = Array.from(bytes, (byte) =>
-				byte.charCodeAt(0).toString(16).padStart(2, "0"),
-			).join("");
-			return `\\x${hex}`;
-		}
-	} catch {
-		// SQLite can store text in a BLOB column.
-	}
-	return value;
+/** Binary values are base64 by contract (ColumnKind "binary"); export them as Postgres bytea hex. */
+function binaryText(base64: string): string {
+	const hex = Array.from(atob(base64), (byte) =>
+		byte.charCodeAt(0).toString(16).padStart(2, "0"),
+	).join("");
+	return `\\x${hex}`;
 }
 
+/**
+ * Export the grid's compact JSON and ISO dates, binaries as `\x` hex and full text even when
+ * the grid clips it. NULL is an unquoted empty field and empty text is quoted. Formula
+ * prefixes are neutralised, except for valid negative numbers.
+ */
 export function toCsv(
 	columns: readonly Pick<ResultColumn, "name" | "kind">[],
 	rows: readonly (readonly Value[])[],

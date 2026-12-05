@@ -318,6 +318,27 @@ describe("SQLite driver", () => {
 		]);
 	});
 
+	it("reports binary only when every value in a BLOB column is bytes", async () => {
+		seed(
+			join(paths.directory, "shop.sqlite"),
+			`
+			CREATE TABLE blobs (pure BLOB, loose BLOB, texts BLOB);
+			INSERT INTO blobs VALUES (X'01FF', X'01FF', 'YQ==');
+			INSERT INTO blobs VALUES (X'', 'YQ==', 'YQ==');
+		`,
+		);
+		const result = await driver().execute("SELECT * FROM blobs", limits);
+		expect(result.columns.map(({ kind }) => kind)).toEqual([
+			"binary",
+			"other",
+			"text",
+		]);
+		expect(result.rows).toEqual([
+			["Af8=", "Af8=", "YQ=="],
+			["", "YQ==", "YQ=="],
+		]);
+	});
+
 	it("quotes identifiers in pages and resolves implicit composite foreign keys", async () => {
 		seed(
 			join(paths.directory, "shop.sqlite"),

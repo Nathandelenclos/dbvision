@@ -57,7 +57,7 @@ it("exports full text and JSON, ISO dates, and binary bytes in bytea format", ()
 	);
 });
 
-it("decodes padded base64 only in binary columns and preserves zero-byte data", () => {
+it("decodes base64 in binary columns and preserves zero-byte data", () => {
 	expect(
 		toCsv(
 			[
@@ -71,15 +71,6 @@ it("decodes padded base64 only in binary columns and preserves zero-byte data", 
 		),
 	).toBe('payload,text\r\n\\xff,/w==\r\n\\x,""\r\n');
 });
-
-it.each(["=1+2", "\tYQ=="])(
-	"keeps formula protection for text stored in a SQLite BLOB column (%j)",
-	(value) => {
-		expect(toCsv([{ name: "payload", kind: "binary" }], [[value]])).toBe(
-			`payload\r\n'${value}\r\n`,
-		);
-	},
-);
 
 it("keeps a single NULL as a blank line and quotes an empty string", () => {
 	expect(toCsv([{ name: "value", kind: "text" }], [[null], [""]])).toBe(
