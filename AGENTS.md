@@ -57,6 +57,7 @@ Node version in `.node-version`, pnpm version in `package.json` (`packageManager
 - `docker compose up -d`: seeded sample databases for development, see [CONTRIBUTING.md](CONTRIBUTING.md#sample-databases).
 - `pnpm typecheck`: TypeScript, no emit.
 - `pnpm lint`: Biome lint and format check. `pnpm exec biome check --write .` fixes what it can.
+- Lint with `./node_modules/.bin/biome ci <paths>` and check the exit code; `pnpm exec biome` can crash and condensed output may hide it.
 - `pnpm build` then `pnpm start`: production build of the client, served by the API.
 
 The server runs TypeScript directly through Node's type stripping: use erasable syntax only (no `enum`, no parameter properties, no `namespace`) and import local files with their `.ts` extension.
