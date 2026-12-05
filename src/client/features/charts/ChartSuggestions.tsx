@@ -9,6 +9,7 @@ import { RequestError } from "../../lib/request-error.ts";
 import { AiSettingsRequired } from "../llm/index.ts";
 import { type ChartSource, suggestCharts } from "./api.ts";
 import { Chart } from "./Chart.tsx";
+import { ChartErrorBoundary } from "./ChartErrorBoundary.tsx";
 
 const rowCount = new Intl.NumberFormat("en");
 
@@ -40,11 +41,46 @@ export function ChartSuggestions({
 					Suggest charts
 				</Button>
 			</div>
-			{suggestion.isPending && (
-				<p role="status" className="text-sm text-muted-foreground">
-					Suggesting charts…
-				</p>
-			)}
+			<div role="status" className="grid gap-3">
+				{suggestion.isPending && (
+					<p className="grid h-64 place-items-center rounded-lg bg-muted text-sm text-muted-foreground">
+						Suggesting charts…
+					</p>
+				)}
+				{data && !suggestion.isPending && (
+					<>
+						{data.suggestions.length === 0 ? (
+							<div className="grid gap-1 rounded-lg border border-dashed p-4">
+								<h3 className="font-semibold">No chart to suggest</h3>
+								<p className="text-sm text-muted-foreground">
+									{data.explanation ?? "No chart fits this data."}
+								</p>
+							</div>
+						) : (
+							<>
+								<h3 className="text-lg font-semibold">Suggested charts</h3>
+								{data.explanation && (
+									<p className="text-sm text-muted-foreground">
+										{data.explanation}
+									</p>
+								)}
+							</>
+						)}
+						{data.refreshed && (
+							<p className="text-sm text-muted-foreground">
+								The query was run again to build these charts.
+							</p>
+						)}
+						{data.result.truncated && data.suggestions.length > 0 && (
+							<p className="text-sm text-muted-foreground">
+								Charts use only the first{" "}
+								{rowCount.format(data.result.rows.length)}{" "}
+								{data.result.rows.length === 1 ? "row" : "rows"}.
+							</p>
+						)}
+					</>
+				)}
+			</div>
 			{needsAiSettings && <AiSettingsRequired />}
 			{error && !needsAiSettings && (
 				<p role="alert" className="text-destructive">
@@ -55,34 +91,8 @@ export function ChartSuggestions({
 							: "Could not suggest charts."}
 				</p>
 			)}
-			{data && !suggestion.isPending && (
-				<div className="grid gap-3">
-					{data.suggestions.length === 0 ? (
-						<p className="text-sm text-muted-foreground">
-							{data.explanation ?? "No chart fits this data."}
-						</p>
-					) : (
-						<>
-							<h3 className="text-lg font-semibold">Suggested charts</h3>
-							{data.explanation && (
-								<p className="text-sm text-muted-foreground">
-									{data.explanation}
-								</p>
-							)}
-						</>
-					)}
-					{data.refreshed && (
-						<p className="text-sm text-muted-foreground">
-							The query was run again to build these charts.
-						</p>
-					)}
-					{data.result.truncated && data.suggestions.length > 0 && (
-						<p className="text-sm text-muted-foreground">
-							Charts use only the first{" "}
-							{rowCount.format(data.result.rows.length)}{" "}
-							{data.result.rows.length === 1 ? "row" : "rows"}.
-						</p>
-					)}
+			{data && !suggestion.isPending && data.suggestions.length > 0 && (
+				<ChartErrorBoundary>
 					<ul className="grid gap-4 md:grid-cols-2">
 						{data.suggestions.map((spec, index) => (
 							// Specs have no identity; a response is replaced as a whole.
@@ -131,7 +141,7 @@ export function ChartSuggestions({
 							</li>
 						))}
 					</ul>
-				</div>
+				</ChartErrorBoundary>
 			)}
 		</section>
 	);

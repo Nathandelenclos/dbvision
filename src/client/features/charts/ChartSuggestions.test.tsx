@@ -28,12 +28,15 @@ vi.mock("./Chart.tsx", () => ({
 		data: { rows: unknown[] };
 		large?: boolean;
 		expandable?: boolean;
-	}) => (
-		<p>
-			{large ? "Large" : "Preview"} of {spec.title}: {data.rows.length} rows
-			{expandable === false && " (not expandable)"}
-		</p>
-	),
+	}) => {
+		if (spec.title === "Broken") throw new Error("render failed");
+		return (
+			<p>
+				{large ? "Large" : "Preview"} of {spec.title}: {data.rows.length} rows
+				{expandable === false && " (not expandable)"}
+			</p>
+		);
+	},
 }));
 
 const table: ChartSource = { type: "table", schema: "public", name: "sales" };
@@ -252,4 +255,21 @@ it("closes the dialog with its Close button", async () => {
 	const dialog = await screen.findByRole("dialog");
 	fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
 	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+it("keeps a chart that cannot render from breaking the page", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	suggest.mockImplementation(() =>
+		Response.json({
+			suggestions: [spec("Sales by day"), spec("Broken")],
+			result,
+			refreshed: false,
+		}),
+	);
+	show(table);
+	fireEvent.click(suggestButton());
+	expect((await screen.findByRole("alert")).textContent).toBe(
+		"Could not display the charts. Try again.",
+	);
+	expect(suggestButton().disabled).toBe(false);
 });
