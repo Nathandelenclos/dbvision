@@ -19,6 +19,9 @@ export type AuthOptions = {
 	allowSignUp: boolean;
 };
 
+/** The token signing key is replaced every 90 days; Better Auth keeps publishing the old one for its 30-day grace period. */
+const signingKeyLifetimeSeconds = 90 * 24 * 60 * 60;
+
 function registrationPolicy() {
 	const windowMs = 60_000;
 	const maximum = 5;
@@ -44,14 +47,19 @@ function registrationPolicy() {
 			);
 		}
 		requests++;
-		if (ctx.body.token_endpoint_auth_method !== "none") {
+		// Hooks run before Better Auth validates the body, so check its shape first.
+		const body: Record<string, unknown> | null =
+			typeof ctx.body === "object" && !Array.isArray(ctx.body)
+				? ctx.body
+				: null;
+		if (body?.token_endpoint_auth_method !== "none") {
 			throw new APIError("BAD_REQUEST", {
 				error: "invalid_client_metadata",
 				error_description:
 					"Dynamic registration requires token_endpoint_auth_method none.",
 			});
 		}
-		if (ctx.body.backchannel_logout_uri !== undefined) {
+		if (body.backchannel_logout_uri !== undefined) {
 			throw new APIError("BAD_REQUEST", {
 				error: "invalid_client_metadata",
 				error_description:
@@ -59,8 +67,13 @@ function registrationPolicy() {
 			});
 		}
 		// Better Auth enforces the exact loopback hosts for HTTP and validates the URIs.
-		const redirects: string[] = ctx.body.redirect_uris ?? [];
-		if (redirects.some((uri) => !/^https?:\/\//i.test(uri))) {
+		const redirects = body.redirect_uris ?? [];
+		if (
+			!Array.isArray(redirects) ||
+			redirects.some(
+				(uri) => typeof uri !== "string" || !/^https?:\/\//i.test(uri),
+			)
+		) {
 			throw new APIError("BAD_REQUEST", {
 				error: "invalid_redirect_uri",
 				error_description: "Redirect URIs require HTTPS or loopback HTTP.",
@@ -103,7 +116,11 @@ export function createAuth(db: MetadataDatabase, options: AuthOptions) {
 				},
 		plugins: baseURL
 			? [
-					jwt({ disableSettingJwtHeader: true, jwt: { issuer: baseURL } }),
+					jwt({
+						disableSettingJwtHeader: true,
+						jwt: { issuer: baseURL },
+						jwks: { rotationInterval: signingKeyLifetimeSeconds },
+					}),
 					mcp({
 						loginPage: "/login",
 						consentPage: "/consent",
@@ -148,6 +165,7 @@ const minSecretLength = 32;
  * Returns `envSecret` when set. Otherwise reads `<dataDir>/auth-secret`,
  * generating it (mode 0600) on first start.
  * To revoke every session, set a new `BETTER_AUTH_SECRET` or delete the file, then restart.
+ * The secret also encrypts the `jwks` signing key: delete its rows after a change (see README).
  */
 export function loadAuthSecret(dataDir: string, envSecret?: string) {
 	if (envSecret) return checkedSecret(envSecret, "BETTER_AUTH_SECRET");
