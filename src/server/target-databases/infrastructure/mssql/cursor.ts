@@ -17,7 +17,8 @@ export async function readCursor(
 	statement: string,
 	{ maxRows, timeoutMs }: ExecuteOptions,
 ): Promise<ResultSet> {
-	// mssql is pinned because it has no public session lease for separate RPCs.
+	// mssql is pinned: a Request can only run on a borrowed connection through the internal
+	// parent protocol below, and cursor.test.ts fails if that shape changes.
 	const lease = pool.pool;
 	if (!pool.connected || !lease) {
 		throw new DriverError("connection", "SQL Server pool is closed");
