@@ -27,6 +27,23 @@ Testing or using a connection makes the server open a network connection to the 
 
 For PostgreSQL connections, use a [dedicated read-only role](docs/guides/postgresql-read-only-role.md).
 
+### SQL Server connections
+
+Create a dedicated SQL login and grant it read access in the target database. Run these statements as an administrator, replacing the password placeholder and database name.
+
+```sql
+USE master;
+CREATE LOGIN dbvision_reader WITH PASSWORD = '<generated password>';
+GO
+USE [YourDatabase];
+CREATE USER dbvision_reader FOR LOGIN dbvision_reader;
+ALTER ROLE db_datareader ADD MEMBER dbvision_reader;
+```
+
+For narrower access, grant `SELECT` on the required schemas or tables in place of role membership. DBVision checks the login's effective permissions on the server and in the target database and refuses write-capable logins. A `db_datareader` member can create a sequence in that role's schema from another client. See [ADR-0013](docs/adr/0013-keep-sql-server-read-only-by-refusing-logins-that-can-write.md) for the scope of the check.
+
+The SQL editor accepts one `SELECT` per request. Server cursors reject `FOR XML`, `FOR JSON`, and stored procedure calls. If the driver rejects a decimal outside its exact range, cast the value to `varchar` in the query.
+
 ## Documentation
 
 - [Contributing](CONTRIBUTING.md)

@@ -247,6 +247,11 @@ export function ConnectionForm({
 										))}
 									</select>
 								</FormControl>
+								{selected === "mssql" && (
+									<FormDescription>
+										{engineDetails.mssql.notice}
+									</FormDescription>
+								)}
 								<FormMessage />
 							</FormItem>
 						)}
