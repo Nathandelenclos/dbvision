@@ -120,7 +120,7 @@ describe("GET /api/engines", () => {
 			await signedIn(app),
 		);
 
-		expect(await response.json()).toEqual(["postgres"]);
+		expect(await response.json()).toEqual(["postgres", "mysql"]);
 	});
 });
 

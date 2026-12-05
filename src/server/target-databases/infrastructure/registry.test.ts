@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConnectionSettings } from "../domain/port.ts";
+import { createMysqlDriver } from "./mysql/driver.ts";
 import { createPostgresDriver } from "./postgres/driver.ts";
 import {
 	availableEngines,
@@ -11,13 +12,30 @@ import {
 } from "./registry.ts";
 
 vi.mock("./postgres/driver.ts", { spy: true });
+vi.mock("./mysql/driver.ts", { spy: true });
 
 describe("driver registry", () => {
 	beforeEach(() => vi.stubEnv("DBVISION_SQLITE_DIR", undefined));
 	afterEach(() => vi.unstubAllEnvs());
 
 	it("lists only engines with an adapter", () => {
-		expect(availableEngines()).toEqual(["postgres"]);
+		expect(availableEngines()).toEqual(["postgres", "mysql"]);
+	});
+
+	it("builds the MySQL driver from the supplied settings", async () => {
+		const settings = {
+			engine: "mysql",
+			host: "127.0.0.1",
+			port: 3306,
+			database: "shop",
+			user: "dbvision",
+			password: null,
+			ssl: "disable",
+		} satisfies ConnectionSettings;
+		const driver = createDriver(settings);
+		expect(createMysqlDriver).toHaveBeenCalledWith(settings);
+		expect(driver).toBe(vi.mocked(createMysqlDriver).mock.results[0]?.value);
+		await driver.close();
 	});
 
 	it("builds the PostgreSQL driver from the supplied settings", async () => {
@@ -38,7 +56,7 @@ describe("driver registry", () => {
 		await driver.close();
 	});
 
-	it.each(["mysql", "mssql"] as const)(
+	it.each(["mssql"] as const)(
 		"rejects %s because it has no adapter",
 		(engine) => {
 			const settings: ConnectionSettings = {
@@ -71,7 +89,7 @@ describe("driver registry", () => {
 			vi.stubEnv("DBVISION_SQLITE_DIR", directory);
 			vi.stubEnv("DBVISION_DATA_DIR", directory);
 			expect(() => validateSqliteConfiguration()).not.toThrow();
-			expect(availableEngines()).toEqual(["postgres", "sqlite"]);
+			expect(availableEngines()).toEqual(["postgres", "sqlite", "mysql"]);
 			const driver = createDriver({ engine: "sqlite", file: "missing.sqlite" });
 			try {
 				await expect(driver.test()).rejects.toMatchObject({
