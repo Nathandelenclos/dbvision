@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { type ComponentProps, useId, useState } from "react";
+import { type ComponentProps, useEffect, useId, useRef, useState } from "react";
 import { type Control, useForm, useWatch } from "react-hook-form";
 import { Button } from "../../components/ui/button.tsx";
 import {
@@ -66,6 +66,15 @@ export function ConnectionForm({
 	const [urlError, setUrlError] = useState<string>();
 	const urlId = useId();
 	const busy = isSubmitting || testing;
+	const saveButton = useRef<HTMLButtonElement>(null);
+	const testButton = useRef<HTMLButtonElement>(null);
+	// The fieldset is disabled while a request runs, which drops the focus: put it back afterwards.
+	const focusAfter = useRef<() => void>(undefined);
+	useEffect(() => {
+		if (busy) return;
+		focusAfter.current?.();
+		focusAfter.current = undefined;
+	}, [busy]);
 
 	function importUrl(value: string) {
 		if (!value.trim()) return;
@@ -94,10 +103,12 @@ export function ConnectionForm({
 			problem.message === passwordReentry
 		) {
 			form.setError("password", { message: passwordReentry });
+			focusAfter.current = () => form.setFocus("password");
 		} else if (problem instanceof RequestError && problem.status === 409) {
 			form.setError("name", {
 				message: "Choose a name that is not already in use.",
 			});
+			focusAfter.current = () => form.setFocus("name");
 		} else {
 			form.setError("root", { message: fallback });
 		}
@@ -107,6 +118,7 @@ export function ConnectionForm({
 		const input = validateSave(fields);
 		if (!input.success) return;
 		setTestResult(undefined);
+		focusAfter.current = () => saveButton.current?.focus();
 		try {
 			await saveConnection(input.data, connection?.id);
 			form.reset();
@@ -131,6 +143,7 @@ export function ConnectionForm({
 			return;
 		}
 		setTesting(true);
+		focusAfter.current = () => testButton.current?.focus();
 		try {
 			setTestResult(await testConnection(result.data, connection?.id));
 		} catch (error) {
@@ -149,12 +162,6 @@ export function ConnectionForm({
 				onChange={(event) => {
 					setTestResult(undefined);
 					const field = event.target;
-					if (
-						field instanceof HTMLInputElement &&
-						["host", "port", "user"].includes(field.name)
-					) {
-						form.setValue("password", "");
-					}
 					if (
 						field instanceof HTMLInputElement &&
 						field.name === "password" &&
@@ -315,10 +322,11 @@ export function ConnectionForm({
 						</>
 					)}
 					<div className="flex flex-wrap gap-2">
-						<Button type="submit" disabled={!available}>
+						<Button ref={saveButton} type="submit" disabled={!available}>
 							{isSubmitting ? "Saving…" : "Save connection"}
 						</Button>
 						<Button
+							ref={testButton}
 							type="button"
 							variant="outline"
 							disabled={!available}

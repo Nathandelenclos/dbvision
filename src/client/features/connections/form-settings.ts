@@ -11,15 +11,14 @@ export type Engine = SavedConnection["engine"];
 export type ConnectionInput = z.input<typeof createConnectionSchema>;
 export type TestInput = z.input<typeof testConnectionSchema>;
 
+/** A path under DBVISION_SQLITE_DIR (ADR-0012): the server resolves it and refuses anything outside. */
 export const sqliteFile = z
 	.string()
 	.refine(
-		(name) =>
-			name.trim().length > 0 &&
-			name !== "." &&
-			name !== ".." &&
-			!/[/:\\]/.test(name) &&
-			!name.includes("\0"),
+		(path) =>
+			path.trim().length > 0 &&
+			!path.includes("\0") &&
+			!path.split(/[/\\]/).some((part) => part === "." || part === ".."),
 		"Enter a file name in the server's SQLite directory.",
 	);
 

@@ -129,6 +129,50 @@ describe("connection form", () => {
 		});
 	});
 
+	it("accepts a SQLite path under the server directory and rejects traversal", async () => {
+		const { requests } = showForm(false, ["sqlite"]);
+		const file = await screen.findByLabelText("File name", { exact: false });
+		fill("Name *", "Nested");
+		fill("File name *", "teams/archive.db");
+		requests.mockResolvedValueOnce(
+			Response.json({ ...saved, engine: "sqlite" }, { status: 201 }),
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
+		await waitFor(() => expect(requests).toHaveBeenCalledTimes(2));
+		expect(JSON.parse(requests.mock.calls.at(-1)?.[1].body).file).toBe(
+			"teams/archive.db",
+		);
+		fill("File name *", "teams/../../archive.db");
+		fireEvent.blur(file);
+		expect(
+			await screen.findByText(
+				"Enter a file name in the server's SQLite directory.",
+			),
+		).toBeDefined();
+	});
+
+	it("keeps a typed password when the server fields change and focuses the name on a conflict", async () => {
+		const { requests } = showForm();
+		await screen.findByLabelText("Password (optional)");
+		const typed = crypto.randomUUID();
+		fill("Password (optional)", typed);
+		fill("Host *", "db.example");
+		expect(
+			(screen.getByLabelText("Password (optional)") as HTMLInputElement).value,
+		).toBe(typed);
+		fill("Name *", "Taken");
+		fill("Database *", "reports");
+		fill("Username *", "reader");
+		requests.mockResolvedValueOnce(
+			Response.json({ error: "taken" }, { status: 409 }),
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
+		await screen.findByText("Choose a name that is not already in use.");
+		await waitFor(() =>
+			expect(document.activeElement).toBe(screen.getByLabelText("Name *")),
+		);
+	});
+
 	it("leaves a saved password blank and omits it from an ordinary edit", async () => {
 		const { requests, onSaved } = showForm(true);
 		const password = (await screen.findByLabelText(
@@ -190,11 +234,11 @@ describe("connection form", () => {
 			error.id,
 		);
 		expect(onSaved).not.toHaveBeenCalled();
+		await waitFor(() => expect(document.activeElement).toBe(password));
 		const replacement = crypto.randomUUID();
-		fill("Password (optional)", crypto.randomUUID());
-		fill("Port *", "5433");
-		expect((password as HTMLInputElement).value).toBe("");
 		fill("Password (optional)", replacement);
+		fill("Port *", "5433");
+		expect((password as HTMLInputElement).value).toBe(replacement);
 		requests.mockResolvedValueOnce(Response.json(saved));
 		fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
 		await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());

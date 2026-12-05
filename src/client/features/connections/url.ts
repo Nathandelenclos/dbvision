@@ -31,7 +31,10 @@ export function parseConnectionUrl(input: string) {
 				trimmed,
 			);
 			if (!match?.[1]) return;
-			const file = sqliteFile.safeParse(decodeURIComponent(match[1]));
+			// A URL carries one file name; a path with separators is typed in the field instead.
+			const name = decodeURIComponent(match[1]);
+			if (/[/\\:]/.test(name)) return;
+			const file = sqliteFile.safeParse(name);
 			if (file.success) return { engine: "sqlite" as const, file: file.data };
 			return;
 		}
