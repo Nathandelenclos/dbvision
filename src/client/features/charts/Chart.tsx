@@ -6,6 +6,8 @@ const ChartView = lazy(() => import("./ChartView.tsx"));
 export type ChartProps = {
 	spec: Parameters<typeof toEChartsOption>[0];
 	data: Parameters<typeof toEChartsOption>[1];
+	/** Label the preview's full-size action and describe its data, including for KPIs. */
+	fullSize?: { label: string; description: string };
 };
 
 export function Chart(props: ChartProps) {
@@ -19,11 +21,13 @@ export function Chart(props: ChartProps) {
 					<div className="space-y-2">
 						<p
 							role="status"
-							className="h-64 rounded bg-muted p-3 text-muted-foreground"
+							className="h-64 rounded bg-muted p-3 text-foreground"
 						>
 							Loading chart…
 						</p>
-						{props.spec.type !== "kpi" && <div className="h-8" />}
+						{(props.spec.type !== "kpi" || props.fullSize) && (
+							<div className="h-8" />
+						)}
 					</div>
 				}
 			>
