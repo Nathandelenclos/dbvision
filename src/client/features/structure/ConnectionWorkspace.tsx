@@ -36,6 +36,13 @@ export function ConnectionWorkspace({
 					>
 						SQL
 					</Link>
+					<Link
+						to="/connections/$connectionId/chat"
+						params={{ connectionId }}
+						className="inline-block px-3 py-2 text-sm underline underline-offset-4 aria-[current=page]:font-semibold"
+					>
+						Chat
+					</Link>
 				</nav>
 			</header>
 			<div className="grid gap-6 md:grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)]">
