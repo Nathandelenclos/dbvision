@@ -75,6 +75,7 @@ describe("protected pages", () => {
 		"/connections/new",
 		"/connections/sample/edit",
 		"/connections/reporting/tables/sales/items",
+		"/connections/reporting/diagram?schema=sales",
 	])(
 		"sends a visitor from %s to sign-in, remembering the path",
 		async (path) => {
