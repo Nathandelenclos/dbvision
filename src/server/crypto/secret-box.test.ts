@@ -55,4 +55,42 @@ describe("secret box", () => {
 	it("refuses a master key that is not 32 bytes", () => {
 		expect(() => createSecretBox(randomBytes(16))).toThrow(/32 bytes/);
 	});
+
+	it("opens values from either key and seals with the current key only", () => {
+		const current = randomBytes(32);
+		const previous = randomBytes(32);
+		const rotating = createSecretBox(current, previous);
+		const currentBox = createSecretBox(current);
+		const previousBox = createSecretBox(previous);
+		const value = randomBytes(12).toString("base64url");
+		const sealed = rotating.seal(value);
+
+		expect(rotating.open(previousBox.seal(value)) === value).toBe(true);
+		expect(rotating.open(currentBox.seal(value)) === value).toBe(true);
+		expect(currentBox.open(sealed) === value).toBe(true);
+		expect(() => previousBox.open(sealed)).toThrow();
+	});
+
+	it("rejects a value from a third key during rotation", () => {
+		const rotating = createSecretBox(randomBytes(32), randomBytes(32));
+		const sealed = box.seal(randomBytes(12).toString("base64url"));
+
+		expect(() => rotating.open(sealed)).toThrow();
+	});
+
+	it("rejects an unknown format even with a matching previous key", () => {
+		const previous = randomBytes(32);
+		const rotating = createSecretBox(randomBytes(32), previous);
+		const sealed = createSecretBox(previous)
+			.seal(randomBytes(12).toString("base64url"))
+			.replace(/^v1\./, "v2.") as SealedSecret;
+
+		expect(() => rotating.open(sealed)).toThrow(/Unknown sealed secret format/);
+	});
+
+	it("refuses a previous key that is not 32 bytes", () => {
+		expect(() => createSecretBox(randomBytes(32), randomBytes(16))).toThrow(
+			/32 bytes/,
+		);
+	});
 });

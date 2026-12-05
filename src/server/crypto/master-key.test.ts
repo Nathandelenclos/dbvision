@@ -9,7 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadMasterKey } from "./master-key.ts";
+import { loadMasterKeys } from "./master-key.ts";
 
 const dirs: string[] = [];
 
@@ -34,7 +34,11 @@ describe("master key", () => {
 		const dir = dataDir();
 		const key = randomBytes(32);
 
-		expect(loadMasterKey(dir, key.toString("base64"))).toEqual(key);
+		const keys = loadMasterKeys(dir, {
+			DBVISION_MASTER_KEY: key.toString("base64"),
+		});
+		expect(keys.current.equals(key)).toBe(true);
+		expect(keys.previous === undefined).toBe(true);
 		expect(() => statSync(join(dir, "master-key"))).toThrow();
 	});
 
@@ -43,9 +47,9 @@ describe("master key", () => {
 		["too long", randomBytes(48).toString("base64")],
 		["not base64", "not a base64 key at all, even if long enough"],
 	])("refuses to start with a key that is %s", (_, value) => {
-		expect(() => loadMasterKey(dataDir(), value)).toThrow(
-			/DBVISION_MASTER_KEY must be the base64 encoding of 32 bytes/,
-		);
+		expect(() =>
+			loadMasterKeys(dataDir(), { DBVISION_MASTER_KEY: value }),
+		).toThrow(/DBVISION_MASTER_KEY must be the base64 encoding of 32 bytes/);
 	});
 
 	it("does not reveal the rejected key in the error", () => {
@@ -53,39 +57,39 @@ describe("master key", () => {
 
 		let message = "";
 		try {
-			loadMasterKey(dataDir(), value);
+			loadMasterKeys(dataDir(), { DBVISION_MASTER_KEY: value });
 		} catch (error) {
 			message = (error as Error).message;
 		}
 
 		expect(message).toMatch(/DBVISION_MASTER_KEY/);
-		expect(message).not.toContain(value);
+		expect(message.includes(value)).toBe(false);
 	});
 
 	it("generates a key on first start, stored readable by the owner only", () => {
 		quietWarnings();
 		const dir = dataDir();
 
-		const key = loadMasterKey(dir);
+		const { current: key } = loadMasterKeys(dir, {});
 
-		expect(key).toHaveLength(32);
+		expect(key.length).toBe(32);
 		const file = join(dir, "master-key");
-		expect(readFileSync(file, "utf8")).toBe(key.toString("base64"));
+		expect(readFileSync(file, "utf8") === key.toString("base64")).toBe(true);
 		expect(statSync(file).mode & 0o777).toBe(0o600);
 	});
 
 	it("reuses the stored key on restart", () => {
 		quietWarnings();
 		const dir = dataDir();
-		const first = loadMasterKey(dir);
+		const first = loadMasterKeys(dir, {}).current;
 
-		expect(loadMasterKey(dir)).toEqual(first);
+		expect(loadMasterKeys(dir, {}).current.equals(first)).toBe(true);
 	});
 
 	it("warns that a backup of the data directory holds the key", () => {
 		const warn = quietWarnings();
 
-		loadMasterKey(dataDir());
+		loadMasterKeys(dataDir(), {});
 
 		expect(warn).toHaveBeenCalledWith(
 			expect.stringMatching(/backup of the data directory/),
@@ -97,8 +101,47 @@ describe("master key", () => {
 		const dir = dataDir();
 		writeFileSync(join(dir, "master-key"), "");
 
-		expect(() => loadMasterKey(dir)).toThrow(
+		expect(() => loadMasterKeys(dir, {})).toThrow(
 			/must be the base64 encoding of 32 bytes/,
+		);
+	});
+
+	it("decodes the previous key separately from the current key", () => {
+		const current = randomBytes(32);
+		const previous = randomBytes(32);
+		const keys = loadMasterKeys(dataDir(), {
+			DBVISION_MASTER_KEY: current.toString("base64"),
+			DBVISION_PREVIOUS_MASTER_KEY: previous.toString("base64"),
+		});
+
+		expect(keys.current.equals(current)).toBe(true);
+		expect(keys.previous?.equals(previous)).toBe(true);
+	});
+
+	it.each(["", randomBytes(16).toString("base64")])(
+		"rejects an invalid previous key (%#)",
+		(value) => {
+			expect(() =>
+				loadMasterKeys(dataDir(), {
+					DBVISION_MASTER_KEY: randomBytes(32).toString("base64"),
+					DBVISION_PREVIOUS_MASTER_KEY: value,
+				}),
+			).toThrow(
+				/DBVISION_PREVIOUS_MASTER_KEY must be the base64 encoding of 32 bytes/,
+			);
+		},
+	);
+
+	it("rejects a previous key equal to the current key", () => {
+		const key = randomBytes(32).toString("base64");
+
+		expect(() =>
+			loadMasterKeys(dataDir(), {
+				DBVISION_MASTER_KEY: key,
+				DBVISION_PREVIOUS_MASTER_KEY: key,
+			}),
+		).toThrow(
+			/DBVISION_PREVIOUS_MASTER_KEY must differ from DBVISION_MASTER_KEY/,
 		);
 	});
 });

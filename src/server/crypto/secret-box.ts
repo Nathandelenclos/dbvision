@@ -9,17 +9,20 @@ const ivLength = 12;
 const tagLength = 16;
 
 /**
- * Encrypts secrets with AES-256-GCM under `masterKey` (32 bytes), see ADR-0009.
- * Stored format: `v1.<iv>.<tag>.<ciphertext>`, each part in base64url.
+ * Encrypts with the current AES-256-GCM key. The previous key can only open values.
+ * The `v1` prefix identifies the format, regardless of which key sealed a value.
  */
-export function createSecretBox(masterKey: Buffer) {
-	if (masterKey.length !== 32) {
+export function createSecretBox(current: Buffer, previous?: Buffer) {
+	if (current.length !== 32) {
 		throw new Error("The master key must be 32 bytes.");
+	}
+	if (previous && previous.length !== 32) {
+		throw new Error("The previous master key must be 32 bytes.");
 	}
 	return {
 		seal(plaintext: string): SealedSecret {
 			const iv = randomBytes(ivLength);
-			const cipher = createCipheriv(algorithm, masterKey, iv, {
+			const cipher = createCipheriv(algorithm, current, iv, {
 				authTagLength: tagLength,
 			});
 			const ciphertext = Buffer.concat([
@@ -34,27 +37,39 @@ export function createSecretBox(masterKey: Buffer) {
 
 		/** Throws when the value was modified, sealed under another key, or has an unknown format. */
 		open(sealed: SealedSecret): string {
-			const [prefix, iv, tag, ciphertext, ...rest] = sealed.split(".");
+			const [prefix, encodedIv, encodedTag, encodedCiphertext, ...rest] =
+				sealed.split(".");
 			if (
 				prefix !== version ||
-				iv === undefined ||
-				tag === undefined ||
-				ciphertext === undefined ||
+				encodedIv === undefined ||
+				encodedTag === undefined ||
+				encodedCiphertext === undefined ||
 				rest.length > 0
 			) {
 				throw new Error("Unknown sealed secret format.");
 			}
-			const decipher = createDecipheriv(
-				algorithm,
-				masterKey,
-				Buffer.from(iv, "base64url"),
-				{ authTagLength: tagLength },
-			);
-			decipher.setAuthTag(Buffer.from(tag, "base64url"));
-			return Buffer.concat([
-				decipher.update(Buffer.from(ciphertext, "base64url")),
-				decipher.final(),
-			]).toString("utf8");
+			const iv = Buffer.from(encodedIv, "base64url");
+			const tag = Buffer.from(encodedTag, "base64url");
+			const ciphertext = Buffer.from(encodedCiphertext, "base64url");
+
+			function openWith(key: Buffer, retryKey?: Buffer): string {
+				const decipher = createDecipheriv(algorithm, key, iv, {
+					authTagLength: tagLength,
+				});
+				decipher.setAuthTag(tag);
+				const plaintext = decipher.update(ciphertext);
+				let final: Buffer;
+				try {
+					// GCM authenticates at final(). A format or setup error must not trigger a retry.
+					final = decipher.final();
+				} catch (error) {
+					if (retryKey) return openWith(retryKey);
+					throw error;
+				}
+				return Buffer.concat([plaintext, final]).toString("utf8");
+			}
+
+			return openWith(current, previous);
 		},
 	};
 }
