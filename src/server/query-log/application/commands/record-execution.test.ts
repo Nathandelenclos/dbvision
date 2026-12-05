@@ -41,7 +41,7 @@ it.each([8191, 8192, 8193])(
 	},
 );
 
-it.each(["explorer", "mcp", "assistant"] as const)(
+it.each(["explorer", "mcp", "assistant", "chat"] as const)(
 	"keeps SQL out of the log for %s",
 	(origin) => {
 		const { insert, record } = recorder();

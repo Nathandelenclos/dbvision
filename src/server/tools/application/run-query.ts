@@ -19,7 +19,7 @@ export const runQuery = defineTool({
 			await connections.runQuery({ ...actor, ...input }),
 			input.maxRows,
 		);
-		if (actor.origin === "assistant" || !result.ok) return result;
+		if (actor.origin !== "mcp" || !result.ok) return result;
 		const mode = await connections.aiDataMode({
 			...actor,
 			connectionId: input.connectionId,

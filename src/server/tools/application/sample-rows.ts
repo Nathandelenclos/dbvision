@@ -23,7 +23,7 @@ export const sampleRows = defineTool({
 			await connections.sampleRows({ ...actor, ...input }),
 			input.limit,
 		);
-		if (actor.origin === "assistant" || !result.ok) return result;
+		if (actor.origin !== "mcp" || !result.ok) return result;
 		// Recheck after the read in case the owner changed the policy while it ran.
 		const current = await connections.aiDataMode(scope);
 		return current === undefined
