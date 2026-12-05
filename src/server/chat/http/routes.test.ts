@@ -250,6 +250,74 @@ it("streams a query and its rows to the connection owner while the model gets qu
 	]);
 });
 
+it("streams chart rows to the owner, audits the read, and saves only the chart metadata", async () => {
+	const { app, configure, cookie, dataDir, execute, id, path, user } =
+		await fixture();
+	await configure();
+	const spec = {
+		type: "kpi",
+		title: "Items",
+		sql,
+		value: "label",
+		aggregation: "count",
+	};
+	const model = new MockLanguageModelV4({
+		doStream: [
+			step("tool-calls", {
+				type: "tool-call",
+				toolCallId: "chart-1",
+				toolName: "render_chart",
+				input: JSON.stringify({ spec }),
+			}),
+			step("stop"),
+		],
+	});
+	chatModel.mockReturnValueOnce(model);
+	const response = await post(
+		app,
+		path,
+		{ message: "Chart item count" },
+		cookie,
+	);
+	const conversationId = response.headers.get("X-Conversation-Id");
+	const parts = await streamedParts(response);
+
+	expect(parts).toContainEqual(
+		expect.objectContaining({
+			type: "tool-render_chart",
+			state: "output-available",
+			output: { ok: true, value: { ...result, spec } },
+		}),
+	);
+	expect(execute).toHaveBeenCalledExactlyOnceWith(
+		sql,
+		expect.objectContaining({ maxRows: 50_000 }),
+	);
+	expect(readExecutions(dataDir)).toMatchObject([
+		{
+			userId: user.id,
+			connectionId: id,
+			operation: "execute",
+			origin: "chat",
+			status: "ok",
+		},
+	]);
+	const prompt = JSON.stringify(model.doStreamCalls[1]?.prompt);
+	expect(prompt).toContain("Chart rendered from 1 row.");
+	expect(prompt).not.toContain("row-visible-to-owner");
+	const saved = await send(
+		app,
+		"GET",
+		`${path}/conversations/${conversationId}`,
+		undefined,
+		cookie,
+	);
+	const conversation = await saved.json();
+	expect(conversation.messages[1].parts).toEqual([
+		{ type: "tool", name: "render_chart", sql, chartSpec: spec, rowCount: 1 },
+	]);
+});
+
 it("refuses a connection owned by someone else", async () => {
 	const { app, path, execute } = await fixture();
 	const other = await signUp(app, credentials("other"));

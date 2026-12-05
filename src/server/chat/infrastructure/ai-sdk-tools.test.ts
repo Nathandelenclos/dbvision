@@ -1,4 +1,5 @@
 import { assert, expect, it, vi } from "vitest";
+import { MAX_CHART_ROWS } from "../../../shared/charts/spec.ts";
 import type { AiDataMode } from "../../connections/application/index.ts";
 import type { ResultSet } from "../../target-databases/domain/port.ts";
 import type { ToolConnections } from "../../tools/application/index.ts";
@@ -10,6 +11,13 @@ const result: ResultSet = {
 	truncated: false,
 };
 const sql = "SELECT label FROM items";
+const chartSpec = {
+	type: "kpi",
+	title: "Items",
+	sql,
+	value: "label",
+	aggregation: "count",
+};
 const modelCall = { toolCallId: "call-1", messages: [] } as never;
 
 function chat(mode: AiDataMode | undefined) {
@@ -107,5 +115,64 @@ it("hides an unexpected tool failure from the model, the stream and the log", as
 	});
 	expect(warn).toHaveBeenCalledExactlyOnceWith("Chat request failed", {
 		errorClass: "Error",
+	});
+});
+
+it.each([
+	{ ...chartSpec, type: "custom" },
+	{ ...chartSpec, sql: "   " },
+	{ ...chartSpec, rows: [["model-generated"]] },
+])("rejects an invalid chart spec before running the query", async (spec) => {
+	const { named, runQuery } = chat("schema");
+	await expect(named("render_chart").execute({ spec })).rejects.toThrow(
+		/^invalid-input: /,
+	);
+	expect(runQuery).not.toHaveBeenCalled();
+});
+
+it("reports a mapped column missing from the chart query result", async () => {
+	const { named } = chat("schema");
+	await expect(
+		named("render_chart").execute({ spec: { ...chartSpec, value: "missing" } }),
+	).rejects.toThrow('Chart column "missing" is missing from the query result.');
+});
+
+it.each(["schema", "samples", "results"] as const)(
+	"streams chart rows only to the client in %s mode",
+	async (mode) => {
+		const { named, runQuery } = chat(mode);
+		const chart = named("render_chart");
+		const output = await chart.execute({ spec: chartSpec });
+		expect(runQuery).toHaveBeenCalledExactlyOnceWith({
+			userId: "u1",
+			connectionId: "c1",
+			origin: "chat",
+			sql,
+			maxRows: MAX_CHART_ROWS,
+		});
+		expect(output).toMatchObject({
+			ok: true,
+			value: { ...result, spec: chartSpec },
+		});
+		expect(await chart.toModelOutput(output)).toEqual({
+			type: "text",
+			value: "Chart rendered from 25 rows.",
+		});
+	},
+);
+
+it("trims chart results to the cap and flags truncation", async () => {
+	const { named, runQuery } = chat("schema");
+	runQuery.mockResolvedValueOnce({
+		...result,
+		rows: Array.from({ length: MAX_CHART_ROWS + 1 }, () => ["value"]),
+	});
+	const chart = named("render_chart");
+	const output = await chart.execute({ spec: chartSpec });
+	expect(output).toMatchObject({ value: { truncated: true } });
+	expect((output as typeof rowsOutput).value.rows).toHaveLength(MAX_CHART_ROWS);
+	expect(await chart.toModelOutput(output)).toEqual({
+		type: "text",
+		value: "Chart rendered from the first 50000 rows.",
 	});
 });

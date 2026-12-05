@@ -13,6 +13,7 @@ export type ChatPart =
 			type: "tool";
 			name: string;
 			sql?: string;
+			chartSpec?: unknown;
 			rowCount?: number;
 			errorCode?: string;
 	  };

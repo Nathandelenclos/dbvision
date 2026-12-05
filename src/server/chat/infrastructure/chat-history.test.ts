@@ -1,5 +1,6 @@
-import type { UIMessage } from "ai";
+import { convertToModelMessages, type UIMessage } from "ai";
 import { expect, it } from "vitest";
+import { aiSdkTools } from "./ai-sdk-tools.ts";
 import { historyMessage, storedAnswer } from "./chat-history.ts";
 
 const tools = { run_query: {}, sample_rows: {} };
@@ -113,4 +114,64 @@ it("replays a stored tool call with its row count and no row for the model", () 
 		{ type: "dynamic-tool", state: "output-error", errorText: "permission" },
 		{ type: "step-start" },
 	]);
+});
+
+it("stores and replays the chart spec and source SQL without rows", async () => {
+	const sql = "SELECT amount FROM orders";
+	const spec = {
+		type: "kpi",
+		title: "Orders",
+		sql,
+		value: "amount",
+		aggregation: "sum",
+	};
+	const sdkTools = aiSdkTools(
+		{
+			userId: "u1",
+			origin: "chat",
+			connections: {
+				list: async () => [],
+				aiDataMode: async () => "schema",
+				listTables: async () => [],
+				describeTable: async () => null,
+				sampleRows: async () => undefined,
+				runQuery: async () => undefined,
+			},
+		},
+		"c1",
+	);
+	const stored = storedAnswer(
+		answer([
+			{
+				type: "tool-render_chart",
+				toolCallId: "4",
+				state: "output-available",
+				input: { spec },
+				output: {
+					ok: true,
+					value: {
+						spec,
+						columns: [{ name: "amount" }],
+						rows,
+						truncated: false,
+					},
+				},
+			},
+		]),
+		sdkTools,
+	);
+
+	expect(stored).toEqual([
+		{ type: "tool", name: "render_chart", chartSpec: spec, sql, rowCount: 2 },
+	]);
+	const replay = historyMessage(
+		{ id: "a1", role: "assistant", parts: stored },
+		"c1",
+	);
+	expect(replay.parts[0]).toMatchObject({ input: { spec } });
+	const messages = await convertToModelMessages([replay], { tools: sdkTools });
+	expect(messages[1]?.content).toMatchObject([
+		{ output: { type: "text", value: "Chart rendered from 2 rows." } },
+	]);
+	expect(JSON.stringify(messages)).not.toContain("row-value");
 });
