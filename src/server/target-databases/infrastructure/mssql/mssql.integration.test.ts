@@ -10,6 +10,7 @@ import { describeDriverContractWithFixture } from "../../../testing/driver-contr
 import type { ServerConnectionSettings } from "../../domain/port.ts";
 import { readCursor } from "./cursor.ts";
 import { createMssqlDriver, poolConfig } from "./driver.ts";
+import { toDriverError } from "./errors.ts";
 
 type Settings = ServerConnectionSettings<"mssql">;
 const limits = { maxRows: 10, timeoutMs: 5_000 };
@@ -265,11 +266,17 @@ describe("SQL Server adapter", () => {
 				"SELECT id INTO dbo.cursor_probe_table FROM dbo.categories",
 				"EXEC dbo.cursor_probe",
 			]) {
-				await expect(readCursor(pool, statement, limits)).rejects.toMatchObject(
-					{
-						number: expect.any(Number),
-					},
+				const error = await readCursor(pool, statement, limits).then(
+					() => undefined,
+					(failure: unknown) => failure,
 				);
+				// The engine refuses with 16937 or 16938, then mssql reports 16945 last.
+				expect(error).toBeInstanceOf(sql.RequestError);
+				const { precedingErrors } = error as {
+					precedingErrors?: { number?: number }[];
+				};
+				expect([16937, 16938]).toContain(precedingErrors?.[0]?.number);
+				expect(toDriverError(error)).toMatchObject({ code: "read-only" });
 			}
 			expect(
 				(

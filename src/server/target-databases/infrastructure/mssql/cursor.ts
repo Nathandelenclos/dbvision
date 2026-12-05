@@ -17,6 +17,8 @@ export async function readCursor(
 	statement: string,
 	{ maxRows, timeoutMs }: ExecuteOptions,
 ): Promise<ResultSet> {
+	// mssql is pinned: a Request can only run on a borrowed connection through the internal
+	// parent protocol below, and cursor.test.ts fails if that shape changes.
 	const lease = pool.pool;
 	if (!pool.connected || !lease) {
 		throw new DriverError("connection", "SQL Server pool is closed");
@@ -49,6 +51,7 @@ export async function readCursor(
 
 	let cursor: number | undefined;
 	let timedOut = false;
+	let discard = false;
 	let result: ResultSet;
 	let cleanupError: unknown;
 	let active = request();
@@ -71,6 +74,7 @@ export async function readCursor(
 			!Number.isInteger(handle) ||
 			handle === 0
 		) {
+			discard = true;
 			throw new DriverError(
 				"other",
 				"SQL Server did not return a cursor handle",
@@ -96,6 +100,9 @@ export async function readCursor(
 			);
 		result = resultSet(fetched.recordset, maxRows, true);
 	} catch (error) {
+		if (error instanceof sql.RequestError) {
+			discard ||= error.code === "ECANCEL" || error.code === "ETIMEOUT";
+		}
 		if (timedOut)
 			throw new DriverError(
 				"timeout",
@@ -106,19 +113,21 @@ export async function readCursor(
 	} finally {
 		clearTimeout(timer);
 		try {
-			if (cursor === undefined) {
-				// Cancellation during open can leave an allocated handle that we never received.
-				connection.close();
-			} else {
+			if (cursor !== undefined) {
 				await request(5_000)
 					.input("cursor", sql.Int, cursor)
 					.execute("sp_cursorclose");
 			}
 		} catch (error) {
-			connection.close();
+			discard = true;
 			cleanupError = error;
 		} finally {
-			lease.release(connection);
+			try {
+				// An interrupted RPC can leave cursor state behind on this session.
+				if (timedOut || discard) connection.close();
+			} finally {
+				lease.release(connection);
+			}
 		}
 	}
 	if (cleanupError) throw cleanupError;

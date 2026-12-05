@@ -249,6 +249,96 @@ describe("SQL Server driver", () => {
 		await driver.close();
 	});
 
+	it("reads repeated pages with column types and key order from introspection", async () => {
+		const { requests, guard } = fakePool();
+		const total = "12345678901234567890.1234567891";
+		const catalog = vi.fn().mockResolvedValue({
+			recordsets: [
+				[{ name: "dbo" }],
+				[
+					{
+						schema: "dbo",
+						table: "shop",
+						kind: "base table",
+						estimatedRows: 1,
+					},
+				],
+				[
+					{ name: "id", type: "int", systemType: "int" },
+					{ name: "total", type: "amount", systemType: "decimal" },
+				].map((column) => ({
+					...column,
+					schema: "dbo",
+					table: "shop",
+					nullable: false,
+					default: null,
+				})),
+				[
+					{ schema: "dbo", table: "shop", column: "total", primary: true },
+					{ schema: "dbo", table: "shop", column: "id", primary: true },
+				],
+				[],
+			],
+		});
+		const query = vi.fn().mockResolvedValue({
+			recordset: Object.assign([[1, total]], {
+				columns: [
+					{ name: "id", type: sql.Int },
+					{ name: "total", type: sql.VarChar },
+				],
+			}),
+		});
+		requests.mockImplementation(function (this: sql.ConnectionPool) {
+			const request = new sql.Request(this);
+			vi.spyOn(request, "batch").mockImplementation((text) =>
+				text.includes("INFORMATION_SCHEMA.COLUMNS") ? catalog() : guard(),
+			);
+			vi.spyOn(request, "query").mockImplementation((text) => query(text));
+			return request;
+		});
+		const driver = createMssqlDriver(settings);
+		const { schemas } = await driver.introspect();
+		const structure = schemas[0]?.tables[0];
+		expect(structure?.columns[1]).toEqual({
+			name: "total",
+			type: "amount",
+			nullable: false,
+			default: null,
+		});
+		for (const offset of [0, 1]) {
+			await expect(
+				driver.readPage(
+					{ schema: "dbo", name: "shop" },
+					{ limit: 1, offset },
+					structure,
+				),
+			).resolves.toMatchObject({
+				rows: [[1, total]],
+				columns: [
+					{ name: "id", type: "int" },
+					{ name: "total", type: "decimal", kind: "decimal" },
+				],
+			});
+		}
+		expect(catalog).toHaveBeenCalledOnce();
+		expect(query.mock.calls).toEqual([
+			[
+				expect.stringContaining(
+					"CONVERT(varchar(64), [source].[total]) AS [total]",
+				),
+			],
+			[
+				expect.stringContaining(
+					"CONVERT(varchar(64), [source].[total]) AS [total]",
+				),
+			],
+		]);
+		expect(query.mock.calls[0]?.[0]).toContain(
+			"ORDER BY [source].[total] ASC, [source].[id] ASC",
+		);
+		await driver.close();
+	});
+
 	it("rejects invalid limits before connecting", async () => {
 		const { connect } = fakePool();
 		const driver = createMssqlDriver(settings);
