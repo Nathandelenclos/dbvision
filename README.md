@@ -29,22 +29,36 @@ Testing or using a connection makes the server open a network connection to the 
 For PostgreSQL connections, use a [dedicated read-only role](docs/guides/postgresql-read-only-role.md).
 ### Rotate or revoke the master key
 
-The DBVision operator needs the current key, access to the deployment's secret settings, and permission to restart the service. Rotation takes two restarts. During the first, DBVision waits for re-encryption to finish before accepting traffic.
+The operator needs the current key, access to the deployment's secret settings, and permission to stop and start the service. Rotation takes two restarts. During the first, DBVision re-encrypts every stored secret before it accepts traffic.
 
-1. Generate a new 32-byte key into a private file. Import it into your secret store, then remove the temporary file once you have verified the import.
+Run one DBVision instance on the data directory. Stop the old instance before you start the rotated one: do not use a rolling or blue/green replacement for the first restart. An instance that still runs on the old key stops reading secrets once the new one has re-encrypted them.
+
+1. Stop DBVision. Copy the data directory and keep the old key, so you can go back if something goes wrong. Generate a new 32-byte key into a private file, import it into your secret store, then delete the file once you have checked the import.
 
    ```sh
    key_file=$(mktemp)
    openssl rand -base64 32 > "$key_file"
    ```
 
-2. Set `DBVISION_MASTER_KEY` to the new key and `DBVISION_PREVIOUS_MASTER_KEY` to the old one. For a generated key, take the old value from `<DBVISION_DATA_DIR>/master-key`. Restart DBVision.
-3. Check for `Re-sealed N secrets with the current master key` in the startup log. If DBVision reports an unreadable row, the transaction has rolled back. Restore the last working key configuration while you investigate the reported row.
-4. Remove `DBVISION_PREVIOUS_MASTER_KEY`, restart, and test a saved connection. Once that succeeds, delete the unused `master-key` file if the old key came from it. Keep the new key configured.
+2. Set `DBVISION_MASTER_KEY` to the new key and `DBVISION_PREVIOUS_MASTER_KEY` to the old one. For a generated key, take the old value from `<DBVISION_DATA_DIR>/master-key`. Start DBVision.
+3. Check the startup log for `Re-sealed N secrets with the current master key`. If DBVision exits with an error naming a table, column and row, nothing was changed. The usual cause is a mistyped previous key. Fix the settings and start again, or restore the old settings.
+4. Remove `DBVISION_PREVIOUS_MASTER_KEY`, restart, and open a saved connection. If it opens, delete the unused `master-key` file when the old key came from it. If it does not, put the previous key back and restart. Keep the old key and the copy from step 1 until this check passes.
 
-After a leak, rotate immediately and replace the affected passwords on the target databases, then update the saved connections in DBVision. The leaked key can still decrypt pre-rotation database copies and any old ciphertext retained in SQLite files. Replace any other credentials it protected, including LLM provider keys where stored.
+After a leak, the leaked key opens every copy of the database made before the rotation. Do all of this:
 
-If the key is lost, the secrets it protected are unreadable. Set a new `DBVISION_MASTER_KEY` and leave `DBVISION_PREVIOUS_MASTER_KEY` unset. Edit each saved connection and re-enter its password. A replacement can be saved without decrypting the old password.
+1. Rotate at once, with the steps above.
+2. Replace the passwords on the target databases, then update each saved connection in DBVision. Replace any other credential the key protected, including LLM provider keys where stored.
+3. Remove old ciphertext from the live files. SQLite keeps deleted rows in free pages, and the write-ahead log can hold old pages. Stop DBVision, then run:
+
+   ```sh
+   sqlite3 <DBVISION_DATA_DIR>/dbvision.db "PRAGMA wal_checkpoint(TRUNCATE); VACUUM; PRAGMA wal_checkpoint(TRUNCATE);"
+   ```
+
+   Then start DBVision again.
+
+4. Destroy every backup, volume snapshot and copy of the data directory made before the rotation, including the copy from step 1 of the rotation once the check in step 4 has passed. DBVision cannot reach them, and the leaked key opens them.
+
+If the key is lost, the secrets it protected are unreadable. If an older copy of the key survives anywhere (a backup, the secret store history), rotate with it as `DBVISION_PREVIOUS_MASTER_KEY` instead. Otherwise set a new `DBVISION_MASTER_KEY` and leave `DBVISION_PREVIOUS_MASTER_KEY` unset. Edit each saved connection and re-enter its password. A replacement can be saved without decrypting the old password.
 
 ### SQL Server connections
 
