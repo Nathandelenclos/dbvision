@@ -13,6 +13,12 @@ import {
 import type { GrantRepository } from "../application/grant-repository.ts";
 import { listClients } from "../application/queries/list-clients.ts";
 
+// Indexed by every refusal, so a new variant fails typecheck until mapped.
+const refusals = {
+	"client-not-found": "Client not found",
+	"connection-not-found": "Connection not found",
+} as const;
+
 const grantSchema = z.strictObject({
 	oauthQuery: z.string().min(1),
 	connectionIds: z.array(z.string().min(1)).min(1),
@@ -64,9 +70,7 @@ export function mcpClientRoutes(
 					connectionIds,
 				});
 				if (result.ok) return c.body(null, 204);
-				if (result.error === "connection-not-found")
-					return c.json({ error: "Connection not found" }, 404);
-				return c.json({ error: "Client not found" }, 404);
+				return c.json({ error: refusals[result.error] }, 404);
 			},
 		)
 		.get("/clients", (c) => c.json(listClients(deps.grants, c.get("user").id)))
