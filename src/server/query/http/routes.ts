@@ -12,7 +12,7 @@ import { getCompletions } from "../application/queries/get-completions.ts";
 
 const { maxRows, timeoutMs, bodyBytes } = queryLimits;
 const querySchema = z.object({
-	sql: z.string().refine((sql) => sql.trim().length > 0),
+	sql: z.string().refine((sql) => sql.trim().length > 0 && !sql.includes("\0")),
 	maxRows: z
 		.number()
 		.int()
@@ -63,7 +63,9 @@ export function queryRoutes(
 					},
 					now,
 				);
-				if (!result) return c.json({ error: "Connection not found" }, 404);
+				if ("error" in result) {
+					return c.json({ error: "Connection not found" }, 404);
+				}
 				return c.json(result);
 			},
 		)
