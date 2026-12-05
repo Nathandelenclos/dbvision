@@ -176,7 +176,7 @@ it("starts and reports the history it cannot open, leaving it untouched", async 
 
 	expect(serve).toHaveBeenCalledOnce();
 	expect(console.log).toHaveBeenCalledWith(
-		"Left 1 unreadable history values untouched. They stay unreadable until the retention sweep deletes them.",
+		"Left 1 unreadable history values untouched. They stay unreadable. The retention sweep removes old statements, and owners can delete unreadable conversations.",
 	);
 	const after = openDatabase(process.env.DBVISION_DATA_DIR ?? "");
 	expect(after.select().from(execution).all()[0]?.statement).toBe(lost);

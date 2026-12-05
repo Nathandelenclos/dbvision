@@ -48,7 +48,7 @@ if (previous) {
 	);
 	if (skipped > 0)
 		console.log(
-			`Left ${skipped} unreadable history values untouched. They stay unreadable until the retention sweep deletes them.`,
+			`Left ${skipped} unreadable history values untouched. They stay unreadable. The retention sweep removes old statements, and owners can delete unreadable conversations.`,
 		);
 }
 const app = createApp({
