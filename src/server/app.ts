@@ -9,6 +9,8 @@ import { createDrizzleConnectionViews } from "./connections/infrastructure/drizz
 import { probeDriver } from "./connections/infrastructure/probe-driver.ts";
 import type { createSecretBox } from "./crypto/secret-box.ts";
 import type { MetadataDatabase } from "./db/index.ts";
+import { structureRoutes } from "./structure/http/routes.ts";
+import { createStructureCache } from "./structure/infrastructure/structure-cache.ts";
 import type { DriverFactory } from "./target-databases/domain/port.ts";
 import {
 	availableEngines,
@@ -36,13 +38,20 @@ export function createApp({
 	createDriver = createEngineDriver,
 }: AppDeps) {
 	const repository = createDrizzleConnectionRepository(db, secretBox);
+	const views = createDrizzleConnectionViews(db);
 	// Stored passwords are unsealed by the use cases that open a driver, nowhere else.
 	const driverDeps = {
 		connections: repository,
 		openSecret: secretBox.open,
 		createDriver,
 	};
-	const drivers = createConnectionDrivers(driverDeps);
+	const drivers = createConnectionDrivers(
+		driverDeps,
+		(userId, connectionId) => {
+			structure.evict({ userId, connectionId });
+		},
+	);
+	const structure = createStructureCache(drivers.open);
 	return (
 		new Hono()
 			.get("/api/health", (c) => c.json({ status: "ok" }))
@@ -57,10 +66,18 @@ export function createApp({
 					...driverDeps,
 					probeDriver,
 					repository,
-					views: createDrizzleConnectionViews(db),
+					views,
 					supportedEngines,
 					createId: randomUUID,
 					drivers,
+				}),
+			)
+			.route(
+				"/api/connections",
+				structureRoutes({
+					...structure,
+					ownsConnection: async ({ userId, connectionId }) =>
+						(await views.get(userId, connectionId)) !== undefined,
 				}),
 			)
 	);
