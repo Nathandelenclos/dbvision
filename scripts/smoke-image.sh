@@ -25,7 +25,7 @@ cookies=$scratch/cookies
 email=smoke@example.com
 
 start_container() {
-  container=$(docker run --detach --platform linux/amd64 --init \
+  container=$(docker run --detach --platform "linux/${ARCH:-amd64}" \
     --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
     --cap-drop ALL --security-opt no-new-privileges \
     --publish 127.0.0.1::3000 --mount "type=volume,source=$volume,target=/data" "$1")
@@ -66,6 +66,34 @@ key_digest() {
     console.log(createHash("sha256").update(key).digest("hex"));'
 }
 
+# Applies to the candidate only: the previous release may predate these controls.
+check_runtime() {
+  local key logs
+  if [[ $(docker exec "$container" id -u) == 0 ]]; then
+    echo "The container runs as root." >&2
+    return 1
+  fi
+  if ! docker exec "$container" sh -c '! command -v npm && ! command -v gcc && ! command -v make' >/dev/null; then
+    echo "The runtime image ships a package manager or build tools." >&2
+    return 1
+  fi
+  key=$(docker exec "$container" cat /data/master-key)
+  logs=$(docker logs "$container" 2>&1)
+  if [[ $logs == *"$key"* ]]; then
+    echo "The master key appears in the container logs." >&2
+    return 1
+  fi
+}
+
+# `docker stop` must end the server with exit code 0 well before the 10 s kill.
+stop_gracefully() {
+  docker stop --time 5 "$container" >/dev/null
+  if [[ $(docker inspect --format '{{.State.ExitCode}}' "$container") != 0 ]]; then
+    echo "The server did not stop on SIGTERM." >&2
+    return 1
+  fi
+}
+
 check_persistence() {
   request --cookie "$cookies" "$base_url/api/auth/get-session" \
     | jq -e --arg email "$email" '.user.email == $email' >/dev/null
@@ -88,7 +116,10 @@ unset password
 original_key=$(key_digest)
 
 case $mode in
-  smoke) docker restart "$container" >/dev/null ;;
+  smoke)
+    stop_gracefully
+    docker start "$container" >/dev/null
+    ;;
   upgrade|rollback)
     docker rm -f "$container" >/dev/null
     start_container "$candidate"
@@ -96,6 +127,7 @@ case $mode in
 esac
 wait_for_health
 check_persistence
+check_runtime
 
 if [[ $mode == rollback ]]; then
   docker rm -f "$container" >/dev/null

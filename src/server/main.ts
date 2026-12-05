@@ -59,6 +59,15 @@ const server = existsSync(clientDir) ? withSpa(app, clientDir) : app;
 
 const port = Number(process.env.PORT ?? 3000);
 
-serve({ fetch: server.fetch, port }, (info) => {
+const listener = serve({ fetch: server.fetch, port }, (info) => {
 	console.log(`DBVision listening on http://localhost:${info.port}`);
 });
+
+// Node runs as PID 1 in the container, where an unhandled SIGTERM is ignored and `docker stop` ends in SIGKILL after 10 s.
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+	process.once(signal, () => {
+		listener.close(() => process.exit(0));
+		// Keep-alive connections would otherwise hold `close` until their timeout.
+		if ("closeIdleConnections" in listener) listener.closeIdleConnections();
+	});
+}

@@ -20,6 +20,9 @@ on:
       - vite.config.ts
   push:
     branches: [main]
+  # Rescans the pinned base images between dependency updates.
+  schedule:
+    - cron: "17 5 * * 1"
 
 permissions:
   contents: read
@@ -106,25 +109,57 @@ jobs:
           exit-code: "1"
           cache: false
           trivyignores: .github/trivy-image-ignore
-      - name: Confirm excluded findings still have no fix
+      - name: Check the exclusion file
+        id: exclusions
         run: |
-          test -f .github/trivy-image-ignore
-          if grep -qE '^[[:space:]]*[^#[:space:]]' .github/trivy-image-ignore; then
-            trivy image --input "$RUNNER_TEMP/dbvision.tar" --cache-dir .cache/trivy \
-              --ignorefile /dev/null --ignore-unfixed --scanners vuln --severity HIGH,CRITICAL --exit-code 1
-          fi
+          # Each ID needs a preceding "# YYYY-MM-DD: justification" line, reviewed less than 90 days ago.
+          count=0
+          reviewed=
+          while IFS= read -r line || [[ -n $line ]]; do
+            if [[ $line =~ ^#\ ([0-9]{4}-[0-9]{2}-[0-9]{2}):\ .+ ]]; then
+              reviewed=${BASH_REMATCH[1]}
+            elif [[ $line =~ ^[[:space:]]*(#|$) ]]; then
+              continue
+            else
+              age=$(( ($(date +%s) - $(date -d "${reviewed:?Exclusion $line has no review date and justification}" +%s)) / 86400 ))
+              if (( age < 0 || age > 90 )); then
+                echo "::error::Exclusion $line was reviewed $age days ago; review it again."
+                exit 1
+              fi
+              count=$((count + 1))
+              reviewed=
+            fi
+          done < .github/trivy-image-ignore
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+      # An excluded finding is allowed only while no fix exists: this scan has no exclusions and ignores unfixed findings.
+      - if: steps.exclusions.outputs.count != '0'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          input: ${{ runner.temp }}/dbvision.tar
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          cache: false
 
   smoke:
+    name: Smoke (${{ matrix.arch }})
     needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    env:
+      ARCH: ${{ matrix.arch }}
     steps:
       - *checkout
       - *download-image
       - &load-image
-        name: Load the amd64 candidate
+        name: Load the candidate for this architecture
         run: |
-          skopeo --override-os linux --override-arch amd64 copy \
+          skopeo --override-os linux --override-arch "$ARCH" copy \
             "oci-archive:$RUNNER_TEMP/dbvision.oci.tar" docker-daemon:dbvision:ci
           docker image inspect --format 'Candidate image size: {{.Size}} bytes' dbvision:ci
       - run: bash scripts/smoke-image.sh dbvision:ci
@@ -135,6 +170,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
+      ARCH: amd64
       PREVIOUS_IMAGE: ${{ needs.build.outputs.previous-image }}
       COMPATIBILITY_MODE: upgrade
     steps: &compatibility-steps
@@ -149,6 +185,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
+      ARCH: amd64
       PREVIOUS_IMAGE: ${{ needs.build.outputs.previous-image }}
       COMPATIBILITY_MODE: rollback
     steps: *compatibility-steps
