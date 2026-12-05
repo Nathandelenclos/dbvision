@@ -7,6 +7,7 @@ import { type AppDeps, createApp } from "../app.ts";
 import { createAuth, isSignUpOpen } from "../auth/auth.ts";
 import { createSecretBox } from "../crypto/secret-box.ts";
 import { openDatabase } from "../db/index.ts";
+import { execution } from "../db/schema.ts";
 
 /** A data directory removed when the current test ends. */
 export function newDataDir() {
@@ -51,6 +52,15 @@ export function startApp({
 }
 
 export type App = ReturnType<typeof startApp>;
+
+export function readExecutions(dataDir: string) {
+	const db = openDatabase(dataDir);
+	try {
+		return db.select().from(execution).all();
+	} finally {
+		db.$client.close();
+	}
+}
 
 const origin = "http://localhost";
 

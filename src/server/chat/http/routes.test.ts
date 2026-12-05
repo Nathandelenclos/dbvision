@@ -7,10 +7,7 @@ import {
 	uiMessageChunkSchema,
 } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
-import { assert, expect, it, onTestFinished, vi } from "vitest";
-import { openDatabase } from "../../db/index.ts";
-import { execution } from "../../db/schema.ts";
-import { createConfiguredLanguageModel } from "../../llm/infrastructure/configured-model.ts";
+import { assert, expect, it, vi } from "vitest";
 import {
 	DriverError,
 	type ResultSet,
@@ -21,14 +18,16 @@ import {
 	newDataDir,
 	newSecret,
 	post,
+	readExecutions,
 	send,
 	signUp,
 	startApp,
 } from "../../testing/app.ts";
 import { stubDriver } from "../../testing/stub-driver.ts";
 
-vi.mock(import("../../llm/infrastructure/configured-model.ts"), () => ({
-	createConfiguredLanguageModel: vi.fn(),
+const { chatModel } = vi.hoisted(() => ({ chatModel: vi.fn() }));
+vi.mock("@ai-sdk/openai", () => ({
+	createOpenAI: () => ({ chat: chatModel }),
 }));
 
 const sql = "SELECT label FROM items";
@@ -134,7 +133,7 @@ function queryModel(connectionId: string) {
 			),
 		],
 	});
-	vi.mocked(createConfiguredLanguageModel).mockReturnValueOnce(model);
+	chatModel.mockReturnValueOnce(model);
 	return model;
 }
 
@@ -196,11 +195,7 @@ it("streams a query and its rows to the connection owner while the model gets qu
 		),
 	);
 
-	const db = openDatabase(dataDir);
-	onTestFinished(() => {
-		db.$client.close();
-	});
-	expect(db.select().from(execution).all()).toMatchObject([
+	expect(readExecutions(dataDir)).toMatchObject([
 		{
 			userId: user.id,
 			connectionId: id,
@@ -319,7 +314,7 @@ it("stops a model that keeps listing connections after eight steps", async () =>
 			}),
 		),
 	});
-	vi.mocked(createConfiguredLanguageModel).mockReturnValueOnce(model);
+	chatModel.mockReturnValueOnce(model);
 
 	const parts = await streamedParts(
 		await post(app, path, { message: "Show my connection" }, cookie),
@@ -348,7 +343,7 @@ it("logs only the provider status when streaming fails", async () => {
 			});
 		},
 	});
-	vi.mocked(createConfiguredLanguageModel).mockReturnValueOnce(model);
+	chatModel.mockReturnValueOnce(model);
 
 	const response = await post(
 		app,
