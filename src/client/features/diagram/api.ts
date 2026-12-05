@@ -27,6 +27,5 @@ export function diagramQuery(
 		queryKey: ["structure", userId, connectionId, "diagram", schema],
 		queryFn: ({ signal }) => getDiagram(connectionId, schema, signal),
 		staleTime: Infinity,
-		retry: false,
 	});
 }
