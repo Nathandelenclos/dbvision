@@ -6,7 +6,37 @@
 
 Explore any database from your browser: schema, data and SQL. Let AI clients connect through an MCP server with OAuth, and use built-in AI features (chat with your data, natural language to SQL, generated charts) with your own LLM key.
 
-Status: early development, nothing released yet.
+Status: early development.
+
+## Install with Docker
+
+Pick a version from [GitHub Releases](https://github.com/Nathandelenclos/dbvision/releases). This example uses `0.1.0`. Verify the signature with Cosign v3 and read the digest with `jq`.
+
+```sh
+image=ghcr.io/nathandelenclos/dbvision:0.1.0
+digest=
+verification=$(cosign verify "$image" \
+  --certificate-identity https://github.com/Nathandelenclos/dbvision/.github/workflows/release.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com) &&
+digest=$(printf '%s\n' "$verification" | jq -er '.[0].critical.image["docker-manifest-digest"]')
+```
+
+Run the image at the verified digest.
+
+```sh
+docker run -d --name dbvision -p 127.0.0.1:3000:3000 -v dbvision-data:/data \
+  --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
+  --cap-drop ALL --security-opt no-new-privileges --env DBVISION_MASTER_KEY \
+  "$image@${digest:?Verify the image first}"
+```
+
+For Docker Compose, download `compose.yaml` from the same GitHub Release. It pins the image by version and digest. Set `image` in the verification commands above to the full `image:` value in that file and run the Cosign check before starting Compose.
+
+```sh
+docker compose up -d
+```
+
+Open [http://localhost:3000](http://localhost:3000). Both methods persist data under `/data` on a named volume. Export `DBVISION_MASTER_KEY` before starting the container to supply your own key.
 
 ## Configuration
 

@@ -1,0 +1,28 @@
+[changelog]
+body = """
+## {{ version }}
+{% for group, commits in commits | group_by(attribute="group") %}
+### {{ group }}
+{% for commit in commits %}
+- {% if commit.scope %}**{{ commit.scope }}**: {% endif %}{{ commit.message }}
+{% endfor %}
+{% endfor %}
+"""
+trim = true
+
+[git]
+conventional_commits = true
+filter_unconventional = true
+tag_pattern = '^[0-9]+\.[0-9]+\.[0-9]+$'
+commit_parsers = [
+  { field = "breaking", pattern = "^true$", group = "Breaking changes" },
+  { message = "^feat[( :!]", group = "Features" },
+  { message = "^fix[( :!]", group = "Fixes" },
+  { message = ".*", skip = true },
+]
+
+[bump]
+initial_tag = "0.1.0"
+features_always_bump_minor = true
+# Breaking changes bump the minor version before 1.0.
+breaking_always_bump_major = false

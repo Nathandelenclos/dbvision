@@ -4,11 +4,15 @@ on:
   pull_request:
     paths:
       - .github/trivy-image-ignore
+      - .github/workflows/ci.yml
       - .github/workflows/image.yml
+      - .github/workflows/release.yml
       - .dockerignore
       - .node-version
       - Dockerfile
       - assets/**
+      - cliff.toml
+      - compose.release.yaml
       - drizzle/**
       - index.html
       - package.json
@@ -23,26 +27,50 @@ on:
   # Rescans the pinned base images between dependency updates.
   schedule:
     - cron: "17 5 * * 1"
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+    outputs:
+      digest:
+        value: ${{ jobs.verified.outputs.digest }}
+      artifact-id:
+        value: ${{ jobs.verified.outputs.artifact-id }}
 
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 concurrency:
-  group: image-${{ github.ref }}
-  cancel-in-progress: true
+  group: image-${{ inputs.version != '' && github.sha || github.ref }}
+  cancel-in-progress: ${{ inputs.version == '' }}
 
 jobs:
   build:
+    # CI calls this workflow for releasable main pushes once publishing is enabled.
+    if: github.event_name != 'push' || inputs.version != '' || vars.RELEASES_ENABLED != 'true' || github.repository != 'Nathandelenclos/dbvision'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     outputs:
       digest: ${{ steps.image.outputs.digest }}
+      artifact-id: ${{ steps.archive.outputs.artifact-id }}
       previous-image: ${{ steps.release.outputs.image }}
     steps:
-      - &checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
           persist-credentials: false
+      - name: Preview the next version and notes
+        if: github.event_name == 'pull_request' && hashFiles('cliff.toml') != ''
+        uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4.9.1
+        with:
+          args: --unreleased --bump
+        env:
+          OUTPUT: ${{ runner.temp }}/release-notes.md
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           image: docker.io/tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
@@ -54,13 +82,22 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           push: false
+          sbom: ${{ inputs.version != '' || github.event_name == 'pull_request' }}
           outputs: type=oci,dest=${{ runner.temp }}/dbvision.oci.tar
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ inputs.version || github.sha }}
+      - name: Confirm the exported image digest
+        env:
+          DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          raw=$(skopeo inspect --raw "oci-archive:$RUNNER_TEMP/dbvision.oci.tar" | sha256sum)
+          test "sha256:${raw%% *}" = "$DIGEST"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: archive
         with:
-          name: dbvision-oci
+          name: dbvision-oci-${{ github.run_attempt }}
           path: ${{ runner.temp }}/dbvision.oci.tar
           if-no-files-found: error
           compression-level: 0
@@ -88,11 +125,14 @@ jobs:
       matrix:
         arch: [amd64, arm64]
     steps:
-      - *checkout
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - &download-image
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: dbvision-oci
+          artifact-ids: ${{ needs.build.outputs.artifact-id }}
           path: ${{ runner.temp }}
       - name: Extract the platform image for Trivy
         env:
@@ -192,12 +232,16 @@ jobs:
 
   verified:
     needs: [build, scan, smoke, upgrade, rollback]
-    if: always()
+    if: always() && needs.build.result != 'skipped'
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions: {}
+    outputs:
+      digest: ${{ steps.verify.outputs.digest }}
+      artifact-id: ${{ steps.verify.outputs.artifact-id }}
     steps:
       - name: Verify the candidate digest
+        id: verify
         env:
           BUILD: ${{ needs.build.result }}
           SCAN: ${{ needs.scan.result }}
@@ -206,6 +250,7 @@ jobs:
           ROLLBACK: ${{ needs.rollback.result }}
           PREVIOUS_IMAGE: ${{ needs.build.outputs.previous-image }}
           DIGEST: ${{ needs.build.outputs.digest }}
+          ARTIFACT_ID: ${{ needs.build.outputs.artifact-id }}
         run: |
           test "$BUILD $SCAN $SMOKE" = 'success success success'
           if [[ -z $PREVIOUS_IMAGE ]]; then
@@ -214,4 +259,7 @@ jobs:
             test "$UPGRADE $ROLLBACK" = 'success success'
           fi
           [[ $DIGEST =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
+          [[ $ARTIFACT_ID =~ ^[0-9]+$ ]] || exit 1
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+          echo "artifact-id=$ARTIFACT_ID" >> "$GITHUB_OUTPUT"
           echo "Verified image digest: \`$DIGEST\`" >> "$GITHUB_STEP_SUMMARY"
