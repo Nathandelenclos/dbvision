@@ -1,6 +1,9 @@
 import type { OpenDriver } from "../../connections/application/index.ts";
 import type { DatabaseStructure } from "../../target-databases/domain/port.ts";
-import type { ConnectionScope } from "../application/queries/structure.ts";
+import type {
+	ConnectionScope,
+	StructureReadScope,
+} from "../application/queries/structure.ts";
 
 const maxEntries = 100;
 
@@ -12,12 +15,15 @@ export function createStructureCache(openDriver: OpenDriver) {
 	const entries = new Map<string, Promise<DatabaseStructure>>();
 	let evictions = 0;
 
-	async function openCatalog(scope: ConnectionScope) {
+	async function openCatalog({
+		origin = "explorer",
+		...scope
+	}: StructureReadScope) {
 		const key = keyOf(scope);
 		for (;;) {
 			const before = evictions;
 			// Opening a saved driver checks current ownership, including on cache hits.
-			const driver = await openDriver({ ...scope, origin: "explorer" });
+			const driver = await openDriver({ ...scope, origin });
 			if (before !== evictions) continue;
 			if (!driver) return undefined;
 
@@ -42,7 +48,7 @@ export function createStructureCache(openDriver: OpenDriver) {
 	}
 
 	return {
-		async getStructure(scope: ConnectionScope) {
+		async getStructure(scope: StructureReadScope) {
 			return (await openCatalog(scope))?.catalog;
 		},
 		async getStructureWithDriver(scope: ConnectionScope) {

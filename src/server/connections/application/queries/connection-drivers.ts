@@ -19,7 +19,7 @@ export interface DriverDeps {
 }
 
 /** The feature a driver is opened for. Not used yet: DBV-26 logs it. */
-export type DriverOrigin = "explorer" | "sql-editor" | "mcp" | "chat";
+export type DriverOrigin = "explorer" | "sql-editor" | "mcp" | "assistant";
 
 /** What a driver needs to reach `target`. A SQLite file has no password. */
 export function driverSettings(
@@ -63,6 +63,7 @@ export function createConnectionDrivers(
 			readonly userId: string;
 			readonly connectionId: string;
 			readonly origin: DriverOrigin;
+			readonly clientId?: string;
 		}): Promise<DatabaseDriver | undefined> {
 			for (;;) {
 				const before = evictions;
