@@ -26,6 +26,7 @@ const endpoints = [
 	["GET", "structure"],
 	["GET", tablePath],
 	["POST", "structure/refresh"],
+	["GET", "diagram"],
 ] as const;
 
 function setup() {
@@ -64,7 +65,7 @@ async function save(app: App) {
 	return { cookie, path };
 }
 
-it("requires a session on all three endpoints", async () => {
+it("requires a session on all endpoints", async () => {
 	const { app, createDriver } = setup();
 	for (const [method, endpoint] of endpoints) {
 		expect((await send(app, method, `${api}/any-id/${endpoint}`)).status).toBe(
@@ -169,4 +170,45 @@ it("maps driver failures to their public HTTP response and retries on the next r
 		error: { code: "timeout", message: "The database request timed out." },
 	});
 	expect((await get()).status).toBe(200);
+});
+
+it("reads the diagram through the shared catalog and filters by an encoded schema", async () => {
+	const { app, introspect } = setup();
+	const { cookie, path } = await save(app);
+	const get = (endpoint: string) =>
+		send(app, "GET", `${path}/${endpoint}`, undefined, cookie);
+
+	expect((await get("structure")).status).toBe(200);
+	const response = await get(`diagram?schema=${encodeURIComponent(schema)}`);
+	expect(response.status).toBe(200);
+	expect(await response.json()).toEqual({
+		tables: [
+			{
+				schema,
+				name: table.name,
+				kind: table.kind,
+				columns: [{ name: "id", type: "integer", primaryKey: true }],
+			},
+		],
+		relations: [],
+	});
+	const missing = await get("diagram?schema=missing");
+	expect(missing.status).toBe(404);
+	expect(await missing.json()).toEqual({ error: "Schema not found" });
+	expect((await get("diagram?schema=sales&schema=archive")).status).toBe(400);
+	expect(introspect).toHaveBeenCalledOnce();
+});
+
+it("returns the public driver code when the diagram catalog fails", async () => {
+	const { app, introspect } = setup();
+	const { cookie, path } = await save(app);
+	introspect.mockRejectedValueOnce(
+		new DriverError("timeout", "private engine diagnostic"),
+	);
+	const response = await send(app, "GET", `${path}/diagram`, undefined, cookie);
+
+	expect(response.status).toBe(504);
+	expect(await response.json()).toEqual({
+		error: { code: "timeout", message: "The database request timed out." },
+	});
 });
