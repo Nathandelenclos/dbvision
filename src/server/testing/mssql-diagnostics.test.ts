@@ -42,6 +42,8 @@ describe("SQL Server log summary", () => {
 				"find: '/proc/78/map_files': Permission denied",
 				"dmesg: read kernel buffer failed: Operation not permitted",
 				"timeout: failed to run command 'journalctl': No such file or directory",
+				"Capture info: Kernel Version",
+				"cat: /proc/73/maps: Permission denied",
 				"Sat Dec  5 17:23:16 UTC 2026 Capturing program information",
 				"Dump already generated: /var/opt/mssql/log/core.sqlservr.78",
 				"",
@@ -52,7 +54,7 @@ describe("SQL Server log summary", () => {
 			"Location: sqlmin.cpp:1234",
 			"Description: assertion failed [redacted]",
 			"[redacted]",
-			"(6 dump tooling lines omitted)",
+			"(8 dump tooling lines omitted)",
 		]);
 	});
 

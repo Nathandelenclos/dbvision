@@ -7,13 +7,14 @@ type ContainerClient = Awaited<
 >["container"];
 
 const logTail = 500;
-const shownLines = 60;
+// A startup crash prints its whole stack trace before the dump tooling; keep all of it.
+const shownLines = 250;
 const errorlogPath = "/var/opt/mssql/log/errorlog";
 
 // What sqlservr's crash handler prints after the crash: the dump tooling probing /proc,
 // dmesg and journalctl, then moving the core file. None of it says why SQL Server died.
 const dumpToolingNoise =
-	/^find: '\/proc\/|^dmesg: |^timeout: failed to run command|Capturing program|Dump already generated|Moving logs to|Not compressing the dump/;
+	/^find: '\/proc\/|^dmesg: |^timeout: failed to run command|^Capture info: |^cat: \/|Capturing program|Dump already generated|Moving logs to|Not compressing the dump/;
 
 /** Redacts credentials, drops the dump tooling noise and keeps the last lines before it. */
 export function summarizeLog(
@@ -111,8 +112,10 @@ export async function reportMssqlContainer(
 				"SQL Server errorlog",
 				summarizeLog(await readErrorlog(docker, id), password),
 			);
-		} catch {
-			console.error(`SQL Server errorlog unavailable for container ${id}`);
+		} catch (error) {
+			console.error(
+				`SQL Server errorlog unavailable for container ${id}: ${error instanceof Error ? error.message : String(error)}`,
+			);
 		}
 	} catch {
 		console.error(`SQL Server diagnostics unavailable for container ${id}`);
