@@ -1,6 +1,7 @@
 import { expect, it, onTestFinished } from "vitest";
 import { openDatabase } from "../../db/index.ts";
 import {
+	mcpGrant,
 	oauthAccessToken,
 	oauthClient,
 	oauthClientResource,
@@ -123,6 +124,21 @@ it("keeps an old client that has a consent, an access token or a refresh token",
 	expect(db.select().from(oauthConsent).all()).toHaveLength(1);
 	expect(db.select().from(oauthAccessToken).all()).toHaveLength(1);
 	expect(db.select().from(oauthRefreshToken).all()).toHaveLength(1);
+});
+
+it("keeps an old client whose only authorization record is an MCP grant", () => {
+	const { db, addClient, clientIds, purge } = store();
+	addClient("granted");
+	addClient("unused");
+	db.insert(mcpGrant)
+		.values({ userId: "ada", clientId: "granted", createdAt: now })
+		.run();
+
+	expect(purge(cutoff, 500)).toBe(1);
+	expect(clientIds()).toEqual(["granted"]);
+	expect(db.select().from(mcpGrant).all()).toMatchObject([
+		{ userId: "ada", clientId: "granted" },
+	]);
 });
 
 it("removes a purged client's resource link and preserves the shared resource", () => {

@@ -1,6 +1,7 @@
-import { and, eq, inArray, lt, notExists, sql } from "drizzle-orm";
+import { and, inArray, lt, notInArray } from "drizzle-orm";
 import type { MetadataDatabase } from "../../db/index.ts";
 import {
+	mcpGrant,
 	oauthAccessToken,
 	oauthClient,
 	oauthConsent,
@@ -16,6 +17,7 @@ const tablesThatKeepAClient = [
 	oauthConsent,
 	oauthAccessToken,
 	oauthRefreshToken,
+	mcpGrant,
 ] as const;
 
 /**
@@ -33,12 +35,11 @@ export function createUnusedClientPurge(
 			.where(
 				and(
 					lt(oauthClient.createdAt, cutoff),
+					// These client IDs are non-null. Materialize grants once per batch: their key starts with user_id.
 					...tablesThatKeepAClient.map((table) =>
-						notExists(
-							db
-								.select({ one: sql`1` })
-								.from(table)
-								.where(eq(table.clientId, oauthClient.clientId)),
+						notInArray(
+							oauthClient.clientId,
+							db.select({ clientId: table.clientId }).from(table),
 						),
 					),
 				),
