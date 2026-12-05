@@ -18,6 +18,7 @@ import { Route as AuthenticatedConsentRouteImport } from "./routes/_authenticate
 import { Route as AuthenticatedConnectionsConnectionIdRouteImport } from "./routes/_authenticated/connections_.$connectionId"
 import { Route as AuthenticatedConnectionsNewRouteImport } from "./routes/_authenticated/connections_.new"
 import { Route as AuthenticatedSettingsAiRouteImport } from "./routes/_authenticated/settings/ai"
+import { Route as AuthenticatedSettingsMcpClientsRouteImport } from "./routes/_authenticated/settings/mcp-clients"
 import { Route as AuthenticatedConnectionsConnectionIdChatRouteImport } from "./routes/_authenticated/connections_.$connectionId.chat"
 import { Route as AuthenticatedConnectionsConnectionIdDiagramRouteImport } from "./routes/_authenticated/connections_.$connectionId.diagram"
 import { Route as AuthenticatedConnectionsConnectionIdEditRouteImport } from "./routes/_authenticated/connections_.$connectionId.edit"
@@ -73,6 +74,12 @@ const AuthenticatedSettingsAiRoute = AuthenticatedSettingsAiRouteImport.update({
   path: "/settings/ai",
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedSettingsMcpClientsRoute =
+  AuthenticatedSettingsMcpClientsRouteImport.update({
+    id: "/settings/mcp-clients",
+    path: "/settings/mcp-clients",
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedConnectionsConnectionIdChatRoute =
   AuthenticatedConnectionsConnectionIdChatRouteImport.update({
     id: "/chat",
@@ -127,6 +134,7 @@ export interface FileRoutesByFullPath {
   "/connections/$connectionId": typeof AuthenticatedConnectionsConnectionIdRouteWithChildren
   "/connections/new": typeof AuthenticatedConnectionsNewRoute
   "/settings/ai": typeof AuthenticatedSettingsAiRoute
+  "/settings/mcp-clients": typeof AuthenticatedSettingsMcpClientsRoute
   "/connections/$connectionId/chat": typeof AuthenticatedConnectionsConnectionIdChatRoute
   "/connections/$connectionId/diagram": typeof AuthenticatedConnectionsConnectionIdDiagramRoute
   "/connections/$connectionId/edit": typeof AuthenticatedConnectionsConnectionIdEditRoute
@@ -144,6 +152,7 @@ export interface FileRoutesByTo {
   "/connections/$connectionId": typeof AuthenticatedConnectionsConnectionIdRouteWithChildren
   "/connections/new": typeof AuthenticatedConnectionsNewRoute
   "/settings/ai": typeof AuthenticatedSettingsAiRoute
+  "/settings/mcp-clients": typeof AuthenticatedSettingsMcpClientsRoute
   "/connections/$connectionId/chat": typeof AuthenticatedConnectionsConnectionIdChatRoute
   "/connections/$connectionId/diagram": typeof AuthenticatedConnectionsConnectionIdDiagramRoute
   "/connections/$connectionId/edit": typeof AuthenticatedConnectionsConnectionIdEditRoute
@@ -162,6 +171,7 @@ export interface FileRoutesById {
   "/_authenticated/connections_/$connectionId": typeof AuthenticatedConnectionsConnectionIdRouteWithChildren
   "/_authenticated/connections_/new": typeof AuthenticatedConnectionsNewRoute
   "/_authenticated/settings/ai": typeof AuthenticatedSettingsAiRoute
+  "/_authenticated/settings/mcp-clients": typeof AuthenticatedSettingsMcpClientsRoute
   "/_authenticated/connections_/$connectionId/chat": typeof AuthenticatedConnectionsConnectionIdChatRoute
   "/_authenticated/connections_/$connectionId/diagram": typeof AuthenticatedConnectionsConnectionIdDiagramRoute
   "/_authenticated/connections_/$connectionId/edit": typeof AuthenticatedConnectionsConnectionIdEditRoute
@@ -181,6 +191,7 @@ export interface FileRouteTypes {
     | "/connections/$connectionId"
     | "/connections/new"
     | "/settings/ai"
+    | "/settings/mcp-clients"
     | "/connections/$connectionId/chat"
     | "/connections/$connectionId/diagram"
     | "/connections/$connectionId/edit"
@@ -198,6 +209,7 @@ export interface FileRouteTypes {
     | "/connections/$connectionId"
     | "/connections/new"
     | "/settings/ai"
+    | "/settings/mcp-clients"
     | "/connections/$connectionId/chat"
     | "/connections/$connectionId/diagram"
     | "/connections/$connectionId/edit"
@@ -215,6 +227,7 @@ export interface FileRouteTypes {
     | "/_authenticated/connections_/$connectionId"
     | "/_authenticated/connections_/new"
     | "/_authenticated/settings/ai"
+    | "/_authenticated/settings/mcp-clients"
     | "/_authenticated/connections_/$connectionId/chat"
     | "/_authenticated/connections_/$connectionId/diagram"
     | "/_authenticated/connections_/$connectionId/edit"
@@ -293,6 +306,13 @@ declare module "@tanstack/react-router" {
       path: "/settings/ai"
       fullPath: "/settings/ai"
       preLoaderRoute: typeof AuthenticatedSettingsAiRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    "/_authenticated/settings/mcp-clients": {
+      id: "/_authenticated/settings/mcp-clients"
+      path: "/settings/mcp-clients"
+      fullPath: "/settings/mcp-clients"
+      preLoaderRoute: typeof AuthenticatedSettingsMcpClientsRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     "/_authenticated/connections_/$connectionId/chat": {
@@ -399,6 +419,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedConnectionsConnectionIdRoute: typeof AuthenticatedConnectionsConnectionIdRouteWithChildren
   AuthenticatedConnectionsNewRoute: typeof AuthenticatedConnectionsNewRoute
   AuthenticatedSettingsAiRoute: typeof AuthenticatedSettingsAiRoute
+  AuthenticatedSettingsMcpClientsRoute: typeof AuthenticatedSettingsMcpClientsRoute
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
@@ -409,6 +430,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
     AuthenticatedConnectionsConnectionIdRouteWithChildren,
   AuthenticatedConnectionsNewRoute: AuthenticatedConnectionsNewRoute,
   AuthenticatedSettingsAiRoute: AuthenticatedSettingsAiRoute,
+  AuthenticatedSettingsMcpClientsRoute: AuthenticatedSettingsMcpClientsRoute,
 }
 
 const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(
