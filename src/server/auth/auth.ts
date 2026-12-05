@@ -2,7 +2,9 @@ import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { cimd } from "@better-auth/cimd";
 import { fetchClientMetadataResource } from "@better-auth/cimd/node";
-import { mcp } from "@better-auth/mcp";
+import { mcp, requireMcpAuth } from "@better-auth/mcp";
+import { createResourceServerChallenge } from "@better-auth/oauth-provider";
+import type { AuthInfo } from "@modelcontextprotocol/server";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware } from "better-auth/api";
@@ -153,6 +155,71 @@ export function createAuth(db: MetadataDatabase, options: AuthOptions) {
 }
 
 export type Auth = ReturnType<typeof createAuth>;
+
+export function protectMcp(
+	auth: Auth,
+	resource: URL,
+	handle: (
+		request: Request,
+		options: { authInfo: AuthInfo },
+	) => Response | Promise<Response>,
+) {
+	const resourceMetadataUrl = new URL(
+		`/.well-known/oauth-protected-resource${resource.pathname}`,
+		resource,
+	).href;
+	const authenticated = requireMcpAuth(
+		auth,
+		(request, claims) => {
+			const { sub, azp, scope, exp } = claims;
+			const token = request.headers
+				.get("authorization")
+				?.trim()
+				.split(/\s+/, 2)[1];
+			if (
+				typeof sub !== "string" ||
+				!sub ||
+				typeof azp !== "string" ||
+				!azp ||
+				!token ||
+				typeof exp !== "number"
+			) {
+				const message = "Invalid access token";
+				const challenge = createResourceServerChallenge(
+					new APIError("UNAUTHORIZED", { error: "invalid_token", message }),
+					resource.href,
+					{ request },
+				);
+				return Response.json(
+					{ jsonrpc: "2.0", error: { code: -32_000, message }, id: null },
+					{ status: 401, headers: challenge?.headers },
+				);
+			}
+			return handle(request, {
+				authInfo: {
+					token,
+					clientId: azp,
+					scopes:
+						typeof scope === "string" ? scope.split(/\s+/).filter(Boolean) : [],
+					expiresAt: exp,
+					resource,
+					resourceMetadataUrl,
+					extra: { userId: sub },
+				},
+			});
+		},
+		{ issuer: resource.origin, resource: resource.href },
+	);
+
+	return async (request: Request) => {
+		try {
+			return await authenticated(request);
+		} catch {
+			console.error("MCP request failed");
+			return Response.json({ error: "Internal Server Error" }, { status: 500 });
+		}
+	};
+}
 
 /** Sign-up is open until the first user exists, then only when explicitly allowed. */
 export async function isSignUpOpen(db: MetadataDatabase, allowSignUp: boolean) {

@@ -59,4 +59,8 @@ describe("withSpa", () => {
 
 		expect(response.status).toBe(404);
 	});
+
+	it("answers 404 when an MCP request falls through the API", async () => {
+		expect((await server.request("/mcp")).status).toBe(404);
+	});
 });

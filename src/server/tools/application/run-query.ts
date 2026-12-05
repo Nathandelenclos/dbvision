@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sqlStatementSchema } from "../../query/application/index.ts";
 import { dataResult, maxToolRows } from "./data-result.ts";
 import { defineTool, toolFailure } from "./define-tool.ts";
 import { toLlmView } from "./llm-view.ts";
@@ -9,9 +10,7 @@ export const runQuery = defineTool({
 		"Run one read-only SQL statement, up to 100 rows. Schema mode shares only columns and row count with AI; samples mode shares at most 20 rows.",
 	inputSchema: z.strictObject({
 		connectionId: z.string().min(1),
-		sql: z
-			.string()
-			.refine((sql) => sql.trim().length > 0 && !sql.includes("\0")),
+		sql: sqlStatementSchema,
 		maxRows: z.number().int().min(1).max(maxToolRows).default(maxToolRows),
 	}),
 	async execute(input, { connections, ...actor }) {
