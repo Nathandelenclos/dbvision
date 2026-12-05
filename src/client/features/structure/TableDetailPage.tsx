@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
+import { RequestError } from "../../lib/request-error.ts";
 import { structureError, tableQuery } from "./api.ts";
 
 const rowCount = new Intl.NumberFormat("en");
@@ -44,7 +45,9 @@ export function TableDetailPage({
 			{detail.isPending && <p role="status">Loading table…</p>}
 			{detail.isError && (
 				<p role="alert" className="text-destructive">
-					{structureError(detail.error, "Could not load table.")}
+					{detail.error instanceof RequestError && detail.error.status === 404
+						? "Table not found. Refresh the structure if it was dropped."
+						: structureError(detail.error, "Could not load table.")}
 				</p>
 			)}
 			{detail.isSuccess && (
@@ -123,8 +126,9 @@ export function TableDetailPage({
 							</thead>
 							<tbody>
 								{detail.data.foreignKeys.map(
-									({ name, columns, references }) => (
-										<tr key={name}>
+									({ name, columns, references }, position) => (
+										// Names are not unique on every engine (SQLite derives them).
+										<tr key={`${position}:${name}`}>
 											<th scope="row">{name}</th>
 											<td>{columns.join(", ")}</td>
 											<td>

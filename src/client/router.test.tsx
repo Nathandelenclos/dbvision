@@ -303,6 +303,66 @@ describe("table detail", () => {
 			expect(screen.queryByText("private engine diagnostic")).toBeNull();
 		},
 	);
+	it("tells the user the table is gone when it was dropped since the tree loaded", async () => {
+		fetchMock.mockImplementation(async (url: string) =>
+			url.endsWith("/structure")
+				? Response.json({ schemas: [{ name: "sales data", tables: [] }] })
+				: Response.json({ error: { message: "private" } }, { status: 404 }),
+		);
+		visit(path, { session: ada });
+
+		expect((await screen.findByRole("alert")).textContent).toBe(
+			"Table not found. Refresh the structure if it was dropped.",
+		);
+		expect(
+			fetchMock.mock.calls.filter(([url]) => url === `/api${path}`),
+		).toHaveLength(1);
+	});
+
+	it("reaches tables whose names hold reserved URL characters", async () => {
+		const schema = `50%"s'`;
+		const table = "a b/c%2Fd?#";
+		const target = `${encodeURIComponent(schema)}/${encodeURIComponent(table)}`;
+		fetchMock.mockImplementation(async (url: string) =>
+			url.endsWith("/structure")
+				? Response.json({ schemas: [{ name: schema, tables: [] }] })
+				: Response.json({
+						...detail,
+						columns: [],
+						indexes: [],
+						foreignKeys: [
+							{
+								name: "self_fk",
+								columns: ["id"],
+								references: { schema, table, columns: ["id"] },
+							},
+						],
+					} satisfies Table),
+		);
+		const router = visit(`/connections/reporting/tables/${target}`, {
+			session: ada,
+		});
+
+		expect(
+			await screen.findByRole("heading", { name: `${schema}.${table}` }),
+		).toBeDefined();
+		const link = await screen.findByRole("link", {
+			name: `${schema}.${table}`,
+		});
+		expect(link.getAttribute("href")).toBe(
+			`/connections/reporting/tables/${target}`,
+		);
+		fireEvent.click(link);
+		await waitFor(() =>
+			expect(fetchMock).toHaveBeenLastCalledWith(
+				`/api/connections/reporting/tables/${target}`,
+				expect.anything(),
+			),
+		);
+		expect(router.state.location.publicHref).toBe(
+			`/connections/reporting/tables/${target}`,
+		);
+	});
 });
 
 describe("sign-in page", () => {
