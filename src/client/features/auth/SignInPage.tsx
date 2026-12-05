@@ -14,6 +14,10 @@ export function SignInPage({ redirect }: { redirect: string | undefined }) {
 	async function signIn(credentials: Credentials) {
 		const { data, error } = await authClient.signIn.email(credentials);
 		if (error) {
+			// Better Auth checks the signed request before the password.
+			if ("error" in error && error.error === "invalid_signature") {
+				return "This authorization request expired. Start again from your MCP client.";
+			}
 			return error.status === 401
 				? "Wrong email or password."
 				: "Sign-in failed. Try again in a moment.";

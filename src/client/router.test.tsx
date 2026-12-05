@@ -918,6 +918,19 @@ describe("sign-in page", () => {
 		});
 	});
 
+	it("tells the user when the signed authorization request expired", async () => {
+		serverAnswers(400, { error: "invalid_signature" });
+		const router = visit(`/login?${authorizationSearch()}`, { browser: true });
+
+		await screen.findByRole("heading", { name: "Sign in to DBVision" });
+		signIn("ada@example.com", "correct horse");
+
+		expect((await screen.findByRole("alert")).textContent).toBe(
+			"This authorization request expired. Start again from your MCP client.",
+		);
+		expect(router.state.location.pathname).toBe("/login");
+	});
+
 	it("tells the user their email or password is wrong and keeps them out", async () => {
 		serverAnswers(401, {
 			code: "INVALID_EMAIL_OR_PASSWORD",
