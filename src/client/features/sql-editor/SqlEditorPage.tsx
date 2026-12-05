@@ -9,10 +9,12 @@ import {
 } from "../../lib/driver-request-error.ts";
 import { RequestError } from "../../lib/request-error.ts";
 import { connectionQuery } from "../connections/index.ts";
+import { AiSettingsRequired } from "../llm/index.ts";
 import { ResultGrid } from "../rows/index.ts";
 import {
 	completionsQuery,
 	executeSql,
+	generateSql,
 	type QueryInput,
 	queryLimits,
 	sqlHistoryQuery,
@@ -33,8 +35,15 @@ export function SqlEditorPage({
 	const form = useRef<HTMLFormElement>(null);
 	const running = useRef(false);
 	const [statement, setStatement] = useState("");
+	const [loadedStatement, setLoadedStatement] = useState<{ sql: string }>();
+	const [request, setRequest] = useState("");
 	const connection = useQuery(connectionQuery(userId, connectionId));
 	const completions = useQuery(completionsQuery(userId, connectionId));
+	const generation = useMutation({
+		mutationFn: (request: string) => generateSql(connectionId, request),
+		retry: false,
+		gcTime: 0,
+	});
 	const execution = useMutation({
 		mutationFn: (input: QueryInput) => executeSql(connectionId, input),
 		retry: false,
@@ -62,12 +71,71 @@ export function SqlEditorPage({
 		[errorLabel, position],
 	);
 	const result = execution.data;
+	const generationError = generation.error;
+	const needsAiSettings =
+		generationError instanceof RequestError && generationError.status === 409;
+	const generationDisabled = generation.isPending || needsAiSettings;
 
 	return (
 		<section className="grid min-w-0 gap-4">
 			<h2 className="text-xl font-semibold">SQL editor</h2>
 			{connection.isPending && <p role="status">Loading connection…</p>}
 			{connection.isError && <p role="alert">Could not load the connection.</p>}
+			{connection.data && (
+				<div className="grid gap-3">
+					<form
+						className="flex flex-wrap items-end gap-3"
+						onSubmit={(event) => {
+							event.preventDefault();
+							if (!generationDisabled && request.trim())
+								generation.mutate(request.trim());
+						}}
+					>
+						<div className="grid min-w-0 flex-1 gap-1">
+							<Label htmlFor={`${id}-sql-request`}>Describe the query</Label>
+							<Input
+								id={`${id}-sql-request`}
+								value={request}
+								maxLength={2_000}
+								disabled={generationDisabled}
+								onChange={(event) => setRequest(event.target.value)}
+							/>
+						</div>
+						<Button
+							type="submit"
+							variant="outline"
+							disabled={generationDisabled || !request.trim()}
+						>
+							Generate
+						</Button>
+					</form>
+					<SqlEditor
+						engine={connection.data.engine}
+						database={connection.data.database}
+						schema={completions.data}
+						problem={problem}
+						loadedStatement={loadedStatement}
+						proposal={generation.data}
+						onChange={setStatement}
+						onRun={() => form.current?.requestSubmit()}
+					/>
+					<div aria-live="polite" className="text-sm text-muted-foreground">
+						{generation.isPending && <p>Generating SQL…</p>}
+						{generation.data && <p>{generation.data.explanation}</p>}
+						{needsAiSettings ? (
+							<AiSettingsRequired />
+						) : (
+							generationError && (
+								<p>
+									{generationError instanceof RequestError
+										? generationError.message
+										: "Could not generate SQL."}
+								</p>
+							)
+						)}
+					</div>
+				</div>
+			)}
 			{connection.data && (
 				<form
 					className="grid gap-3"
@@ -84,15 +152,6 @@ export function SqlEditorPage({
 						});
 					}}
 				>
-					<SqlEditor
-						engine={connection.data.engine}
-						database={connection.data.database}
-						schema={completions.data}
-						problem={problem}
-						statement={statement}
-						onChange={setStatement}
-						onRun={() => form.current?.requestSubmit()}
-					/>
 					{completions.isError && (
 						<p role="status">
 							{driverErrorLabel(
@@ -183,7 +242,7 @@ export function SqlEditorPage({
 				<SqlHistoryPanel
 					userId={userId}
 					connectionId={connectionId}
-					onLoad={setStatement}
+					onLoad={(sql) => setLoadedStatement({ sql })}
 				/>
 			)}
 		</section>

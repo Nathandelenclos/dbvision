@@ -1,4 +1,5 @@
 import {
+	APICallError,
 	generateText,
 	type LanguageModel,
 	NoObjectGeneratedError,
@@ -39,6 +40,15 @@ export async function generateSqlWithAiSdk(
 		});
 		return result.output;
 	} catch (error) {
+		console.warn(
+			"SQL generation failed",
+			APICallError.isInstance(error) && typeof error.statusCode === "number"
+				? { status: error.statusCode }
+				: {
+						errorClass:
+							error instanceof Error ? error.constructor.name : "Unknown",
+					},
+		);
 		if (
 			NoObjectGeneratedError.isInstance(error) ||
 			NoOutputGeneratedError.isInstance(error)

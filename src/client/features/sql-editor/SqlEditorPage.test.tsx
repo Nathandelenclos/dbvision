@@ -29,10 +29,16 @@ const result = {
 const statement = "select 1,\n  nope";
 const runQuery =
 	vi.fn<(options: RequestInit) => Response | Promise<Response>>();
+const generateQuery =
+	vi.fn<(options: RequestInit) => Response | Promise<Response>>();
 
 beforeEach(() => {
 	vi.stubGlobal("scrollTo", vi.fn());
 	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(160);
+	const createRange = document.createRange.bind(document);
+	vi.spyOn(document, "createRange").mockImplementation(() =>
+		Object.assign(createRange(), { getClientRects: () => [] }),
+	);
 	runQuery.mockImplementation(() => Response.json(result));
 	fetchMock.mockImplementation(async (url: string, options: RequestInit) => {
 		if (url.endsWith("/reporting") || url.endsWith("/archive"))
@@ -41,6 +47,7 @@ beforeEach(() => {
 		if (url.endsWith("/completions"))
 			return Response.json({ "public.items": ["id"] });
 		if (url.endsWith("/query")) return runQuery(options);
+		if (url.endsWith("/sql/generate")) return generateQuery(options);
 		if (url.startsWith("/api/executions?"))
 			return Response.json({ entries: [], nextCursor: null });
 		return new Response(null, { status: 404 });
@@ -91,6 +98,78 @@ async function fillEditor() {
 function shortcut(editor: HTMLElement) {
 	fireEvent.keyDown(editor, { key: "Enter", ctrlKey: true });
 }
+
+it.each([
+	["at the cursor", 16, 16, "select 1,\n  nope42"],
+	["over the selection", 9, 16, "select 1,42"],
+])("generates one undoable edit %s", async (_, anchor, head, expected) => {
+	const pending = Promise.withResolvers<Response>();
+	generateQuery.mockReturnValue(pending.promise);
+	const { editor, view } = await openEditor();
+	act(() => view.dispatch({ selection: { anchor, head } }));
+	const request = screen.getByRole<HTMLInputElement>("textbox", {
+		name: "Describe the query",
+	});
+	const generate = screen.getByRole<HTMLButtonElement>("button", {
+		name: "Generate",
+	});
+	expect(request.maxLength).toBe(2_000);
+	expect(generate.disabled).toBe(true);
+	fireEvent.change(request, { target: { value: "Find the answer" } });
+	fireEvent.click(generate);
+	await screen.findByText("Generating SQL…");
+	expect(request.disabled).toBe(true);
+	expect(generate.disabled).toBe(true);
+	expect(JSON.parse(String(generateQuery.mock.lastCall?.[0].body))).toEqual({
+		request: "Find the answer",
+	});
+	pending.resolve(
+		Response.json({ sql: "42", explanation: "Returns the answer." }),
+	);
+	expect(await screen.findByText("Returns the answer.")).toBeDefined();
+	expect(view.state.doc.toString()).toBe(expected);
+	expect(request.disabled).toBe(false);
+	editor.focus();
+	const mac = /Mac/.test(navigator.platform);
+	fireEvent.keyDown(editor, { key: "z", ctrlKey: !mac, metaKey: mac });
+	expect(view.state.doc.toString()).toBe(statement);
+	expect(runQuery).not.toHaveBeenCalled();
+});
+
+it.each([
+	[409, "llm-not-configured", /Save an API key to use AI/],
+	[
+		502,
+		"sql-generation-failed",
+		"Could not generate SQL. Check your AI settings and try again.",
+	],
+	[400, "Invalid SQL generation request", "Use 2,000 characters or fewer."],
+])(
+	"announces a local message for a generation response with status %i",
+	async (status, error, message) => {
+		generateQuery.mockReturnValue(
+			Response.json({ error, message: "private diagnostic" }, { status }),
+		);
+		const { view } = await openEditor();
+		const request = screen.getByRole<HTMLInputElement>("textbox", {
+			name: "Describe the query",
+		});
+		fireEvent.change(request, { target: { value: "Find the answer" } });
+		expect(request.form).toBeTruthy();
+		act(() => request.form?.requestSubmit());
+		const feedback = await screen.findByText(message);
+		expect(feedback.closest('[aria-live="polite"]')).toBeTruthy();
+		if (status === 409) {
+			expect(
+				screen.getByRole("link", { name: "Configure AI" }).getAttribute("href"),
+			).toBe("/settings/ai");
+			expect(request.disabled).toBe(true);
+		}
+		expect(view.state.doc.toString()).toBe(statement);
+		expect(runQuery).not.toHaveBeenCalled();
+		expect(screen.queryByText("private diagnostic")).toBeNull();
+	},
+);
 
 it("runs via Mod-Enter, blocks duplicate runs and reports the result", async () => {
 	const { promise, resolve } = Promise.withResolvers<Response>();
