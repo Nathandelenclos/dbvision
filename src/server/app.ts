@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { type Auth, requireSession } from "./auth/auth.ts";
 import { chatRoutes } from "./chat/http/routes.ts";
 import { streamChatWithAiSdk } from "./chat/infrastructure/ai-sdk-chat.ts";
+import { createDrizzleConversationRepository } from "./chat/infrastructure/drizzle-conversation-repository.ts";
 import type { ConnectionCommandDeps } from "./connections/application/commands/create-connection.ts";
 import { createConnectionDrivers } from "./connections/application/queries/connection-drivers.ts";
 import { connectionRoutes, engineRoutes } from "./connections/http/routes.ts";
@@ -174,6 +175,8 @@ export function createApp({
 				chatRoutes({
 					findConnection: views.get,
 					connections: createToolConnections(views, structure, drivers.open),
+					conversations: createDrizzleConversationRepository(db),
+					createId: randomUUID,
 					getAnswer: (userId) => {
 						const model = modelFor(userId);
 						return model && ((input) => streamChatWithAiSdk(model(), input));

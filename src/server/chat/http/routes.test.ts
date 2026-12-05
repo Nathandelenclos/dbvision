@@ -7,7 +7,8 @@ import {
 	uiMessageChunkSchema,
 } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
-import { assert, expect, it, vi } from "vitest";
+import { assert, beforeEach, expect, it, vi } from "vitest";
+import { createSecretBox } from "../../crypto/secret-box.ts";
 import {
 	DriverError,
 	type ResultSet,
@@ -29,6 +30,9 @@ const { chatModel } = vi.hoisted(() => ({ chatModel: vi.fn() }));
 vi.mock("@ai-sdk/openai", () => ({
 	createOpenAI: () => ({ chat: chatModel }),
 }));
+beforeEach(() => {
+	chatModel.mockReset();
+});
 
 const sql = "SELECT label FROM items";
 const result: ResultSet = {
@@ -40,16 +44,20 @@ const result: ResultSet = {
 async function fixture() {
 	const execute = vi.fn(async () => result);
 	const dataDir = newDataDir();
-	const app = startApp({
+	const secret = newSecret();
+	const options = {
 		dataDir,
+		secret,
+		secretBox: createSecretBox(Buffer.from(newSecret(), "base64url")),
 		allowSignUp: true,
 		createDriver: () => ({ ...stubDriver(), execute }),
-	});
+	};
+	const app = startApp(options);
 	const owner = await signUp(app, credentials("owner"));
 	assert(owner.ok);
 	const cookie = cookieFrom(owner);
 	const { user } = (await owner.json()) as { user: { id: string } };
-	async function connect(name: string) {
+	async function connect(name: string, sessionCookie = cookie) {
 		const saved = await post(
 			app,
 			"/api/connections",
@@ -62,7 +70,7 @@ async function fixture() {
 				user: "reader",
 				aiDataMode: "schema",
 			},
-			cookie,
+			sessionCookie,
 		);
 		assert(saved.status === 201);
 		return ((await saved.json()) as { id: string }).id;
@@ -83,7 +91,18 @@ async function fixture() {
 		);
 		assert(saved.ok);
 	}
-	return { app, dataDir, execute, id, path, cookie, user, configure, connect };
+	return {
+		app,
+		dataDir,
+		execute,
+		id,
+		path,
+		cookie,
+		user,
+		configure,
+		connect,
+		reload: () => startApp(options),
+	};
 }
 
 type ModelStream = Awaited<ReturnType<MockLanguageModelV4["doStream"]>>;
@@ -135,6 +154,29 @@ function queryModel(connectionId: string) {
 	});
 	chatModel.mockReturnValueOnce(model);
 	return model;
+}
+
+function textModel(text: string) {
+	const model = new MockLanguageModelV4({
+		doStream: [
+			step(
+				"stop",
+				{ type: "text-start", id: "answer" },
+				{ type: "text-delta", id: "answer", delta: text },
+				{ type: "text-end", id: "answer" },
+			),
+		],
+	});
+	chatModel.mockReturnValueOnce(model);
+	return model;
+}
+
+async function saveConversation(response: Response) {
+	expect(response.status).toBe(200);
+	const conversationId = response.headers.get("X-Conversation-Id");
+	assert(conversationId);
+	await streamedParts(response);
+	return conversationId;
 }
 
 async function streamedParts(response: Response) {
@@ -223,6 +265,169 @@ it("refuses a connection owned by someone else", async () => {
 	expect(execute).not.toHaveBeenCalled();
 });
 
+it("replays sanitized history after a reload and saves each turn once in order", async () => {
+	const { app, configure, cookie, id, path, reload } = await fixture();
+	await configure();
+	queryModel(id);
+	const firstMessage = "List item labels";
+	const conversationId = await saveConversation(
+		await post(app, path, { message: firstMessage }, cookie),
+	);
+
+	const reloaded = reload();
+	const model = textModel("Still one row.");
+	const followUp = "How many were there?";
+	expect(
+		await saveConversation(
+			await post(reloaded, path, { conversationId, message: followUp }, cookie),
+		),
+	).toBe(conversationId);
+
+	const [call] = model.doStreamCalls;
+	expect(call?.prompt.map(({ role }) => role)).toEqual([
+		"system",
+		"user",
+		"assistant",
+		"tool",
+		"assistant",
+		"user",
+	]);
+	const prompt = JSON.stringify(call?.prompt);
+	for (const text of [firstMessage, sql, "rowCount", "One row.", followUp]) {
+		expect(prompt).toContain(text);
+	}
+	expect(prompt).not.toContain("row-visible-to-owner");
+	expect(prompt).not.toContain('"columns"');
+
+	const saved = await send(
+		reloaded,
+		"GET",
+		`${path}/conversations/${conversationId}`,
+		undefined,
+		cookie,
+	);
+	expect(saved.status).toBe(200);
+	const conversation = await saved.json();
+	expect(conversation).toMatchObject({
+		id: conversationId,
+		title: firstMessage,
+		messages: [
+			{ role: "user", parts: [{ type: "text", text: firstMessage }] },
+			{
+				role: "assistant",
+				parts: [
+					{ type: "tool", name: "run_query", sql, rowCount: 1 },
+					{ type: "text", text: "One row." },
+				],
+			},
+			{ role: "user", parts: [{ type: "text", text: followUp }] },
+			{ role: "assistant", parts: [{ type: "text", text: "Still one row." }] },
+		],
+	});
+	expect(conversation.messages[1].parts[0]).toEqual({
+		type: "tool",
+		name: "run_query",
+		sql,
+		rowCount: 1,
+	});
+});
+
+it.each(["another connection", "another user"])(
+	"hides a conversation from %s in the chat, read, and delete routes",
+	async (scope) => {
+		const { app, configure, connect, cookie, path } = await fixture();
+		await configure();
+		textModel("Mine.");
+		const conversationId = await saveConversation(
+			await post(app, path, { message: "My question" }, cookie),
+		);
+		let otherCookie = cookie;
+		if (scope === "another user") {
+			const other = await signUp(app, credentials("other"));
+			assert(other.ok);
+			otherCookie = cookieFrom(other);
+			expect(
+				(
+					await send(
+						app,
+						"GET",
+						`${path}/conversations`,
+						undefined,
+						otherCookie,
+					)
+				).status,
+			).toBe(404);
+		}
+		const otherPath = `/api/connections/${await connect("Other", otherCookie)}/chat`;
+		const itemPath = `${otherPath}/conversations/${conversationId}`;
+		const calls = chatModel.mock.calls.length;
+		const attempted = await post(
+			app,
+			otherPath,
+			{ conversationId, message: "Hello" },
+			otherCookie,
+		);
+		expect(attempted.status).toBe(404);
+		expect(await attempted.json()).toEqual({ error: "Conversation not found" });
+		expect(chatModel.mock.calls).toHaveLength(calls);
+		expect(
+			(await send(app, "GET", itemPath, undefined, otherCookie)).status,
+		).toBe(404);
+		expect(
+			(await send(app, "DELETE", itemPath, undefined, otherCookie)).status,
+		).toBe(404);
+		expect(
+			(
+				await send(
+					app,
+					"GET",
+					`${path}/conversations/${conversationId}`,
+					undefined,
+					cookie,
+				)
+			).status,
+		).toBe(200);
+	},
+);
+
+it("lists conversations by latest activity and lets the owner delete one", async () => {
+	const { app, configure, cookie, path } = await fixture();
+	await configure();
+	const list = `${path}/conversations`;
+	expect((await send(app, "GET", list)).status).toBe(401);
+	const listMine = async () =>
+		(await send(app, "GET", list, undefined, cookie)).json();
+	expect(await listMine()).toEqual([]);
+
+	textModel("First answer");
+	const first = await saveConversation(
+		await post(app, path, { message: "a".repeat(100) }, cookie),
+	);
+	textModel("Second answer");
+	const second = await saveConversation(
+		await post(app, path, { message: "Another conversation" }, cookie),
+	);
+	expect(await listMine()).toMatchObject([
+		{ id: second, title: "Another conversation" },
+		{ id: first, title: "a".repeat(80) },
+	]);
+	textModel("First conversation, new answer");
+	await saveConversation(
+		await post(
+			app,
+			path,
+			{ conversationId: first, message: "Follow up" },
+			cookie,
+		),
+	);
+	expect(await listMine()).toMatchObject([{ id: first }, { id: second }]);
+
+	const item = `${list}/${first}`;
+	expect((await send(app, "DELETE", item, undefined, cookie)).status).toBe(204);
+	expect((await send(app, "GET", item, undefined, cookie)).status).toBe(404);
+	expect(await listMine()).toMatchObject([{ id: second }]);
+});
+
 it("requires the owner's LLM settings", async () => {
 	const { app, path, cookie } = await fixture();
 	const response = await post(
@@ -240,7 +445,8 @@ it.each([
 	{ message: "x".repeat(8_001) },
 	{ message: "   " },
 	{ message: "List item labels", messages: [] },
-])("rejects a message outside the one-turn request contract", async (body) => {
+	{ message: "List item labels", conversationId: "not-a-uuid" },
+])("rejects a body outside the chat request contract", async (body) => {
 	const { app, path, cookie } = await fixture();
 	expect((await post(app, path, body, cookie)).status).toBe(400);
 });
@@ -280,6 +486,28 @@ it("streams a safe tool error when the target refuses the query", async () => {
 	expect(JSON.stringify({ parts, calls: model.doStreamCalls })).not.toContain(
 		"private driver detail",
 	);
+	const list = await send(
+		app,
+		"GET",
+		`${path}/conversations`,
+		undefined,
+		cookie,
+	);
+	const [{ id: conversationId }] = await list.json();
+	const saved = await send(
+		app,
+		"GET",
+		`${path}/conversations/${conversationId}`,
+		undefined,
+		cookie,
+	);
+	const conversation = await saved.json();
+	expect(conversation.messages[1].parts[0]).toEqual({
+		type: "tool",
+		name: "run_query",
+		sql,
+		errorCode: "permission",
+	});
 });
 
 it("refuses model tool calls for a different connection of the same owner", async () => {

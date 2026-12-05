@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import {
+	copyFileSync,
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
 	rmSync,
 	statSync,
 	writeFileSync,
@@ -11,8 +13,18 @@ import { join } from "node:path";
 import Database from "better-sqlite3";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
-import { type MetadataDatabase, openDatabase } from "./index.ts";
-import { connection, session, user } from "./schema.ts";
+import {
+	type MetadataDatabase,
+	openDatabase,
+	openDatabaseForStartup,
+} from "./index.ts";
+import {
+	chatConversation,
+	chatMessage,
+	connection,
+	session,
+	user,
+} from "./schema.ts";
 
 const dirs: string[] = [];
 
@@ -135,6 +147,8 @@ describe("metadata database", () => {
 
 		expect(tableNames(db)).toEqual([
 			"account",
+			"chat_conversation",
+			"chat_message",
 			"connection",
 			"execution",
 			"jwks",
@@ -152,6 +166,87 @@ describe("metadata database", () => {
 		]);
 		expect(db.$client.name).toBe(join(dataDir, "dbvision.db"));
 		db.$client.close();
+	});
+
+	it("adds chat tables to a populated 0005 database at startup", async () => {
+		const dataDir = tempDir();
+		const migrations = tempDir();
+		mkdirSync(join(migrations, "meta"));
+		const journal: { entries: { idx: number; tag: string }[] } = JSON.parse(
+			readFileSync(
+				new URL("../../../drizzle/meta/_journal.json", import.meta.url),
+				"utf8",
+			),
+		);
+		const entries = journal.entries.filter(({ idx }) => idx <= 5);
+		for (const { tag } of entries)
+			copyFileSync(
+				new URL(`../../../drizzle/${tag}.sql`, import.meta.url),
+				join(migrations, `${tag}.sql`),
+			);
+		writeFileSync(
+			join(migrations, "meta", "_journal.json"),
+			JSON.stringify({ ...journal, entries }),
+		);
+
+		const previous = openDatabase(dataDir, migrations);
+		try {
+			addUser(previous, "ada");
+			addConnection(previous, "ada");
+			expect(tableNames(previous)).not.toContain("chat_conversation");
+		} finally {
+			previous.$client.close();
+		}
+
+		const current = await openDatabaseForStartup(dataDir);
+		try {
+			expect(userIds(current)).toEqual(["ada"]);
+			expect(connectionsOf(current, "ada")).toMatchObject([
+				{ name: "Notes", file: "notes.db" },
+			]);
+			expect(current.select().from(chatConversation).all()).toEqual([]);
+			expect(current.select().from(chatMessage).all()).toEqual([]);
+		} finally {
+			current.$client.close();
+		}
+	});
+
+	it("deletes conversations and messages when their connection is removed", () => {
+		const db = openDatabase(tempDir());
+		try {
+			addUser(db, "ada");
+			addConnection(db, "ada");
+			const [saved] = connectionsOf(db, "ada");
+			expect(saved).toBeDefined();
+			if (!saved) throw new Error("Missing connection fixture");
+			const now = new Date();
+			db.insert(chatConversation)
+				.values({
+					id: "conversation",
+					userId: "ada",
+					connectionId: saved.id,
+					title: "Question",
+					createdAt: now,
+					updatedAt: now,
+				})
+				.run();
+			db.insert(chatMessage)
+				.values({
+					id: "message",
+					conversationId: "conversation",
+					role: "user",
+					parts: [{ type: "text", text: "Question" }],
+					createdAt: now,
+				})
+				.run();
+
+			db.delete(connection).where(eq(connection.id, saved.id)).run();
+
+			expect(db.select().from(chatConversation).all()).toEqual([]);
+			expect(db.select().from(chatMessage).all()).toEqual([]);
+		} finally {
+			db.$client.close();
+		}
 	});
 
 	it("keeps a new data directory private to the server's user", () => {
