@@ -10,6 +10,10 @@ import { probeDriver } from "./connections/infrastructure/probe-driver.ts";
 import type { createSecretBox } from "./crypto/secret-box.ts";
 import type { MetadataDatabase } from "./db/index.ts";
 import { diagramRoutes } from "./diagram/http/routes.ts";
+import { llmSettingsRoutes } from "./llm/http/routes.ts";
+import { createCompatibleEndpoint } from "./llm/infrastructure/compatible-endpoint.ts";
+import { createDrizzleLlmSettings } from "./llm/infrastructure/drizzle-llm-settings.ts";
+import { testProvider } from "./llm/infrastructure/test-provider.ts";
 import { queryRoutes } from "./query/http/routes.ts";
 import {
 	auditedDriver,
@@ -33,6 +37,7 @@ export interface AppDeps {
 	secretBox: ReturnType<typeof createSecretBox>;
 	isSignUpOpen: () => Promise<boolean>;
 	executionHistoryCutoff?: () => Date;
+	allowPrivateLlmUrls?: boolean;
 	/** Engines a connection may use. Defaults to the engines that have a driver adapter. */
 	supportedEngines?: ConnectionCommandDeps["supportedEngines"];
 	/** Builds the driver of a target database. Defaults to the adapter of its engine. */
@@ -46,6 +51,7 @@ export function createApp({
 	secretBox,
 	isSignUpOpen,
 	executionHistoryCutoff = executionLogCutoff,
+	allowPrivateLlmUrls = false,
 	supportedEngines = availableEngines,
 	createDriver = createEngineDriver,
 }: AppDeps) {
@@ -68,6 +74,7 @@ export function createApp({
 		},
 	);
 	const structure = createStructureCache(drivers.open);
+	const compatibleEndpoint = createCompatibleEndpoint(allowPrivateLlmUrls);
 	return (
 		new Hono()
 			.get("/api/health", (c) => c.json({ status: "ok" }))
@@ -81,6 +88,16 @@ export function createApp({
 					readSqlHistory,
 					open: secretBox.open,
 					cutoff: executionHistoryCutoff,
+				}),
+			)
+			.route(
+				"/api/llm-settings",
+				llmSettingsRoutes({
+					repository: createDrizzleLlmSettings(db),
+					seal: secretBox.seal,
+					validateCompatibleUrl: compatibleEndpoint.validate,
+					testProvider: (settings) =>
+						testProvider(secretBox, compatibleEndpoint.fetch, settings),
 				}),
 			)
 			.route("/api/engines", engineRoutes({ supportedEngines }))

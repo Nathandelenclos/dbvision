@@ -21,6 +21,10 @@
 		"prepare": "lefthook install"
 	},
 	"dependencies": {
+		"@ai-sdk/anthropic": "4.0.114",
+		"@ai-sdk/mistral": "4.0.94",
+		"@ai-sdk/openai": "4.0.129",
+		"@ai-sdk/openai-compatible": "3.0.99",
 		"@codemirror/lang-sql": "^6.10.0",
 		"@codemirror/lint": "^6.9.8",
 		"@codemirror/state": "^6.7.6",
@@ -32,6 +36,7 @@
 		"@tanstack/react-table": "^8.21.3",
 		"@tanstack/react-virtual": "^3.14.32",
 		"@xyflow/react": "^12.12.1",
+		"ai": "7.1.0",
 		"better-auth": "^1.7.29",
 		"better-sqlite3": "^13.2.0",
 		"class-variance-authority": "^0.7.1",

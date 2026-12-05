@@ -137,6 +137,7 @@ describe("metadata database", () => {
 			"account",
 			"connection",
 			"execution",
+			"llm_settings",
 			"session",
 			"user",
 			"verification",

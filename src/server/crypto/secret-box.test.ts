@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { llmKeyAssociatedData } from "./llm-key-context.ts";
 import { createSecretBox, type SealedSecret } from "./secret-box.ts";
 
 const box = createSecretBox(randomBytes(32));
@@ -69,6 +70,36 @@ describe("secret box", () => {
 		expect(rotating.open(currentBox.seal(value)) === value).toBe(true);
 		expect(currentBox.open(sealed) === value).toBe(true);
 		expect(() => previousBox.open(sealed)).toThrow();
+	});
+
+	it("authenticates the associated data with either key", () => {
+		const previous = randomBytes(32);
+		const rotating = createSecretBox(randomBytes(32), previous);
+		const aad = Buffer.from("owner:provider");
+		for (const source of [rotating, createSecretBox(previous)]) {
+			const sealed = source.seal("test-key-not-real", aad);
+
+			expect(rotating.open(sealed, aad)).toBe("test-key-not-real");
+			expect(() => rotating.open(sealed)).toThrow();
+			expect(() => rotating.open(sealed, Buffer.from("wrong"))).toThrow();
+		}
+		expect(() => rotating.open(rotating.seal("no AAD"), aad)).toThrow();
+	});
+
+	it("encodes the LLM key context without ambiguity between its parts", () => {
+		const contexts = [
+			llmKeyAssociatedData("ab", "c"),
+			llmKeyAssociatedData("a", "bc"),
+			llmKeyAssociatedData("a", 'b","c'),
+			llmKeyAssociatedData('a","b', "c"),
+		];
+		expect(new Set(contexts.map((context) => context.toString())).size).toBe(
+			contexts.length,
+		);
+		const sealed = box.seal("test-key-not-real", contexts[0]);
+		for (const context of contexts.slice(1)) {
+			expect(() => box.open(sealed, context)).toThrow();
+		}
 	});
 
 	it("rejects a value from a third key during rotation", () => {
