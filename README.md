@@ -25,6 +25,8 @@ Keep the SQLite target directory writable only by trusted accounts. Target datab
 
 Testing or using a connection makes the server open a network connection to the host and port a signed-in user entered, including hosts on the server's private network. DBVision has no host allowlist yet: give accounts only to people you trust with that access, or restrict the outbound traffic of the server.
 
+For PostgreSQL connections, use a [dedicated read-only role](docs/guides/postgresql-read-only-role.md).
+
 ## Documentation
 
 - [Contributing](CONTRIBUTING.md)
