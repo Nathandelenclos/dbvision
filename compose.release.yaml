@@ -1,0 +1,17 @@
+services:
+  dbvision:
+    image: ghcr.io/nathandelenclos/dbvision:0.1.0
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - dbvision-data:/data
+    environment:
+      - DBVISION_MASTER_KEY
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  dbvision-data:

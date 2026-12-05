@@ -1,0 +1,163 @@
+name: Release
+
+on:
+  workflow_call:
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: dbvision-release
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/nathandelenclos/dbvision
+
+jobs:
+  plan:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'Nathandelenclos/dbvision' && vars.RELEASES_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      files: ${{ steps.files.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4.9.1
+        with:
+          args: --unreleased
+        env:
+          OUTPUT: ${{ runner.temp }}/release-preview.md
+      - name: Determine the release version
+        id: version
+        run: |
+          newer_tags=$(git tag --no-merged HEAD --list)
+          if grep -Ex '[0-9]+\.[0-9]+\.[0-9]+' <<< "$newer_tags"; then
+            echo '::notice::A newer commit has already been released.'
+            exit 0
+          fi
+          cliff="$RUNNER_TEMP/git-cliff/bin/git-cliff"
+          "$cliff" --unreleased --context --output "$RUNNER_TEMP/release-context.json"
+          commits=$(jq '[.[].commits[]] | length' "$RUNNER_TEMP/release-context.json")
+          if [[ $commits == 0 ]]; then
+            echo '::notice::No releasable commits.'
+            exit 0
+          fi
+
+          version=$("$cliff" --unreleased --bumped-version)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          mkdir "$RUNNER_TEMP/release"
+          "$cliff" --unreleased --tag "$version" --output "$RUNNER_TEMP/release/release-notes.md"
+          cp compose.release.yaml "$RUNNER_TEMP/release/compose.yaml"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.version.outputs.version != ''
+        id: files
+        with:
+          name: release-files-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+
+  image:
+    needs: plan
+    if: needs.plan.outputs.version != ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/image.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+
+  publish-image:
+    needs: [plan, image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      DIGEST: ${{ needs.image.outputs.digest }}
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.image.outputs.artifact-id }}
+          path: ${{ runner.temp }}
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Push the verified OCI archive by digest
+        run: |
+          [[ $DIGEST =~ ^sha256:[0-9a-f]{64}$ ]]
+          archive="oci-archive:$RUNNER_TEMP/dbvision.oci.tar"
+          raw=$(skopeo inspect --raw "$archive" | sha256sum)
+          test "sha256:${raw%% *}" = "$DIGEST"
+          skopeo copy --all --preserve-digests "$archive" "docker://$IMAGE@$DIGEST"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ env.DIGEST }}
+          push-to-registry: true
+          create-storage-record: false
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign and verify the image
+        run: |
+          cosign sign --yes "$IMAGE@$DIGEST"
+          cosign verify "$IMAGE@$DIGEST" \
+            --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/.github/workflows/release.yml@refs/heads/main" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
+      - name: Check that the release image is public
+        run: |
+          if ! skopeo inspect --raw --no-creds "docker://$IMAGE@$DIGEST" >/dev/null; then
+            echo '::error::The image must be readable anonymously. For the first release, set the GHCR package visibility to Public and rerun failed jobs.'
+            exit 1
+          fi
+      - name: Publish version tags
+        run: |
+          tags=$(skopeo list-tags "docker://$IMAGE")
+          tagged=$(jq -r --arg version "$VERSION" '.Tags // [] | index($version) != null' <<< "$tags")
+          if [[ $tagged == true ]]; then
+            raw=$(skopeo inspect --raw "docker://$IMAGE:$VERSION" | sha256sum)
+            if [[ "sha256:${raw%% *}" != "$DIGEST" ]]; then
+              echo "::error::Version $VERSION already points to a different digest."
+              exit 1
+            fi
+          fi
+          for tag in "$VERSION" "${VERSION%.*}" "${VERSION%%.*}" latest; do
+            skopeo copy --all --preserve-digests "docker://$IMAGE@$DIGEST" "docker://$IMAGE:$tag"
+          done
+
+  publish-release:
+    needs: [plan, image, publish-image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      DIGEST: ${{ needs.image.outputs.digest }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.plan.outputs.files }}
+          path: ${{ runner.temp }}/release
+      - name: Create the GitHub Release
+        working-directory: ${{ runner.temp }}/release
+        run: |
+          sed -i.bak "s|^    image: .*|    image: $IMAGE:$VERSION@$DIGEST|" compose.yaml
+          grep -Fx "    image: $IMAGE:$VERSION@$DIGEST" compose.yaml
+          gh release create "$VERSION" compose.yaml \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "$VERSION" --notes-file release-notes.md

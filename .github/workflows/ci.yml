@@ -9,8 +9,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push must not interrupt a release that already passed the gate.
+  group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changes:
@@ -104,3 +105,13 @@ jobs:
               *) exit 1 ;;
             esac
           done
+
+  release:
+    needs: gate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'Nathandelenclos/dbvision' && vars.RELEASES_ENABLED == 'true'
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/release.yml
