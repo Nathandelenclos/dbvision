@@ -21,6 +21,7 @@ export interface ChatMessage {
 	id: string;
 	role: "user" | "assistant";
 	parts: ChatPart[];
+	unreadable?: true;
 }
 
 export interface ConversationSummary {

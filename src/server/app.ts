@@ -193,7 +193,7 @@ export function createApp({
 				chatRoutes({
 					findConnection: views.get,
 					connections: toolConnections,
-					conversations: createDrizzleConversationRepository(db),
+					conversations: createDrizzleConversationRepository(db, secretBox),
 					createId: randomUUID,
 					getAnswer: (userId) => {
 						const model = modelFor(userId);

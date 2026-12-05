@@ -9,6 +9,7 @@ import {
 import { MockLanguageModelV4 } from "ai/test";
 import { assert, beforeEach, expect, it, vi } from "vitest";
 import { createSecretBox } from "../../crypto/secret-box.ts";
+import { openDatabase } from "../../db/index.ts";
 import {
 	DriverError,
 	type ResultSet,
@@ -330,6 +331,123 @@ it("replays sanitized history after a reload and saves each turn once in order",
 		sql,
 		rowCount: 1,
 	});
+});
+
+it("keeps conversation titles, message text, and query SQL encrypted in SQLite", async () => {
+	const { app, configure, cookie, dataDir, id, path } = await fixture();
+	await configure();
+	queryModel(id);
+	const question = "List item labels";
+	const conversationId = await saveConversation(
+		await post(app, path, { message: question }, cookie),
+	);
+
+	const db = openDatabase(dataDir).$client;
+	try {
+		const conversation = db
+			.prepare<[string], { title: string }>(
+				"SELECT title FROM chat_conversation WHERE id = ?",
+			)
+			.get(conversationId);
+		const messages = db
+			.prepare<[string], { parts: string }>(
+				"SELECT parts FROM chat_message WHERE conversation_id = ?",
+			)
+			.all(conversationId);
+		expect(conversation?.title).toMatch(/^v1\./);
+		expect(conversation?.title).not.toContain(question);
+		expect(messages).toHaveLength(2);
+		for (const { parts } of messages) {
+			expect(parts).toMatch(/^v1\./);
+			expect(parts).not.toContain(question);
+			expect(parts).not.toContain("One row.");
+			expect(parts).not.toContain(sql);
+		}
+	} finally {
+		db.close();
+	}
+});
+
+it("keeps a conversation accessible when encrypted values are copied from other rows", async () => {
+	const { app, configure, cookie, dataDir, path } = await fixture();
+	await configure();
+	textModel("First answer");
+	const conversationId = await saveConversation(
+		await post(app, path, { message: "First question" }, cookie),
+	);
+	textModel("Second answer");
+	const otherId = await saveConversation(
+		await post(app, path, { message: "Second question" }, cookie),
+	);
+
+	const db = openDatabase(dataDir).$client;
+	try {
+		db.prepare(
+			"UPDATE chat_conversation SET title = (SELECT title FROM chat_conversation WHERE id = ?) WHERE id = ?",
+		).run(otherId, conversationId);
+		db.prepare(
+			"UPDATE chat_message SET parts = (SELECT parts FROM chat_message WHERE conversation_id = ? AND role = 'assistant') WHERE conversation_id = ? AND role = 'assistant'",
+		).run(otherId, conversationId);
+	} finally {
+		db.close();
+	}
+
+	const list = await send(
+		app,
+		"GET",
+		`${path}/conversations`,
+		undefined,
+		cookie,
+	);
+	expect(list.status).toBe(200);
+	const conversations = await list.json();
+	expect(conversations).toHaveLength(2);
+	expect(conversations).toContainEqual(
+		expect.objectContaining({ id: otherId, title: "Second question" }),
+	);
+	expect(conversations).toContainEqual(
+		expect.objectContaining({
+			id: conversationId,
+			title: "Unreadable conversation",
+		}),
+	);
+	const detailPath = `${path}/conversations/${conversationId}`;
+	const detail = await send(app, "GET", detailPath, undefined, cookie);
+	expect(detail.status).toBe(200);
+	expect(await detail.json()).toMatchObject({
+		title: "Unreadable conversation",
+		messages: [
+			{ role: "user", parts: [{ type: "text", text: "First question" }] },
+			{ role: "assistant", parts: [], unreadable: true },
+		],
+	});
+
+	const model = textModel("Follow-up answer");
+	await saveConversation(
+		await post(
+			app,
+			path,
+			{ conversationId, message: "Follow-up question" },
+			cookie,
+		),
+	);
+	const [call] = model.doStreamCalls;
+	expect(call?.prompt.map(({ role }) => role)).toEqual([
+		"system",
+		"user",
+		"user",
+	]);
+	const prompt = JSON.stringify(call?.prompt);
+	expect(prompt).toContain("First question");
+	expect(prompt).toContain("Follow-up question");
+	expect(prompt).not.toContain("Second answer");
+
+	expect(
+		(await send(app, "DELETE", detailPath, undefined, cookie)).status,
+	).toBe(204);
+	expect((await send(app, "GET", detailPath, undefined, cookie)).status).toBe(
+		404,
+	);
 });
 
 it.each(["another connection", "another user"])(

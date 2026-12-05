@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, assert, expect, it } from "vitest";
+import { createDrizzleConversationRepository } from "../chat/infrastructure/drizzle-conversation-repository.ts";
 import { openDatabase } from "../db/index.ts";
 import { connection, execution, llmSettings, user } from "../db/schema.ts";
 import { newDataDir, newSecret } from "../testing/app.ts";
@@ -104,6 +105,75 @@ it("re-seals an LLM key under its user and provider with the current master key"
 	expect(() =>
 		box.open(row.apiKey, llmKeyAssociatedData("owner", "mistral")),
 	).toThrow();
+});
+
+it("keeps chat history readable with only the new key and skips unreadable history", async () => {
+	const db = database();
+	const previous = randomBytes(32);
+	const current = randomBytes(32);
+	const scope = {
+		userId: "owner",
+		connectionId: "connection-1",
+		conversationId: "conversation-1",
+	};
+	db.insert(connection)
+		.values({
+			id: scope.connectionId,
+			userId: scope.userId,
+			name: "Connection",
+			engine: "postgres",
+		})
+		.run();
+	const oldHistory = createDrizzleConversationRepository(
+		db,
+		createSecretBox(previous),
+	);
+	const message = {
+		id: "message-1",
+		role: "user" as const,
+		parts: [{ type: "text" as const, text: "Show the data" }],
+	};
+	await oldHistory.create(scope, "Show the data");
+	await oldHistory.appendTurn(scope, [message]);
+
+	const lostScope = { ...scope, conversationId: "conversation-2" };
+	const lostHistory = createDrizzleConversationRepository(
+		db,
+		createSecretBox(randomBytes(32)),
+	);
+	await lostHistory.create(lostScope, "Lost title");
+	await lostHistory.appendTurn(lostScope, [{ ...message, id: "message-2" }]);
+	const readTitle = db.$client.prepare<[string], { title: string }>(
+		"SELECT title FROM chat_conversation WHERE id = ?",
+	);
+	const readParts = db.$client.prepare<[string], { parts: string }>(
+		"SELECT parts FROM chat_message WHERE id = ?",
+	);
+	const lostTitle = readTitle.get(lostScope.conversationId);
+	const lostParts = readParts.get("message-2");
+	assert(lostTitle && lostParts);
+
+	expect(resealSecrets(db.$client, createSecretBox(current, previous))).toEqual(
+		{
+			resealed: 2,
+			skipped: 2,
+		},
+	);
+
+	const currentHistory = createDrizzleConversationRepository(
+		db,
+		createSecretBox(current),
+	);
+	expect(await currentHistory.find(scope)).toMatchObject({
+		title: "Show the data",
+		messages: [message],
+	});
+	expect(await oldHistory.find(scope)).toMatchObject({
+		title: "Unreadable conversation",
+		messages: [{ id: message.id, parts: [], unreadable: true }],
+	});
+	expect(readTitle.get(lostScope.conversationId)).toEqual(lostTitle);
+	expect(readParts.get("message-2")).toEqual(lostParts);
 });
 
 it("rolls back earlier writes when an LLM key cannot be opened", () => {

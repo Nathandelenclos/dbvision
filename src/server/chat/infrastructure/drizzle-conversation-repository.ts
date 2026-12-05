@@ -1,9 +1,13 @@
 import { and, desc, eq } from "drizzle-orm";
+import { rowAssociatedData } from "../../crypto/row-context.ts";
+import type { createSecretBox, SealedSecret } from "../../crypto/secret-box.ts";
 import type { MetadataDatabase } from "../../db/index.ts";
 import { chatConversation, chatMessage } from "../../db/schema.ts";
 import type {
+	ChatMessage,
 	ConnectionScope,
 	ConversationScope,
+	ConversationSummary,
 } from "../domain/conversation.ts";
 import type { ConversationRepository } from "../domain/conversation-repository.ts";
 
@@ -30,7 +34,27 @@ function conversationFilter(scope: ConversationScope) {
 
 export function createDrizzleConversationRepository(
 	db: MetadataDatabase,
+	box: ReturnType<typeof createSecretBox>,
 ): ConversationRepository {
+	function openSummary({
+		title,
+		...conversation
+	}: Omit<ConversationSummary, "title"> & {
+		title: SealedSecret;
+	}): ConversationSummary {
+		try {
+			return {
+				...conversation,
+				title: box.open(
+					title,
+					rowAssociatedData("chat_conversation", "title", conversation.id),
+				),
+			};
+		} catch {
+			return { ...conversation, title: "Unreadable conversation" };
+		}
+	}
+
 	return {
 		async list(scope) {
 			return db
@@ -38,7 +62,8 @@ export function createDrizzleConversationRepository(
 				.from(chatConversation)
 				.where(connectionFilter(scope))
 				.orderBy(desc(chatConversation.updatedAt), desc(chatConversation.id))
-				.all();
+				.all()
+				.map(openSummary);
 		},
 		async find(scope) {
 			const conversation = db
@@ -56,8 +81,19 @@ export function createDrizzleConversationRepository(
 				.from(chatMessage)
 				.where(eq(chatMessage.conversationId, conversation.id))
 				.orderBy(chatMessage.createdAt)
-				.all();
-			return { ...conversation, messages };
+				.all()
+				.map(({ parts, ...message }): ChatMessage => {
+					try {
+						const json = box.open(
+							parts,
+							rowAssociatedData("chat_message", "parts", message.id),
+						);
+						return { ...message, parts: JSON.parse(json) };
+					} catch {
+						return { ...message, parts: [], unreadable: true };
+					}
+				});
+			return { ...openSummary(conversation), messages };
 		},
 		async create({ userId, connectionId, conversationId }, title) {
 			const now = new Date();
@@ -66,7 +102,10 @@ export function createDrizzleConversationRepository(
 					id: conversationId,
 					userId,
 					connectionId,
-					title,
+					title: box.seal(
+						title,
+						rowAssociatedData("chat_conversation", "title", conversationId),
+					),
 					createdAt: now,
 					updatedAt: now,
 				})
@@ -91,8 +130,13 @@ export function createDrizzleConversationRepository(
 					const messages = assistant ? [user, assistant] : [user];
 					tx.insert(chatMessage)
 						.values(
-							messages.map((message, offset) => ({
-								...message,
+							messages.map(({ id, role, parts }, offset) => ({
+								id,
+								role,
+								parts: box.seal(
+									JSON.stringify(parts),
+									rowAssociatedData("chat_message", "parts", id),
+								),
 								conversationId: scope.conversationId,
 								createdAt: new Date(first + offset),
 							})),
