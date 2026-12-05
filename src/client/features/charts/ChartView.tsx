@@ -29,6 +29,9 @@ type ChartOption = Extract<
 	{ kind: "chart" }
 >["option"];
 
+const chartHeight = (large: boolean) =>
+	large ? "h-[min(70dvh,48rem)]" : "h-64";
+
 function ChartCanvas({
 	option,
 	dark,
@@ -67,7 +70,12 @@ function ChartCanvas({
 	);
 }
 
-export default function ChartView({ spec, data }: ChartProps) {
+export default function ChartView({
+	spec,
+	data,
+	expandable = true,
+	large = false,
+}: ChartProps) {
 	const descriptionId = useId();
 	const dialog = useRef<HTMLDialogElement>(null);
 	const trigger = useRef<HTMLButtonElement>(null);
@@ -98,7 +106,7 @@ export default function ChartView({ spec, data }: ChartProps) {
 	return (
 		<div className="space-y-2">
 			{chart.kind === "kpi" ? (
-				<p className="grid h-64 content-center gap-1 px-3">
+				<p className={`grid ${chartHeight(large)} content-center gap-1 px-3`}>
 					<span className="text-3xl font-semibold tabular-nums">
 						{chart.value?.toLocaleString() ?? "No value"}
 					</span>
@@ -118,50 +126,54 @@ export default function ChartView({ spec, data }: ChartProps) {
 						dark={dark}
 						title={spec.title}
 						descriptionId={descriptionId}
-						className="h-64 w-full"
+						className={`${chartHeight(large)} w-full`}
 					/>
-					<Button
-						ref={trigger}
-						type="button"
-						variant="outline"
-						size="sm"
-						onClick={() => {
-							dialog.current?.showModal();
-							setExpanded(true);
-						}}
-					>
-						View full-size chart
-					</Button>
-					<dialog
-						ref={dialog}
-						aria-label={spec.title}
-						className="m-auto w-[calc(100%_-_2rem)] max-w-6xl rounded-lg border bg-background p-4 text-foreground backdrop:bg-black/50"
-						onClose={() => {
-							setExpanded(false);
-							trigger.current?.focus();
-						}}
-					>
-						<div className="mb-2 flex items-center justify-between gap-3">
-							<p className="wrap-anywhere font-semibold">{spec.title}</p>
+					{expandable && (
+						<>
 							<Button
+								ref={trigger}
 								type="button"
 								variant="outline"
 								size="sm"
-								onClick={() => dialog.current?.close()}
+								onClick={() => {
+									dialog.current?.showModal();
+									setExpanded(true);
+								}}
 							>
-								Close full-size chart
+								View full-size chart
 							</Button>
-						</div>
-						{expanded && (
-							<ChartCanvas
-								option={chart.option}
-								dark={dark}
-								title={spec.title}
-								descriptionId={descriptionId}
-								className="h-[min(70dvh,48rem)] w-full"
-							/>
-						)}
-					</dialog>
+							<dialog
+								ref={dialog}
+								aria-label={spec.title}
+								className="m-auto w-[calc(100%_-_2rem)] max-w-6xl rounded-lg border bg-background p-4 text-foreground backdrop:bg-black/50"
+								onClose={() => {
+									setExpanded(false);
+									trigger.current?.focus();
+								}}
+							>
+								<div className="mb-2 flex items-center justify-between gap-3">
+									<p className="wrap-anywhere font-semibold">{spec.title}</p>
+									<Button
+										type="button"
+										variant="outline"
+										size="sm"
+										onClick={() => dialog.current?.close()}
+									>
+										Close full-size chart
+									</Button>
+								</div>
+								{expanded && (
+									<ChartCanvas
+										option={chart.option}
+										dark={dark}
+										title={spec.title}
+										descriptionId={descriptionId}
+										className="h-[min(70dvh,48rem)] w-full"
+									/>
+								)}
+							</dialog>
+						</>
+					)}
 				</>
 			)}
 		</div>

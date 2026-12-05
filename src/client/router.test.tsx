@@ -520,6 +520,47 @@ describe("table detail", () => {
 		]);
 	});
 
+	it("suggests charts for the table of the Data tab", async () => {
+		serveData(() =>
+			Response.json({
+				columns: resultColumns,
+				rows: [[1, "10"]],
+				hasMore: false,
+			}),
+		);
+		const serve = fetchMock.getMockImplementation();
+		fetchMock.mockImplementation(async (url: string, options: RequestInit) =>
+			url.endsWith("/charts/suggest")
+				? Response.json({
+						suggestions: [],
+						result: {
+							columns: resultColumns,
+							rows: [],
+							truncated: false,
+							durationMs: 1,
+						},
+						refreshed: false,
+						explanation: "The table has no rows to chart.",
+					})
+				: serve?.(url, options),
+		);
+		visit(path, { session: ada });
+		fireEvent.click(await screen.findByRole("link", { name: "Data" }));
+		await screen.findByRole("grid");
+		fireEvent.click(screen.getByRole("button", { name: "Suggest charts" }));
+
+		expect(
+			await screen.findByText("The table has no rows to chart."),
+		).toBeDefined();
+		const [url, options] =
+			fetchMock.mock.calls.find(([url]) => url.endsWith("/charts/suggest")) ??
+			[];
+		expect(url).toBe("/api/connections/reporting/charts/suggest");
+		expect(JSON.parse(options.body)).toEqual({
+			source: { type: "table", schema: "sales data", name: "items/2026" },
+		});
+	});
+
 	it("loads the next offset once, reports a failed page, and retries that offset", async () => {
 		vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(160);
 		let finishPage!: (response: Response) => void;

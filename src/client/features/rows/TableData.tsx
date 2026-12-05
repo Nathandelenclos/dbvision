@@ -8,6 +8,7 @@ import type {
 import { Button } from "../../components/ui/button.tsx";
 import { driverErrorLabel } from "../../lib/driver-request-error.ts";
 import { RequestError } from "../../lib/request-error.ts";
+import { ChartSuggestions } from "../charts/index.ts";
 import { maxQueryEntries, rowsQuery } from "./api.ts";
 import { FilterBar } from "./FilterBar.tsx";
 import { ResultGrid } from "./ResultGrid.tsx";
@@ -112,6 +113,11 @@ export function TableData({
 					</>
 				)}
 			</div>
+			<ChartSuggestions
+				key={`${target.schema}.${target.table}`}
+				connectionId={target.connectionId}
+				source={{ type: "table", schema: target.schema, name: target.table }}
+			/>
 		</section>
 	);
 }

@@ -31,6 +31,8 @@ const runQuery =
 	vi.fn<(options: RequestInit) => Response | Promise<Response>>();
 const generateQuery =
 	vi.fn<(options: RequestInit) => Response | Promise<Response>>();
+const suggestCharts =
+	vi.fn<(options: RequestInit) => Response | Promise<Response>>();
 
 beforeEach(() => {
 	vi.stubGlobal("scrollTo", vi.fn());
@@ -40,6 +42,14 @@ beforeEach(() => {
 		Object.assign(createRange(), { getClientRects: () => [] }),
 	);
 	runQuery.mockImplementation(() => Response.json(result));
+	suggestCharts.mockImplementation(() =>
+		Response.json({
+			suggestions: [],
+			result,
+			refreshed: true,
+			explanation: "Nothing to chart.",
+		}),
+	);
 	fetchMock.mockImplementation(async (url: string, options: RequestInit) => {
 		if (url.endsWith("/reporting") || url.endsWith("/archive"))
 			return Response.json({ engine: "postgres" });
@@ -48,6 +58,7 @@ beforeEach(() => {
 			return Response.json({ "public.items": ["id"] });
 		if (url.endsWith("/query")) return runQuery(options);
 		if (url.endsWith("/sql/generate")) return generateQuery(options);
+		if (url.endsWith("/charts/suggest")) return suggestCharts(options);
 		if (url.startsWith("/api/executions?"))
 			return Response.json({ entries: [], nextCursor: null });
 		return new Response(null, { status: 404 });
@@ -437,4 +448,52 @@ it("lists history and loads complete SQL into the editor without running it", as
 	fireEvent.click(load);
 	expect(editor.textContent).toBe("SELECT '<id>'");
 	expect(runQuery).not.toHaveBeenCalled();
+});
+
+it("suggests charts for the last successful statement, not for edits or failed runs", async () => {
+	const { run, view } = await openEditor();
+	expect(screen.queryByRole("button", { name: "Suggest charts" })).toBeNull();
+	fireEvent.change(screen.getByLabelText("Row limit"), {
+		target: { value: "25" },
+	});
+	fireEvent.change(screen.getByLabelText("Timeout (ms)"), {
+		target: { value: "2000" },
+	});
+	fireEvent.click(run);
+	const suggest = await screen.findByRole("button", { name: "Suggest charts" });
+
+	// An edit that was never run does not change the source.
+	act(() =>
+		view.dispatch({
+			changes: { from: 0, to: view.state.doc.length, insert: "select 2" },
+		}),
+	);
+	fireEvent.click(suggest);
+	expect(await screen.findByText("Nothing to chart.")).toBeDefined();
+	expect(screen.getByText(/The query was run again/)).toBeDefined();
+	expect(JSON.parse(String(suggestCharts.mock.lastCall?.[0].body))).toEqual({
+		source: { type: "query", sql: statement, maxRows: 25, timeoutMs: 2000 },
+	});
+
+	// A failed run replaces the result: nothing is left to suggest from.
+	runQuery.mockImplementation(() =>
+		Response.json({ error: { code: "syntax" } }, { status: 400 }),
+	);
+	fireEvent.click(run);
+	await screen.findByRole("alert");
+	expect(screen.queryByRole("button", { name: "Suggest charts" })).toBeNull();
+	expect(screen.queryByText("Nothing to chart.")).toBeNull();
+});
+
+it("drops the suggestions of a result that a new run replaced", async () => {
+	const { run } = await openEditor();
+	fireEvent.click(run);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Suggest charts" }),
+	);
+	await screen.findByText("Nothing to chart.");
+	fireEvent.click(run);
+	await waitFor(() => expect(runQuery).toHaveBeenCalledTimes(2));
+	await screen.findByRole("button", { name: "Suggest charts" });
+	expect(screen.queryByText("Nothing to chart.")).toBeNull();
 });

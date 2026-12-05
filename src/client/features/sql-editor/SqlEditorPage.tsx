@@ -8,6 +8,7 @@ import {
 	driverErrorLabel,
 } from "../../lib/driver-request-error.ts";
 import { RequestError } from "../../lib/request-error.ts";
+import { ChartSuggestions } from "../charts/index.ts";
 import { connectionQuery } from "../connections/index.ts";
 import { AiSettingsRequired } from "../llm/index.ts";
 import { ResultGrid } from "../rows/index.ts";
@@ -240,6 +241,14 @@ export function SqlEditorPage({
 				)}
 			</div>
 			{result && <ResultGrid columns={result.columns} rows={result.rows} />}
+			{result && execution.variables && (
+				<ChartSuggestions
+					// A new run replaces the displayed result, so its suggestions go too.
+					key={execution.submittedAt}
+					connectionId={connectionId}
+					source={{ type: "query", ...execution.variables }}
+				/>
+			)}
 			{connection.data && (
 				<SqlHistoryPanel
 					userId={userId}
