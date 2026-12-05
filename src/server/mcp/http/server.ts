@@ -10,6 +10,7 @@ import {
 	type ToolContext,
 	toolCatalog,
 } from "../../tools/application/index.ts";
+import { restrictToConnections } from "../application/restrict-to-connections.ts";
 
 const identity: { name: string; version?: string } = manifest;
 const toolExecutionFailure = {
@@ -23,14 +24,19 @@ export function createMcpServerHandler(
 ) {
 	const handler = createMcpHandler(
 		({ authInfo }) => {
-			const userId = authInfo?.extra?.userId;
-			if (!authInfo || typeof userId !== "string")
+			const { userId, connectionIds } = authInfo?.extra ?? {};
+			if (
+				!authInfo ||
+				typeof userId !== "string" ||
+				!Array.isArray(connectionIds) ||
+				!connectionIds.every((id) => typeof id === "string")
+			)
 				throw new Error("Missing verified MCP identity");
 			const context: ToolContext = {
 				userId,
 				clientId: authInfo.clientId,
 				origin: "mcp",
-				connections,
+				connections: restrictToConnections(connections, connectionIds),
 			};
 			const server = new McpServer(
 				{ name: identity.name, version: identity.version ?? "0.0.0" },

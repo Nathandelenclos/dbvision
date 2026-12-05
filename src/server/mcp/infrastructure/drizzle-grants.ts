@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, or } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, or } from "drizzle-orm";
 import type { MetadataDatabase } from "../../db/index.ts";
 import {
 	connection,
@@ -30,8 +30,23 @@ function forClient(
 	);
 }
 
-export function createDrizzleGrants(db: MetadataDatabase): GrantRepository {
+export function createDrizzleGrants(
+	db: Pick<
+		MetadataDatabase,
+		"select" | "insert" | "update" | "delete" | "transaction"
+	>,
+): GrantRepository {
 	return {
+		hasGrant(userId, clientId) {
+			return (
+				db
+					.select({ userId: mcpGrant.userId })
+					.from(mcpGrant)
+					.where(forClient(mcpGrant, { userId, clientId }))
+					.get() !== undefined
+			);
+		},
+
 		list(userId) {
 			const consent = db
 				.select({ id: oauthConsent.id })
@@ -101,17 +116,41 @@ export function createDrizzleGrants(db: MetadataDatabase): GrantRepository {
 			return [...clients.values()];
 		},
 
+		resolveGrant(scope) {
+			const rows = db
+				.select({ id: mcpGrantConnection.connectionId })
+				.from(mcpGrant)
+				.leftJoin(
+					mcpGrantConnection,
+					and(
+						eq(mcpGrantConnection.userId, mcpGrant.userId),
+						eq(mcpGrantConnection.clientId, mcpGrant.clientId),
+					),
+				)
+				.where(forClient(mcpGrant, scope))
+				.all();
+			if (rows.length === 0) return undefined;
+			return rows.flatMap(({ id }) => (id === null ? [] : [id]));
+		},
+
+		recordUse(scope, now) {
+			db.update(mcpGrant)
+				.set({ lastUsedAt: now })
+				.where(
+					and(
+						forClient(mcpGrant, scope),
+						or(
+							isNull(mcpGrant.lastUsedAt),
+							lt(mcpGrant.lastUsedAt, new Date(now.getTime() - 60_000)),
+						),
+					),
+				)
+				.run();
+		},
+
 		replaceConnections(scope, connectionIds, createdAt) {
-			return db.transaction(
+			db.transaction(
 				(tx) => {
-					if (
-						!tx
-							.select({ id: oauthClient.id })
-							.from(oauthClient)
-							.where(eq(oauthClient.clientId, scope.clientId))
-							.get()
-					)
-						return { ok: false, error: "client-not-found" };
 					tx.insert(mcpGrant)
 						.values({ ...scope, createdAt })
 						.onConflictDoNothing()
@@ -124,7 +163,6 @@ export function createDrizzleGrants(db: MetadataDatabase): GrantRepository {
 							connectionIds.map((connectionId) => ({ ...scope, connectionId })),
 						)
 						.run();
-					return { ok: true };
 				},
 				{ behavior: "immediate" },
 			);

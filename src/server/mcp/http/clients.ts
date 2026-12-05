@@ -7,16 +7,23 @@ import { z } from "zod";
 import type { Auth, SessionVariables } from "../../auth/auth.ts";
 import type { ConnectionViews } from "../../connections/application/index.ts";
 import {
+	type GrantDecision,
 	grantAccess,
 	revokeClient,
 } from "../application/commands/client-access.ts";
 import type { GrantRepository } from "../application/grant-repository.ts";
 import { listClients } from "../application/queries/list-clients.ts";
+import type { ClientGrantScope } from "../domain/client-grant.ts";
 
 // Indexed by every refusal, so a new variant fails typecheck until mapped.
 const refusals = {
-	"client-not-found": "Client not found",
-	"connection-not-found": "Connection not found",
+	"client-not-found": { message: "Client not found", status: 404 },
+	"connection-not-found": { message: "Connection not found", status: 404 },
+	"consent-failed": { message: "Could not authorize the client", status: 400 },
+	"consent-changed": {
+		message: "This consent request is no longer current",
+		status: 409,
+	},
 } as const;
 
 const grantSchema = z.strictObject({
@@ -29,7 +36,12 @@ export function mcpClientRoutes(
 	deps: {
 		grants: GrantRepository;
 		connections: ConnectionViews;
-		now: () => Date;
+		completeConsent: (
+			scope: ClientGrantScope,
+			connectionIds: readonly string[],
+			oauthQuery: string,
+			request: Request,
+		) => Promise<GrantDecision>;
 	},
 ) {
 	return new Hono<{ Variables: SessionVariables }>()
@@ -64,13 +76,20 @@ export function mcpClientRoutes(
 					!(await verifyOAuthQueryParams(oauthQuery, secret))
 				)
 					return c.json({ error: "Invalid OAuth request" }, 400);
-				const result = await grantAccess(deps, {
-					userId: c.get("user").id,
-					clientId,
-					connectionIds,
-				});
-				if (result.ok) return c.body(null, 204);
-				return c.json({ error: refusals[result.error] }, 404);
+				const result = await grantAccess(
+					{
+						connections: deps.connections,
+						completeConsent: (scope, selected) =>
+							deps.completeConsent(scope, selected, oauthQuery, c.req.raw),
+					},
+					{ userId: c.get("user").id, clientId, connectionIds },
+				);
+				if (result.ok)
+					return c.json({ url: result.url }, 200, {
+						"Cache-Control": "no-store",
+					});
+				const refusal = refusals[result.error];
+				return c.json({ error: refusal.message }, refusal.status);
 			},
 		)
 		.get("/clients", (c) => c.json(listClients(deps.grants, c.get("user").id)))

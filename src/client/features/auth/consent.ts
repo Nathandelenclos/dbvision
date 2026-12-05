@@ -56,13 +56,18 @@ function readConsentRequest(search: string) {
 	};
 }
 
-async function grantConnections(oauthQuery: string, connectionIds: string[]) {
+async function authorizeConnections(
+	oauthQuery: string,
+	connectionIds: string[],
+) {
 	const response = await api.api.mcp.access
 		.$post({ json: { oauthQuery, connectionIds } })
 		.catch(() => null);
 	if (!response?.ok) {
 		throw new Error("Could not save the connections. Nothing was authorized.");
 	}
+	const { url } = await response.json();
+	window.location.assign(url);
 }
 
 export function useConsent(search: string, userId: string) {
@@ -90,9 +95,9 @@ export function useConsent(search: string, userId: string) {
 		mutationFn: async (accept: boolean) => {
 			if (!request) throw new Error("No pending authorization request.");
 			const { oauthQuery } = request;
-			if (accept) await grantConnections(oauthQuery, [...chosen]);
+			if (accept) return authorizeConnections(oauthQuery, [...chosen]);
 			const { data, error } = await authClient.oauth2.consent({
-				accept,
+				accept: false,
 				oauth_query: oauthQuery,
 			});
 			if (error || !data?.redirect || !data.url) {

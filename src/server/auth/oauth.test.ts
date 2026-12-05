@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
 	type App,
@@ -77,6 +77,24 @@ async function exchangeToken(app: App, input: Record<string, string>) {
 	return tokens;
 }
 
+async function connectionId(app: App, cookie: string) {
+	const response = await post(
+		app,
+		"/api/connections",
+		{
+			name: randomUUID(),
+			engine: "postgres",
+			host: "shop.internal",
+			port: 5432,
+			database: "shop",
+			user: "reader",
+		},
+		cookie,
+	);
+	expect(response.status).toBe(201);
+	return (await response.json()).id as string;
+}
+
 async function grantCode(
 	app: App,
 	clientId: string,
@@ -101,8 +119,11 @@ async function grantCode(
 	assert(location);
 	const consent = await post(
 		app,
-		`${oauth}/consent`,
-		{ accept: true, oauth_query: new URL(location, publicUrl).search.slice(1) },
+		"/api/mcp/access",
+		{
+			oauthQuery: new URL(location, publicUrl).search.slice(1),
+			connectionIds: [await connectionId(app, cookie)],
+		},
 		cookie,
 	);
 	const callback = new URL((await consent.json()).url);
@@ -215,8 +236,11 @@ describe("OAuth for MCP clients", () => {
 		expect(consentUrl.pathname).toBe("/consent");
 		const consent = await post(
 			app,
-			`${oauth}/consent`,
-			{ accept: true, oauth_query: consentUrl.search.slice(1) },
+			"/api/mcp/access",
+			{
+				oauthQuery: consentUrl.search.slice(1),
+				connectionIds: [await connectionId(app, cookie)],
+			},
 			cookie,
 		);
 		expect(consent.status).toBe(200);
