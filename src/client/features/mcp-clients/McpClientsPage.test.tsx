@@ -136,6 +136,17 @@ it("renders client-provided markup as text", async () => {
 	expect(screen.getByRole("button", { name: `Revoke ${name}` })).toBeDefined();
 });
 
+it("never turns a client-supplied address into a link", async () => {
+	visit(
+		Response.json([
+			{ ...codex, name: "Codex", website: "javascript:alert(1)" },
+		]),
+	);
+	await screen.findByRole("heading", { name: "Codex" });
+	expect(screen.getByText("Not provided")).toBeDefined();
+	expect(screen.queryByRole("link")).toBeNull();
+});
+
 it("puts focus on Cancel and returns it to the trigger on Escape", async () => {
 	const fetch = visit();
 	const { trigger, dialog } = await openConfirmation();
