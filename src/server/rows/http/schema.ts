@@ -29,6 +29,6 @@ export const rowsSchema = z.object({
 	table: identifier,
 	limit: z.int().min(1).max(500).default(100),
 	offset: z.int().min(0).default(0),
-	orderBy: z.array(sort).optional(),
-	filters: z.array(filter).optional(),
+	orderBy: z.array(sort).max(16).optional(),
+	filters: z.array(filter).max(16).optional(),
 });

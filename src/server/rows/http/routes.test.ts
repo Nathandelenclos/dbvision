@@ -147,6 +147,33 @@ it("rejects malformed paging inputs and maps invalid identifiers", async () => {
 	expect(readPage).not.toHaveBeenCalled();
 });
 
+it("caps sorting and filtering entries before opening a driver", async () => {
+	const { app, introspect } = setup();
+	const { cookie, path } = await save(app);
+	const orderBy = Array.from({ length: 17 }, () => ({
+		column: "name",
+		direction: "asc",
+	}));
+	const filters = Array.from({ length: 17 }, () => ({
+		column: "name",
+		operator: "is-null",
+	}));
+	const read = (input: unknown) => post(app, `${path}/rows`, input, cookie);
+
+	expect((await read({ ...table, orderBy })).status).toBe(400);
+	expect((await read({ ...table, filters })).status).toBe(400);
+	expect(introspect).not.toHaveBeenCalled();
+	expect(
+		(
+			await read({
+				...table,
+				orderBy: orderBy.slice(0, 16),
+				filters: filters.slice(0, 16),
+			})
+		).status,
+	).toBe(200);
+});
+
 it("validates against the replacement catalog if the connection changes during introspection", async () => {
 	const { app, introspect, readPage } = setup();
 	const { cookie, path } = await save(app);
