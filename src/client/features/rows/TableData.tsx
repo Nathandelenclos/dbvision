@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type {
 	Filter,
 	Sort,
@@ -37,6 +37,9 @@ export function TableData({
 		[result.data],
 	);
 	const columns = result.data?.pages[0]?.columns;
+	// Keep the grid, and the focused sort header, mounted while a new sort loads.
+	const gridColumns = useRef(columns);
+	gridColumns.current = columns ?? gridColumns.current;
 	const canRetry =
 		!(result.error instanceof RequestError) || result.error.status >= 500;
 	const errorLabel = result.isFetchNextPageError
@@ -63,10 +66,10 @@ export function TableData({
 					pages.
 				</p>
 			)}
-			{columns && (
+			{gridColumns.current && (
 				<ResultGrid
-					key={JSON.stringify([query.queryKey, sort])}
-					columns={columns}
+					key={JSON.stringify(filters)}
+					columns={gridColumns.current}
 					rows={rows}
 					sort={sort}
 					onSortChange={setSort}

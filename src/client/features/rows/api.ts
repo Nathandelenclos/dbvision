@@ -31,6 +31,8 @@ export function rowsQuery(
 		queryKey: ["rows", userId, connectionId, schema, table, orderBy, filters],
 		initialPageParam: 0,
 		gcTime: 0,
+		// A focus refetch would replay every loaded page.
+		staleTime: Number.POSITIVE_INFINITY,
 		queryFn: async ({ pageParam, signal }) => {
 			const response = await api.api.connections[":id"].rows.$post(
 				{

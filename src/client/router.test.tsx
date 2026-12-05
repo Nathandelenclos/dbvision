@@ -333,9 +333,14 @@ describe("table detail", () => {
 		expect(await screen.findByRole("grid")).not.toBe(originalGrid);
 		expect(screen.queryByText("owner_id · Row 1")).toBeNull();
 
+		const sortHeader = screen.getByRole("button", { name: "Sort by owner_id" });
 		for (const direction of ["asc", "desc"]) {
 			fireEvent.click(screen.getByRole("button", { name: "Sort by owner_id" }));
 			await screen.findByRole("grid");
+			// The header stays mounted, so keyboard focus survives a sort.
+			expect(screen.getByRole("button", { name: "Sort by owner_id" })).toBe(
+				sortHeader,
+			);
 			expect(rowsRequests().at(-1)).toMatchObject({
 				offset: 0,
 				orderBy: [
