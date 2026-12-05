@@ -3,10 +3,11 @@ import {
 	existsSync,
 	mkdirSync,
 	readdirSync,
+	readFileSync,
 	statSync,
 	writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import Database from "better-sqlite3";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { newDataDir } from "../testing/app.ts";
@@ -166,4 +167,49 @@ it("keeps the new backup and four previous backups even if the clock moved back"
 		oldBackups.slice(2),
 	);
 	expect(files).toContain("manual.sqlite");
+});
+
+it("refuses to overwrite a backup taken in the same millisecond", async () => {
+	const dataDir = newDataDir();
+	const previous = await seedPreviousDatabase(dataDir);
+	vi.useFakeTimers({ toFake: ["Date"] });
+	onTestFinished(() => {
+		vi.useRealTimers();
+	});
+	vi.setSystemTime(new Date("2030-01-02T03:04:05.006Z"));
+	const backupDir = join(dataDir, "backups");
+	mkdirSync(backupDir);
+	const existing = join(
+		backupDir,
+		"dbvision-0000_notes-2030-01-02T03-04-05.006Z.sqlite",
+	);
+	writeFileSync(existing, "earlier backup");
+
+	await expect(
+		openDatabaseForStartup(dataDir, migrationsFolder(true)),
+	).rejects.toThrow("Could not prepare a metadata database backup");
+
+	expect(readFileSync(existing, "utf8")).toBe("earlier backup");
+	expect(readdirSync(backupDir)).toEqual([basename(existing)]);
+	expect(readNotes(previous.$client)).toEqual([{ id: 42 }]);
+});
+
+it("removes copies left by an interrupted run but keeps unrelated files", async () => {
+	const dataDir = newDataDir();
+	await seedPreviousDatabase(dataDir);
+	const backupDir = join(dataDir, "backups");
+	mkdirSync(backupDir);
+	for (const name of [
+		".backup-1234.tmp",
+		".backup-1234.tmp-journal",
+		".backup-notes.txt",
+	])
+		writeFileSync(join(backupDir, name), "");
+
+	await openTestDatabase(dataDir, true);
+
+	expect(readdirSync(backupDir)).toEqual([
+		".backup-notes.txt",
+		expect.stringMatching(/^dbvision-0000_notes-/),
+	]);
 });

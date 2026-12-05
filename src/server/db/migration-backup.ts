@@ -1,17 +1,20 @@
 import { randomUUID } from "node:crypto";
 import {
 	closeSync,
-	linkSync,
+	existsSync,
 	mkdirSync,
 	openSync,
 	readdirSync,
 	readFileSync,
+	renameSync,
+	rmSync,
 	unlinkSync,
 } from "node:fs";
 import { join } from "node:path";
 import type { Database } from "better-sqlite3";
 
 const backupLimit = 5;
+const staleCopy = /^\.backup-[\w-]+\.tmp(-journal)?$/;
 const backupName =
 	/^dbvision-[\w-]+-(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.\d{3}Z)\.sqlite$/;
 
@@ -48,19 +51,25 @@ export async function backupBeforeMigrations(
 	try {
 		mkdirSync(backupDir, { recursive: true, mode: 0o700 });
 		closeSync(openSync(temporaryFile, "wx", 0o600));
-		try {
-			await sqlite.backup(temporaryFile);
-			// Publish only a complete copy, without overwriting an existing backup.
-			linkSync(temporaryFile, join(backupDir, filename));
-		} finally {
-			unlinkSync(temporaryFile);
-		}
-		pruneBackups(backupDir, filename);
+		await sqlite.backup(temporaryFile);
+		// Publish only a complete copy, and never replace an existing backup.
+		if (existsSync(join(backupDir, filename)))
+			throw new Error("Backup name already taken");
+		renameSync(temporaryFile, join(backupDir, filename));
 	} catch {
+		// Best effort: the stale-copy sweep after the next successful backup catches what remains.
+		try {
+			rmSync(temporaryFile, { force: true });
+			rmSync(`${temporaryFile}-journal`, { force: true });
+		} catch {}
 		throw new Error(
 			"Could not prepare a metadata database backup. Check permissions and free space in the data directory's backups folder.",
 		);
 	}
+	// The new backup is safe: failing to tidy old files must not block the upgrade.
+	try {
+		pruneBackups(backupDir, filename);
+	} catch {}
 }
 
 function pruneBackups(backupDir: string, latest: string) {
@@ -76,4 +85,9 @@ function pruneBackups(backupDir: string, latest: string) {
 	backups.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
 	for (const { name } of backups.slice(backupLimit - 1))
 		unlinkSync(join(backupDir, name));
+
+	// Leftovers of a copy interrupted by a crash; startup is single-process, so none is in use.
+	for (const file of readdirSync(backupDir, { withFileTypes: true }))
+		if (file.isFile() && staleCopy.test(file.name))
+			unlinkSync(join(backupDir, file.name));
 }

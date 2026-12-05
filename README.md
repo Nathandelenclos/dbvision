@@ -90,7 +90,7 @@ After a leak, the leaked key opens every copy of the database made before the ro
 
    Then start DBVision again.
 
-4. Destroy every backup, volume snapshot and copy of the data directory made before the rotation, including the copy from step 1 of the rotation once the check in step 4 has passed. DBVision cannot reach them, and the leaked key opens them.
+4. Destroy every backup, volume snapshot and copy of the data directory made before the rotation, including the automatic ones in `<DBVISION_DATA_DIR>/backups/` and the copy from step 1 of the rotation once the check in step 4 has passed. DBVision cannot reach them, and the leaked key opens them.
 
 If the key is lost, the secrets it protected are unreadable. If an older copy of the key survives anywhere (a backup, the secret store history), rotate with it as `DBVISION_PREVIOUS_MASTER_KEY` instead. Otherwise set a new `DBVISION_MASTER_KEY` and leave `DBVISION_PREVIOUS_MASTER_KEY` unset. Edit each saved connection and re-enter its password. A replacement can be saved without decrypting the old password. SQL editor history saved under the lost key stays unreadable until `DBVISION_EXECUTION_LOG_DAYS` removes it.
 
@@ -113,7 +113,7 @@ The SQL editor accepts one `SELECT` per request. Server cursors reject `FOR XML`
 
 ## Backup and restore
 
-Stop DBVision before copying the entire data volume. For Docker Compose, run `docker compose stop dbvision`. For `docker run`, use `docker stop dbvision`. This example archives the named volume mounted at `/data` and checks that the archive can be listed. Substitute your volume name if it differs.
+Stop DBVision before copying the entire data volume. For Docker Compose, run `docker compose stop dbvision`. For `docker run`, use `docker stop dbvision`. This example archives the named volume mounted at `/data` and checks that the archive can be listed. Substitute your volume name if it differs: Docker Compose prefixes it with the project name, so check `docker volume ls`.
 
 ```sh
 backup_dir=$(mktemp -d)

@@ -23,6 +23,7 @@ validateSqliteConfiguration();
 const retentionDays = executionLogDays(process.env.DBVISION_EXECUTION_LOG_DAYS);
 // `/data` in the image; `./data` in development.
 const dataDir = dataDirectory();
+// Backs up before pending migrations, then migrates before the server listens; either failure stops startup.
 const db = await openDatabaseForStartup(dataDir);
 startExecutionRetention(
 	createDrizzleExecutionLog(db).purgeBatchBefore,
