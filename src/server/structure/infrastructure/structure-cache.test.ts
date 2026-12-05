@@ -14,7 +14,7 @@ function setup() {
 	const open = vi.fn(async ({ userId }: { userId: string }) =>
 		userId === shop.userId ? driver : undefined,
 	);
-	return { open, introspect, cache: createStructureCache(open) };
+	return { open, introspect, driver, cache: createStructureCache(open) };
 }
 
 it("shares an in-flight introspection and checks ownership even on a hit", async () => {
@@ -83,6 +83,30 @@ it("reopens a driver if its connection was evicted while opening", async () => {
 
 	await expect(read).resolves.toBeUndefined();
 	expect(introspect).not.toHaveBeenCalled();
+});
+
+it("hands out the driver with its catalog and retries if the connection is evicted meanwhile", async () => {
+	const { cache, open, introspect, driver } = setup();
+	await expect(cache.getStructureWithDriver(shop)).resolves.toEqual({
+		structure: catalog,
+		driver,
+	});
+	await expect(
+		cache.getStructureWithDriver({ ...shop, userId: "another-user" }),
+	).resolves.toBeUndefined();
+
+	cache.evict(shop);
+	const replacement = { ...catalog, schemas: [] };
+	const pending = Promise.withResolvers<DatabaseStructure>();
+	introspect.mockReturnValueOnce(pending.promise);
+	introspect.mockResolvedValueOnce(replacement);
+	const read = cache.getStructureWithDriver(shop);
+	await vi.waitFor(() => expect(introspect).toHaveBeenCalledTimes(2));
+	cache.evict(shop);
+	pending.resolve(catalog);
+
+	await expect(read).resolves.toEqual({ structure: replacement, driver });
+	expect(open).toHaveBeenCalledTimes(4);
 });
 
 it("keeps at most 100 catalog entries and evicts the least recently used", async () => {

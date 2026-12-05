@@ -178,6 +178,31 @@ it("validates against the replacement catalog if the connection changes during i
 	expect(readPage).not.toHaveBeenCalled();
 });
 
+it("answers malformed JSON with 400 and hides unexpected failures", async () => {
+	const { app, readPage } = setup();
+	const { cookie, path } = await save(app);
+	const malformed = await app.request(`${path}/rows`, {
+		method: "POST",
+		headers: {
+			"content-type": "application/json",
+			origin: "http://localhost",
+			cookie,
+		},
+		body: "{",
+	});
+	expect(malformed.status).toBe(400);
+	expect(await malformed.json()).toEqual({
+		error: "Malformed JSON in request body",
+	});
+
+	const log = vi.spyOn(console, "error").mockImplementation(() => {});
+	readPage.mockRejectedValueOnce(new Error("password=hunter2"));
+	const failed = await post(app, `${path}/rows`, table, cookie);
+	expect(failed.status).toBe(500);
+	expect(await failed.json()).toEqual({ error: "Internal Server Error" });
+	expect(log).toHaveBeenCalledExactlyOnceWith("Rows request failed");
+});
+
 it("maps driver errors without exposing engine diagnostics", async () => {
 	const { app, introspect, readPage } = setup();
 	const { cookie, path } = await save(app);
