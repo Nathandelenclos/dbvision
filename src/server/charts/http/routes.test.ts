@@ -4,7 +4,11 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { MAX_CHART_ROWS } from "../../../shared/charts/spec.ts";
 import type { AiDataMode } from "../../connections/application/index.ts";
 import { queryLimits } from "../../query/application/index.ts";
-import type { Engine, ResultSet } from "../../target-databases/domain/port.ts";
+import type {
+	Engine,
+	ResultSet,
+	Schema,
+} from "../../target-databases/domain/port.ts";
 import {
 	cookieFrom,
 	credentials,
@@ -65,6 +69,39 @@ const pie = {
 	aggregation: "sum",
 };
 
+const privateDefault = "'private column default'";
+const catalog = (schema: string, name: string): Schema => ({
+	name: schema,
+	tables: [
+		{
+			name,
+			kind: "base table",
+			estimatedRows: null,
+			columns: [
+				{
+					name: "category",
+					type: "varchar",
+					nullable: true,
+					default: privateDefault,
+				},
+			],
+			primaryKey: [],
+			indexes: [],
+			foreignKeys: [],
+		},
+	],
+});
+const hostile = { schema: 's"`]', name: 't"`]' };
+
+/** The user message the model received, as the JSON object the adapter sent. */
+function modelInput(model: MockLanguageModelV4) {
+	const prompt = model.doGenerateCalls[0]?.prompt ?? [];
+	const part = prompt.flatMap(({ role, content }) =>
+		role === "user" && typeof content !== "string" ? content : [],
+	)[0];
+	return JSON.parse(part?.type === "text" ? part.text : "null");
+}
+
 function modelReply(suggestions: unknown) {
 	const model = new MockLanguageModelV4({
 		doGenerate: {
@@ -106,7 +143,16 @@ async function setup({
 	const app = startApp({
 		dataDir,
 		allowSignUp: true,
-		createDriver: () => ({ ...stubDriver(), execute }),
+		createDriver: () => ({
+			...stubDriver(),
+			execute,
+			introspect: async () => ({
+				schemas: [
+					catalog("public", "sales"),
+					catalog(hostile.schema, hostile.name),
+				],
+			}),
+		}),
 		supportedEngines: () => [engine],
 	});
 	const cookie = cookieFrom(await signUp(app, credentials("owner")));
@@ -236,7 +282,7 @@ it.each([
 		});
 		const model = modelReply([bar, line, kpi]);
 
-		const response = await suggest({ ...table, schema: 's"`]', name: 't"`]' });
+		const response = await suggest({ ...table, ...hostile });
 
 		expect(response.status).toBe(200);
 		expect(await response.json()).toMatchObject({
@@ -253,9 +299,12 @@ it.each([
 				{ maxRows: MAX_CHART_ROWS, timeoutMs: queryLimits.timeoutMs.default },
 			],
 		]);
-		expect(readExecutions(dataDir)).toMatchObject([
-			{ origin: "explorer", operation: "execute", status: "ok" },
-		]);
+		// The catalog read that lists the table is separate from the single dataset read.
+		expect(
+			readExecutions(dataDir).filter(
+				({ operation }) => operation === "execute",
+			),
+		).toMatchObject([{ origin: "explorer", status: "ok" }]);
 		expect(
 			JSON.stringify(model.doGenerateCalls[0]?.prompt).match(
 				/private-row-\d+#/g,
@@ -451,3 +500,93 @@ it("limits the model's sample to the existing tool byte budget", async () => {
 	expect(prompt).toContain("small");
 	expect(prompt).not.toContain(largeValue);
 });
+
+it.each([
+	['public"; DROP TABLE sales; --', "sales"],
+	["public", 'sales" UNION SELECT secret FROM vault --'],
+	["public", "sales; SELECT 1"],
+	["public", "Sales"],
+	["PUBLIC", "sales"],
+	["public.sales", "sales"],
+	["public", "public.sales"],
+	["information_schema", "tables"],
+	["public", `${"long".repeat(10_000)}`],
+	["público", "sales"],
+])(
+	"refuses to build SQL for %j.%j, which the catalog does not list",
+	async (schema, name) => {
+		const { suggest, execute, dataDir } = await setup({
+			aiDataMode: "results",
+		});
+		modelReply([kpi]);
+
+		const response = await suggest({ type: "table", schema, name });
+
+		expect(response.status).toBe(404);
+		expect(await response.json()).toEqual({ error: "Table not found" });
+		expect(execute).not.toHaveBeenCalled();
+		expect(chatModel).not.toHaveBeenCalled();
+		expect(
+			readExecutions(dataDir).filter(
+				({ operation }) => operation === "execute",
+			),
+		).toEqual([]);
+	},
+);
+
+const roles = [
+	{ name: "category", type: "varchar", role: "categorical" },
+	{ name: "amount", type: "int", role: "measure" },
+	{ name: "sold_at", type: "date", role: "temporal" },
+	{ name: "units", type: "decimal", role: "measure" },
+];
+
+it.each([
+	["schema", { columns: roles }],
+	[
+		"samples",
+		{
+			columns: roles,
+			rows: Array.from({ length: 20 }, (_, i) => [
+				`private-row-${i}#`,
+				i,
+				"2024-01-01",
+				"2",
+			]),
+		},
+	],
+] as const)(
+	"sends exactly this payload to the model in %s mode, with no SQL, default or name",
+	async (aiDataMode, expected) => {
+		const { suggest } = await setup({ aiDataMode });
+		const model = modelReply([kpi]);
+
+		for (const source of [table, query]) {
+			chatModel.mockReturnValue(model);
+			model.doGenerateCalls.length = 0;
+			expect((await suggest(source)).status).toBe(200);
+
+			const input = modelInput(model);
+			expect(input).toEqual(
+				source === query && aiDataMode === "schema"
+					? {
+							columns: roles.map((column, i) => ({
+								...column,
+								name: `column_${i + 1}`,
+							})),
+						}
+					: expected,
+			);
+			const prompt = JSON.stringify(model.doGenerateCalls[0]?.prompt);
+			for (const secret of [
+				"private SQL literal",
+				"SELECT",
+				"private column default",
+				"Private connection",
+				"shop.internal",
+				"test-key-not-real",
+			])
+				expect(prompt).not.toContain(secret);
+		}
+	},
+);

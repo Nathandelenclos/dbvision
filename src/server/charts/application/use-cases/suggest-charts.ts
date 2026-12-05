@@ -10,6 +10,8 @@ import type {
 } from "../../../connections/application/index.ts";
 import { queryLimits } from "../../../query/application/index.ts";
 import type {
+	DatabaseDriver,
+	DatabaseStructure,
 	Engine,
 	ExecuteOptions,
 	ResultSet,
@@ -33,7 +35,19 @@ export type ProposeCharts = (input: {
 
 export interface ChartSuggestionDeps {
 	findConnection: ConnectionViews["get"];
+	/** Opens the driver for a SQL source, which skips the catalog. */
 	openDriver: OpenDriver;
+	/** The cached catalog and its driver, to check a table exists before any SQL names it. */
+	getStructureWithDriver(scope: {
+		userId: string;
+		connectionId: string;
+	}): Promise<
+		| {
+				structure: DatabaseStructure;
+				driver: Pick<DatabaseDriver, "execute">;
+		  }
+		| undefined
+	>;
 	selectTable(engine: Engine, table: TableRef): string;
 	getProposer(userId: string): ProposeCharts | undefined;
 }
@@ -48,6 +62,7 @@ type ChartSuggestions =
 	| {
 			error:
 				| "connection-not-found"
+				| "table-not-found"
 				| "llm-not-configured"
 				| "chart-suggestion-failed";
 	  };
@@ -101,21 +116,32 @@ export async function suggestCharts(
 	if (!propose) return { error: "llm-not-configured" } as const;
 
 	const refreshed = source.type === "query";
-	const sql = refreshed
-		? source.sql
-		: deps.selectTable(connection.engine, source);
+	let sql: string;
+	let driver: Pick<DatabaseDriver, "execute"> | undefined;
+	if (source.type === "query") {
+		sql = source.sql;
+		driver = await deps.openDriver({
+			userId,
+			connectionId,
+			origin: "sql-editor",
+		});
+	} else {
+		// Only a table the catalog lists reaches the SQL builder.
+		const target = await deps.getStructureWithDriver({ userId, connectionId });
+		const listed = target?.structure.schemas
+			.find(({ name }) => name === source.schema)
+			?.tables.some(({ name }) => name === source.name);
+		if (target && !listed) return { error: "table-not-found" } as const;
+		sql = deps.selectTable(connection.engine, source);
+		driver = target?.driver;
+	}
+	if (!driver) return { error: "connection-not-found" } as const;
 	const maxRows = refreshed
 		? Math.min(MAX_CHART_ROWS, clamp(source.maxRows, queryLimits.maxRows))
 		: MAX_CHART_ROWS;
 	const timeoutMs = refreshed
 		? clamp(source.timeoutMs, queryLimits.timeoutMs)
 		: queryLimits.timeoutMs.default;
-	const driver = await deps.openDriver({
-		userId,
-		connectionId,
-		origin: refreshed ? "sql-editor" : "explorer",
-	});
-	if (!driver) return { error: "connection-not-found" } as const;
 
 	const read = await driver.execute(sql, { maxRows, timeoutMs });
 	const result =

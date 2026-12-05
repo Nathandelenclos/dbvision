@@ -194,6 +194,7 @@ export function createApp({
 				chartRoutes({
 					findConnection: views.get,
 					openDriver: drivers.open,
+					getStructureWithDriver: structure.getStructureWithDriver,
 					selectTable,
 					getProposer: (userId) => {
 						const model = modelFor(userId);

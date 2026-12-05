@@ -67,6 +67,8 @@ export function chartRoutes(deps: ChartSuggestionDeps) {
 				switch (error) {
 					case "connection-not-found":
 						return c.json({ error: "Connection not found" }, 404);
+					case "table-not-found":
+						return c.json({ error: "Table not found" }, 404);
 					case "llm-not-configured":
 						return c.json({ error }, 409);
 					case "chart-suggestion-failed":
