@@ -3,6 +3,12 @@ import type {
 	ToolConnections,
 	ToolContext,
 } from "../../../tools/application/index.ts";
+import {
+	type ChatMessage,
+	type ChatPart,
+	conversationTitle,
+} from "../../domain/conversation.ts";
+import type { ConversationRepository } from "../../domain/conversation-repository.ts";
 
 type ChatConnection = Pick<
 	NonNullable<Awaited<ReturnType<ConnectionViews["get"]>>>,
@@ -11,14 +17,18 @@ type ChatConnection = Pick<
 
 export type StreamAnswer<Reply> = (input: {
 	connection: ChatConnection;
-	message: string;
+	messages: ChatMessage[];
+	assistantMessageId: string;
+	saveAnswer(parts: ChatPart[]): Promise<void>;
 	signal: AbortSignal;
 	tools: ToolContext;
-}) => Reply;
+}) => Promise<Reply>;
 
 export interface ChatDeps<Reply> {
 	findConnection: ConnectionViews["get"];
 	connections: ToolConnections;
+	conversations: ConversationRepository;
+	createId(): string;
 	getAnswer(userId: string): StreamAnswer<Reply> | undefined;
 }
 
@@ -27,11 +37,13 @@ export async function answerChat<Reply>(
 	{
 		userId,
 		connectionId,
+		conversationId,
 		message,
 		signal,
 	}: {
 		userId: string;
 		connectionId: string;
+		conversationId?: string;
 		message: string;
 		signal: AbortSignal;
 	},
@@ -39,8 +51,28 @@ export async function answerChat<Reply>(
 	const connection = await deps.findConnection(userId, connectionId);
 	if (!connection) return { error: "connection-not-found" } as const;
 
+	const scope = {
+		userId,
+		connectionId,
+		conversationId: conversationId ?? deps.createId(),
+	};
+	const conversation = conversationId
+		? await deps.conversations.find(scope)
+		: undefined;
+	if (conversationId && !conversation)
+		return { error: "conversation-not-found" } as const;
+
 	const answer = deps.getAnswer(userId);
 	if (!answer) return { error: "llm-not-configured" } as const;
+
+	if (!conversation)
+		await deps.conversations.create(scope, conversationTitle(message));
+	const userMessage: ChatMessage = {
+		id: deps.createId(),
+		role: "user",
+		parts: [{ type: "text", text: message }],
+	};
+	const assistantMessageId = deps.createId();
 
 	const { id, name, engine } = connection;
 	const current = { id, name, engine };
@@ -56,9 +88,21 @@ export async function answerChat<Reply>(
 	}
 
 	return {
-		reply: answer({
+		conversationId: scope.conversationId,
+		reply: await answer({
 			connection: current,
-			message,
+			messages: [...(conversation?.messages ?? []), userMessage],
+			assistantMessageId,
+			saveAnswer: (parts) =>
+				deps.conversations.appendTurn(
+					scope,
+					parts.length > 0
+						? [
+								userMessage,
+								{ id: assistantMessageId, role: "assistant", parts },
+							]
+						: [userMessage],
+				),
 			signal,
 			tools: {
 				userId,

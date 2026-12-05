@@ -94,6 +94,12 @@ A forward jump of the wall clock expires rows early, and a backward jump delays 
 - In PR 2, test the audit boundary for successful and failed driver calls, storage failure, and the `test` and `close` exclusions. Check the registry import rule, a multibyte statement at the storage cap, both deletion cascades, expiry and invalid retention values, and a row whose statement fails to open. Test the schema migration on an empty metadata database. Measure insert latency and sweep impact under representative grid traffic before adjusting the batch size or introducing another storage limit.
 - In PR 3 and DBV-12, test that another user cannot read a log row with or without a filter, that filtered pagination is stable, and that clipped statements cannot be loaded back into the editor.
 
+## Update (2026-12-05)
+
+Built-in chat tools record executions with the `chat` origin, not the `assistant` origin named above. The SQL editor uses `sql-editor`, external MCP tools use `mcp`, and the explorer uses `explorer`. Only `sql-editor` rows keep a statement, so a `chat` execution row has none.
+
+The chat history (DBV-22) is a separate store. `chat_message` keeps the text of each message and the SQL of each `run_query` call, and never result rows or column values (maintainer decision). This first version stores them in plaintext, which the statement encryption above does not cover; DBV-49 seals them with the same key before the first release.
+
 ## Links
 
 - [DBV-26 and its approved plan](https://kaneo.delenclosnathan.fr/dashboard/workspace/dgyOhKuSop5onz6mwRUqiGI7ZnslgZra/project/lc03v4rmb4xpwvy6fqwn2dxn/task/rmrpmv0c5a5uwv6smffjww95)
