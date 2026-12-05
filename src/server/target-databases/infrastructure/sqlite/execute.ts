@@ -36,7 +36,9 @@ function columnKind(
 	index: number,
 ): ColumnKind {
 	const kind = declaredKind(type);
-	if (kind !== "number" && kind !== "other") return kind;
+	// A declared BLOB column can hold text or numbers (SQLite typing is per value), so
+	// `binary` (base64) is only reported when every value really is a Buffer.
+	if (kind !== "number" && kind !== "other" && kind !== "binary") return kind;
 	let inferred: ColumnKind | undefined;
 	let integral = true;
 	for (const row of rows) {

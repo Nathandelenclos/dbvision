@@ -22,7 +22,25 @@ it.each(["=", "+", "-", "@", "\t", "\r", "\n", "＝", "＋", "－", "＠"])(
 	},
 );
 
-it("exports full text and JSON, ISO dates, and the grid's binary byte count", () => {
+it.each([-42, -1.5, "-42", "-1.5", "-1.5e3", "-.5e+2", "-9007199254740993"])(
+	"preserves the numeric value %j",
+	(value) => {
+		expect(toCsv([{ name: "-42", kind: "decimal" }], [[value]])).toBe(
+			`'-42\r\n${value}\r\n`,
+		);
+	},
+);
+
+it.each(["-1+2", "-0x10", "-42\t", "+42"])(
+	"keeps formula protection for the text value %j",
+	(value) => {
+		expect(toCsv([{ name: "value", kind: "text" }], [[value]])).toBe(
+			`value\r\n'${value}\r\n`,
+		);
+	},
+);
+
+it("exports full text and JSON, ISO dates, and binary bytes in bytea format", () => {
 	const note = "x".repeat(121);
 	expect(
 		toCsv(
@@ -35,7 +53,28 @@ it("exports full text and JSON, ISO dates, and the grid's binary byte count", ()
 			[[note, { id: 1 }, "2026-12-05", "AAH/"]],
 		),
 	).toBe(
-		`note,doc,created,payload\r\n${note},"{""id"":1}",2026-12-05,"Binary, 3 bytes"\r\n`,
+		`note,doc,created,payload\r\n${note},"{""id"":1}",2026-12-05,\\x0001ff\r\n`,
+	);
+});
+
+it("decodes base64 in binary columns and preserves zero-byte data", () => {
+	expect(
+		toCsv(
+			[
+				{ name: "payload", kind: "binary" },
+				{ name: "text", kind: "text" },
+			],
+			[
+				["/w==", "/w=="],
+				["", ""],
+			],
+		),
+	).toBe('payload,text\r\n\\xff,/w==\r\n\\x,""\r\n');
+});
+
+it("keeps a single NULL as a blank line and quotes an empty string", () => {
+	expect(toCsv([{ name: "value", kind: "text" }], [[null], [""]])).toBe(
+		'value\r\n\r\n""\r\n',
 	);
 });
 
