@@ -19,6 +19,7 @@ import { ChatPage } from "./ChatPage.tsx";
 
 const first = { id: "first", title: "First conversation" };
 const second = { id: "second", title: "Second conversation" };
+const damaged = { id: "damaged", title: "Unreadable conversation" };
 const sql = "select id from orders";
 
 function streamedAnswer(id: string) {
@@ -33,10 +34,10 @@ function streamedAnswer(id: string) {
 }
 
 function visit(configured = true) {
-	let conversations = [first, second];
+	let conversations = [first, second, damaged];
 	const send = vi.fn<(request: RequestInit) => Response>();
 	const remove = vi.fn(() => {
-		conversations = [second];
+		conversations = [second, damaged];
 		return new Response(null, { status: 204 });
 	});
 	const fetch = vi.fn(async (url: string, init?: RequestInit) => {
@@ -64,6 +65,19 @@ function visit(configured = true) {
 							},
 						],
 					},
+				],
+			});
+		}
+		if (url.endsWith("/conversations/damaged")) {
+			return Response.json({
+				...damaged,
+				messages: [
+					{
+						id: "readable",
+						role: "user",
+						parts: [{ type: "text", text: "Kept" }],
+					},
+					{ id: "sealed", role: "assistant", parts: [], unreadable: true },
 				],
 			});
 		}
@@ -244,6 +258,14 @@ it("opens, switches and starts a fresh conversation", async () => {
 	await open("New conversation");
 	expect(screen.queryByText("Saved second answer")).toBeNull();
 	expect((await messageField()).value).toBe("");
+});
+
+it("shows a placeholder for unreadable messages and keeps the readable ones", async () => {
+	visit();
+	await open(damaged.title);
+	await screen.findByText("Kept");
+	expect(screen.getByText("This message could not be read.")).toBeDefined();
+	expect((await messageField()).disabled).toBe(false);
 });
 
 it("deletes a conversation only after confirmation and returns focus to the composer", async () => {

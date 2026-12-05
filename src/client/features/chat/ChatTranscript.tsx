@@ -123,11 +123,16 @@ export function ChatTranscript({
 }) {
 	return (
 		<ol aria-label="Messages" aria-live="polite" className="min-w-0 space-y-3">
-			{history.map(({ id, role, parts }) => (
+			{history.map(({ id, role, parts, unreadable }) => (
 				<li key={id} className="min-w-0 space-y-2">
 					<p className="text-sm font-semibold">
 						{role === "user" ? "You" : "Assistant"}
 					</p>
+					{unreadable && (
+						<p className="text-sm text-muted-foreground">
+							This message could not be read.
+						</p>
+					)}
 					{parts.map((part, index) =>
 						part.type === "text" ? (
 							// biome-ignore lint/suspicious/noArrayIndexKey: Saved parts have no IDs and their order is immutable.
