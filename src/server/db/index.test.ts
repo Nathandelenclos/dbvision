@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import {
 	copyFileSync,
 	mkdirSync,
@@ -13,6 +13,8 @@ import { join } from "node:path";
 import Database from "better-sqlite3";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
+import { createDrizzleConversationRepository } from "../chat/infrastructure/drizzle-conversation-repository.ts";
+import { createSecretBox } from "../crypto/secret-box.ts";
 import {
 	type MetadataDatabase,
 	openDatabase,
@@ -211,7 +213,7 @@ describe("metadata database", () => {
 		}
 	});
 
-	it("deletes conversations and messages when their connection is removed", () => {
+	it("deletes conversations and messages when their connection is removed", async () => {
 		const db = openDatabase(tempDir());
 		try {
 			addUser(db, "ada");
@@ -219,26 +221,23 @@ describe("metadata database", () => {
 			const [saved] = connectionsOf(db, "ada");
 			expect(saved).toBeDefined();
 			if (!saved) throw new Error("Missing connection fixture");
-			const now = new Date();
-			db.insert(chatConversation)
-				.values({
-					id: "conversation",
-					userId: "ada",
-					connectionId: saved.id,
-					title: "Question",
-					createdAt: now,
-					updatedAt: now,
-				})
-				.run();
-			db.insert(chatMessage)
-				.values({
+			const history = createDrizzleConversationRepository(
+				db,
+				createSecretBox(randomBytes(32)),
+			);
+			const scope = {
+				userId: "ada",
+				connectionId: saved.id,
+				conversationId: "conversation",
+			};
+			await history.create(scope, "Question");
+			await history.appendTurn(scope, [
+				{
 					id: "message",
-					conversationId: "conversation",
 					role: "user",
 					parts: [{ type: "text", text: "Question" }],
-					createdAt: now,
-				})
-				.run();
+				},
+			]);
 
 			db.delete(connection).where(eq(connection.id, saved.id)).run();
 

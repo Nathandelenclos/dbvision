@@ -6,7 +6,7 @@ import { onTestFinished } from "vitest";
 import { type AppDeps, createApp } from "../app.ts";
 import { createAuth, isSignUpOpen } from "../auth/auth.ts";
 import { createSecretBox } from "../crypto/secret-box.ts";
-import { openDatabase } from "../db/index.ts";
+import { type MetadataDatabase, openDatabase } from "../db/index.ts";
 import { execution } from "../db/schema.ts";
 
 /** A data directory removed when the current test ends. */
@@ -53,13 +53,20 @@ export function startApp({
 
 export type App = ReturnType<typeof startApp>;
 
-export function readExecutions(dataDir: string) {
+export function withTestDatabase<T>(
+	dataDir: string,
+	use: (db: MetadataDatabase) => T,
+): T {
 	const db = openDatabase(dataDir);
 	try {
-		return db.select().from(execution).all();
+		return use(db);
 	} finally {
 		db.$client.close();
 	}
+}
+
+export function readExecutions(dataDir: string) {
+	return withTestDatabase(dataDir, (db) => db.select().from(execution).all());
 }
 
 const origin = "http://localhost";

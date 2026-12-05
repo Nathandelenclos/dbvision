@@ -91,7 +91,11 @@ export async function answerChat<Reply>(
 		conversationId: scope.conversationId,
 		reply: await answer({
 			connection: current,
-			messages: [...(conversation?.messages ?? []), userMessage],
+			messages: [
+				...(conversation?.messages.filter((message) => !message.unreadable) ??
+					[]),
+				userMessage,
+			],
 			assistantMessageId,
 			saveAnswer: (parts) =>
 				deps.conversations.appendTurn(

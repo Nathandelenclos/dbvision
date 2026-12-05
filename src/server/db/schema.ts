@@ -157,7 +157,7 @@ export const chatConversation = sqliteTable(
 		connectionId: text("connection_id")
 			.notNull()
 			.references(() => connection.id, { onDelete: "cascade" }),
-		title: text("title").notNull(),
+		title: text("title").$type<SealedSecret>().notNull(),
 		createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 		updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
 	},
@@ -179,9 +179,7 @@ export const chatMessage = sqliteTable(
 			.notNull()
 			.references(() => chatConversation.id, { onDelete: "cascade" }),
 		role: text("role").$type<ChatMessage["role"]>().notNull(),
-		parts: text("parts", { mode: "json" })
-			.$type<ChatMessage["parts"]>()
-			.notNull(),
+		parts: text("parts").$type<SealedSecret>().notNull(),
 		createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 	},
 	(table) => [

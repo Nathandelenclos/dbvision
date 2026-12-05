@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import { llmKeyAssociatedData } from "./llm-key-context.ts";
+import { rowAssociatedData } from "./row-context.ts";
 import type { createSecretBox, SealedSecret } from "./secret-box.ts";
 
 type SealedColumn = {
@@ -7,10 +8,9 @@ type SealedColumn = {
 	column: string;
 	skippable: boolean;
 	idColumn?: string;
-	associatedData?: {
-		column: string;
-		encode: (id: string, value: string) => Buffer;
-	};
+	associatedData?:
+		| "row"
+		| { column: string; encode: (id: string, value: string) => Buffer };
 };
 
 /**
@@ -21,6 +21,18 @@ type SealedColumn = {
 export const sealedColumns: readonly SealedColumn[] = [
 	{ table: "connection", column: "password", skippable: false },
 	{ table: "execution", column: "statement", skippable: true },
+	{
+		table: "chat_conversation",
+		column: "title",
+		skippable: true,
+		associatedData: "row",
+	},
+	{
+		table: "chat_message",
+		column: "parts",
+		skippable: true,
+		associatedData: "row",
+	},
 	{
 		table: "llm_settings",
 		column: "api_key",
@@ -49,9 +61,10 @@ export function resealSecrets(
 				idColumn = "id",
 				associatedData,
 			} of sealedColumns) {
-				const context = associatedData
-					? `, "${associatedData.column}" AS context`
-					: "";
+				const context =
+					associatedData && associatedData !== "row"
+						? `, "${associatedData.column}" AS context`
+						: "";
 				const page = sqlite.prepare<
 					[string, number],
 					{ id: string; sealed: SealedSecret; context: string }
@@ -68,7 +81,10 @@ export function resealSecrets(
 					for (const { id, sealed, context } of rows) {
 						let rotated: SealedSecret;
 						try {
-							const aad = associatedData?.encode(id, context);
+							const aad =
+								associatedData === "row"
+									? rowAssociatedData(table, column, id)
+									: associatedData?.encode(id, context);
 							rotated = box.seal(box.open(sealed, aad), aad);
 						} catch {
 							if (skippable) {

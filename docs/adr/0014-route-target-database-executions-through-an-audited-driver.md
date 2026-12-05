@@ -98,7 +98,7 @@ A forward jump of the wall clock expires rows early, and a backward jump delays 
 
 Built-in chat tools record executions with the `chat` origin, not the `assistant` origin named above. The SQL editor uses `sql-editor`, external MCP tools use `mcp`, and the explorer uses `explorer`. Only `sql-editor` rows keep a statement, so a `chat` execution row has none.
 
-The chat history (DBV-22) is a separate store. `chat_message` keeps the text of each message and the SQL of each `run_query` call, and never result rows or column values (maintainer decision). This first version stores them in plaintext, which the statement encryption above does not cover; DBV-49 seals them with the same key before the first release.
+The chat history (DBV-22) is a separate store. `chat_message.parts` keeps message text and the SQL of each `run_query` call. Tool result rows and column values are omitted. DBV-49 seals the parts and `chat_conversation.title` with the ADR-0009 secret box, with authenticated data tied to each table, column and row ID. Both columns take part in ADR-0015 key rotation as skippable history. When a value cannot be opened, its content is unavailable. The owner can still list and delete the conversation, and the model replays only readable messages.
 
 ## Links
 
