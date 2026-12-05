@@ -98,7 +98,7 @@ A forward jump of the wall clock expires rows early, and a backward jump delays 
 
 Built-in chat tools record executions with the `chat` origin, not the `assistant` origin named above. The SQL editor uses `sql-editor`, external MCP tools use `mcp`, and the explorer uses `explorer`. Only `sql-editor` rows keep a statement, so a `chat` execution row has none.
 
-The chat history (DBV-22) is a separate store. `chat_message` keeps the text of each message and the SQL of each `run_query` call in plaintext, by maintainer decision, and never result rows or column values. The statement encryption above does not cover it.
+The chat history (DBV-22) is a separate store. `chat_message` keeps the text of each message and the SQL of each `run_query` call, and never result rows or column values (maintainer decision). This first version stores them in plaintext, which the statement encryption above does not cover; DBV-49 seals them with the same key before the first release.
 
 ## Links
 
