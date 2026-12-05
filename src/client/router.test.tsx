@@ -66,7 +66,7 @@ function visit(
 }
 
 describe("protected pages", () => {
-	it.each(["/?tab=recent", "/connections"])(
+	it.each(["/?tab=recent", "/connections", "/connections/reporting"])(
 		"sends a visitor from %s to sign-in, remembering the path",
 		async (path) => {
 			const router = visit(path);
@@ -89,6 +89,33 @@ describe("protected pages", () => {
 		expect(screen.getByText("Signed in as ada@example.com")).toBeDefined();
 		fireEvent.click(screen.getByRole("link", { name: "Connections" }));
 		expect(await screen.findByText("No connections yet.")).toBeDefined();
+	});
+
+	it("opens the selected connection's workspace from the list", async () => {
+		fetchMock
+			.mockResolvedValueOnce(
+				Response.json([
+					{ id: "reporting", name: "Reporting", engine: "postgres" },
+				]),
+			)
+			.mockResolvedValueOnce(
+				Response.json({ schemas: [{ name: "public", tables: [] }] }),
+			);
+		const router = visit("/connections", { session: ada });
+
+		fireEvent.click(await screen.findByRole("link", { name: "Reporting" }));
+
+		expect(
+			await screen.findByRole("heading", { name: "Connection workspace" }),
+		).toBeDefined();
+		expect(
+			await screen.findByRole("treeitem", { name: "public" }),
+		).toBeDefined();
+		expect(router.state.location.pathname).toBe("/connections/reporting");
+		expect(fetchMock).toHaveBeenLastCalledWith(
+			"/api/connections/reporting/structure",
+			expect.objectContaining({ method: "GET" }),
+		);
 	});
 });
 

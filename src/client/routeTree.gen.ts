@@ -14,6 +14,7 @@ import { Route as LoginRouteImport } from "./routes/login"
 import { Route as SignupRouteImport } from "./routes/signup"
 import { Route as AuthenticatedIndexRouteImport } from "./routes/_authenticated/index"
 import { Route as AuthenticatedConnectionsRouteImport } from "./routes/_authenticated/connections"
+import { Route as AuthenticatedConnectionsConnectionIdRouteImport } from "./routes/_authenticated/connections_.$connectionId"
 
 const AuthenticatedRoute = AuthenticatedRouteImport.update({
   id: "/_authenticated",
@@ -40,18 +41,26 @@ const AuthenticatedConnectionsRoute =
     path: "/connections",
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedConnectionsConnectionIdRoute =
+  AuthenticatedConnectionsConnectionIdRouteImport.update({
+    id: "/connections_/$connectionId",
+    path: "/connections/$connectionId",
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   "/": typeof AuthenticatedIndexRoute
   "/login": typeof LoginRoute
   "/signup": typeof SignupRoute
   "/connections": typeof AuthenticatedConnectionsRoute
+  "/connections/$connectionId": typeof AuthenticatedConnectionsConnectionIdRoute
 }
 export interface FileRoutesByTo {
   "/login": typeof LoginRoute
   "/signup": typeof SignupRoute
   "/connections": typeof AuthenticatedConnectionsRoute
   "/": typeof AuthenticatedIndexRoute
+  "/connections/$connectionId": typeof AuthenticatedConnectionsConnectionIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -60,12 +69,14 @@ export interface FileRoutesById {
   "/signup": typeof SignupRoute
   "/_authenticated/connections": typeof AuthenticatedConnectionsRoute
   "/_authenticated/": typeof AuthenticatedIndexRoute
+  "/_authenticated/connections_/$connectionId": typeof AuthenticatedConnectionsConnectionIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: "/" | "/login" | "/signup" | "/connections"
+  fullPaths:
+    "/" | "/login" | "/signup" | "/connections" | "/connections/$connectionId"
   fileRoutesByTo: FileRoutesByTo
-  to: "/login" | "/signup" | "/connections" | "/"
+  to: "/login" | "/signup" | "/connections" | "/" | "/connections/$connectionId"
   id:
     | "__root__"
     | "/_authenticated"
@@ -73,6 +84,7 @@ export interface FileRouteTypes {
     | "/signup"
     | "/_authenticated/connections"
     | "/_authenticated/"
+    | "/_authenticated/connections_/$connectionId"
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -118,17 +130,27 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof AuthenticatedConnectionsRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    "/_authenticated/connections_/$connectionId": {
+      id: "/_authenticated/connections_/$connectionId"
+      path: "/connections/$connectionId"
+      fullPath: "/connections/$connectionId"
+      preLoaderRoute: typeof AuthenticatedConnectionsConnectionIdRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
   }
 }
 
 interface AuthenticatedRouteChildren {
   AuthenticatedConnectionsRoute: typeof AuthenticatedConnectionsRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
+  AuthenticatedConnectionsConnectionIdRoute: typeof AuthenticatedConnectionsConnectionIdRoute
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedConnectionsRoute: AuthenticatedConnectionsRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
+  AuthenticatedConnectionsConnectionIdRoute:
+    AuthenticatedConnectionsConnectionIdRoute,
 }
 
 const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(

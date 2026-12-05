@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Button } from "../../components/ui/button.tsx";
 import { deleteConnection, listConnections } from "./api.ts";
@@ -55,7 +56,15 @@ export function ConnectionsPage({ userId }: { userId: string }) {
 								}}
 							>
 								<div className="min-w-0 wrap-anywhere">
-									<h2 className="font-medium">{name}</h2>
+									<h2 className="font-medium">
+										<Link
+											to="/connections/$connectionId"
+											params={{ connectionId: id }}
+											className="underline underline-offset-4"
+										>
+											{name}
+										</Link>
+									</h2>
 									<p className="flex flex-wrap gap-x-2 text-sm text-muted-foreground">
 										<span>{engine}</span>
 										<span>{file ?? host}</span>
