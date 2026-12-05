@@ -45,6 +45,7 @@ Open [http://localhost:3000](http://localhost:3000). Both methods persist data u
 | `DBVISION_DATA_DIR` | `./data` | Directory holding the SQLite metadata database, the generated auth secret and the generated master key. Mount it on a local volume. |
 | `DBVISION_SQLITE_DIR` | unset | Absolute path to an existing directory for SQLite target databases. SQLite targets are disabled when unset. Relative connection paths resolve against this directory. |
 | `BETTER_AUTH_SECRET` | generated | Secret that signs sessions, at least 32 characters. When unset, DBVision generates one on first start and stores it in `<DBVISION_DATA_DIR>/auth-secret` (mode 0600). |
+| `BETTER_AUTH_URL` | unset | Public origin of the instance, such as `https://dbvision.example.com`: scheme and host only, no path. It must be the address MCP clients reach, also behind a reverse proxy. HTTPS is required, except on `localhost` and loopback addresses. When unset, DBVision logs a warning and does not serve OAuth for MCP clients. |
 | `DBVISION_MASTER_KEY` | generated | Key that encrypts stored secrets (connection passwords, LLM keys): the base64 encoding of 32 bytes, generate one with `openssl rand -base64 32`. When unset, DBVision generates one on first start and stores it in `<DBVISION_DATA_DIR>/master-key` (mode 0600). |
 | `DBVISION_PREVIOUS_MASTER_KEY` | unset | Previous key, for reading during rotation only. Use the same encoding as `DBVISION_MASTER_KEY` and remove it after a successful rotation. |
 | `DBVISION_ALLOW_SIGNUP` | `false` | Sign-up is open until the first account exists. Set `true` to let more people create an account. |
@@ -53,6 +54,12 @@ Open [http://localhost:3000](http://localhost:3000). Both methods persist data u
 | `PORT` | `3000` | HTTP port. |
 
 To rotate the auth secret, or to sign every user out after a leak, set a new `BETTER_AUTH_SECRET` (or delete `auth-secret`) and restart. All existing sessions end.
+
+With `BETTER_AUTH_URL` set, the auth secret also encrypts the key that signs MCP access tokens, stored in the `jwks` table. DBVision replaces that key every 90 days, and keeps publishing the old public key for 30 more days. The master key rotation below does not re-encrypt it. After you change the auth secret, every token request, refreshes included, fails with a server error until you delete the stored key. Stop DBVision, run the command below, then start it again. DBVision creates a new key on the next token request. Access tokens already issued stop working, and MCP clients may have to sign in again.
+
+```sh
+sqlite3 <DBVISION_DATA_DIR>/dbvision.db "DELETE FROM jwks;"
+```
 
 Back up the master key separately from the database. With the generated key, a backup of the data directory holds the key next to the data it encrypts. Set `DBVISION_MASTER_KEY` from a secret store to keep them apart.
 

@@ -31,7 +31,7 @@ Choose option B. This amends criterion 3 and the DCR decision of ADR-0006. CIMD 
 
 - DCR accepts public clients using `token_endpoint_auth_method: none`. Authorization code requests require PKCE with S256.
 - DCR accepts HTTPS redirect URIs and HTTP callbacks on the loopback hosts `localhost`, `127.0.0.1`, and `[::1]`, subject to Better Auth's client-type and URI validation.
-- The single DBVision instance accepts at most five registration requests per 60-second window after request schema validation. The limit is shared across callers.
+- The single DBVision instance accepts at most five registration requests per 60-second window. Every request counts, valid or not, because Better Auth runs this check before it validates the body. The limit is shared across callers.
 - Dynamic clients cannot configure OIDC back-channel logout callbacks.
 - Registration gives no access to the user's data. The user must sign in and consent before the client can exchange an authorization code.
 
