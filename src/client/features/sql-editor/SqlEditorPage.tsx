@@ -9,12 +9,14 @@ import {
 } from "../../lib/driver-request-error.ts";
 import { RequestError } from "../../lib/request-error.ts";
 import { connectionQuery } from "../connections/index.ts";
+import { ResultGrid } from "../rows/index.ts";
 import {
 	completionsQuery,
 	executeSql,
 	type QueryInput,
 	queryLimits,
 } from "./api.ts";
+import { toCsv } from "./csv.ts";
 import { SqlEditor } from "./SqlEditor.tsx";
 
 export function SqlEditorPage({
@@ -56,7 +58,7 @@ export function SqlEditorPage({
 	const result = execution.data;
 
 	return (
-		<section className="grid gap-4">
+		<section className="grid min-w-0 gap-4">
 			<h2 className="text-xl font-semibold">SQL editor</h2>
 			{connection.isPending && <p role="status">Loading connection…</p>}
 			{connection.isError && <p role="alert">Could not load the connection.</p>}
@@ -78,6 +80,7 @@ export function SqlEditorPage({
 				>
 					<SqlEditor
 						engine={connection.data.engine}
+						database={connection.data.database}
 						schema={completions.data}
 						problem={problem}
 						onChange={setStatement}
@@ -117,6 +120,28 @@ export function SqlEditorPage({
 						>
 							Run
 						</Button>
+						<Button
+							type="button"
+							variant="outline"
+							disabled={!result}
+							onClick={() => {
+								if (!result) return;
+								const blob = new Blob([toCsv(result.columns, result.rows)], {
+									type: "text/csv;charset=utf-8",
+								});
+								const url = URL.createObjectURL(blob);
+								const link = document.createElement("a");
+								link.href = url;
+								link.download = `query-${new Date().toISOString().slice(0, 10)}.csv`;
+								try {
+									link.click();
+								} finally {
+									setTimeout(() => URL.revokeObjectURL(url), 0);
+								}
+							}}
+						>
+							Download CSV
+						</Button>
 					</div>
 				</form>
 			)}
@@ -125,22 +150,24 @@ export function SqlEditorPage({
 					{errorLabel}
 				</p>
 			)}
-			<div role="status">
+			<div role="status" className="text-sm text-muted-foreground">
 				{execution.isPending && <p>Running query…</p>}
 				{result && (
 					<>
 						<p>
-							{result.rows.length} {result.rows.length === 1 ? "row" : "rows"}
+							{result.rows.length} {result.rows.length === 1 ? "row" : "rows"} ·{" "}
+							{result.durationMs} ms
 						</p>
-						{result.columns.length > 0 && (
-							<p className="wrap-anywhere">
-								Columns:{" "}
-								<span>{result.columns.map(({ name }) => name).join(", ")}</span>
+						{result.truncated && (
+							<p>
+								Showing only the first {result.rows.length}{" "}
+								{result.rows.length === 1 ? "row" : "rows"}.
 							</p>
 						)}
 					</>
 				)}
 			</div>
+			{result && <ResultGrid columns={result.columns} rows={result.rows} />}
 		</section>
 	);
 }

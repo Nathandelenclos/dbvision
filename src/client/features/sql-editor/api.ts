@@ -1,4 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
+import type { ResultSet } from "../../../server/target-databases/domain/port.ts";
 import { api } from "../../api.ts";
 import { driverRequestError } from "../../lib/driver-request-error.ts";
 import { RequestError } from "../../lib/request-error.ts";
@@ -35,5 +36,7 @@ export async function executeSql(connectionId: string, input: QueryInput) {
 	if (response.status === 413)
 		throw new RequestError("The statement is too large to send.", 413);
 	if (!response.ok) throw await driverRequestError(response);
-	return response.json();
+	const result = await response.json();
+	// Hono widens the recursive Value type during JSON serialization.
+	return { ...result, rows: result.rows as ResultSet["rows"] };
 }

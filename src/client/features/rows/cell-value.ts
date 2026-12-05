@@ -3,7 +3,7 @@ import type {
 	Value,
 } from "../../../server/target-databases/domain/port.ts";
 
-export function cellDisplay(
+export function cellText(
 	value: Exclude<Value, null>,
 	kind: ColumnKind,
 ): string {
@@ -13,10 +13,16 @@ export function cellDisplay(
 			(value.endsWith("==") ? 2 : Number(value.endsWith("=")));
 		return `Binary, ${bytes} ${bytes === 1 ? "byte" : "bytes"}`;
 	}
-	const text =
-		kind === "json" || typeof value === "object"
-			? JSON.stringify(value)
-			: String(value);
+	return kind === "json" || typeof value === "object"
+		? JSON.stringify(value)
+		: String(value);
+}
+
+export function cellDisplay(
+	value: Exclude<Value, null>,
+	kind: ColumnKind,
+): string {
+	const text = cellText(value, kind);
 	return text.length > 120 ? `${text.slice(0, 120)}…` : text;
 }
 

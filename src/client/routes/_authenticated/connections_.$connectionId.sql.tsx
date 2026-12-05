@@ -10,5 +10,11 @@ export const Route = createFileRoute(
 function Sql() {
 	const { session } = Route.useRouteContext();
 	const { connectionId } = Route.useParams();
-	return <SqlEditorPage userId={session.user.id} connectionId={connectionId} />;
+	return (
+		<SqlEditorPage
+			key={JSON.stringify([session.user.id, connectionId])}
+			userId={session.user.id}
+			connectionId={connectionId}
+		/>
+	);
 }
