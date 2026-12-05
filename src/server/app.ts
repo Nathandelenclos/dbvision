@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { oauthProviderAuthServerMetadata } from "@better-auth/oauth-provider";
 import { Hono } from "hono";
 import { type Auth, requireSession } from "./auth/auth.ts";
+import { chatRoutes } from "./chat/http/routes.ts";
+import { streamChatWithAiSdk } from "./chat/infrastructure/ai-sdk-chat.ts";
 import type { ConnectionCommandDeps } from "./connections/application/commands/create-connection.ts";
 import { createConnectionDrivers } from "./connections/application/queries/connection-drivers.ts";
 import { connectionRoutes, engineRoutes } from "./connections/http/routes.ts";
@@ -35,6 +37,7 @@ import {
 	availableEngines,
 	createDriver as createEngineDriver,
 } from "./target-databases/infrastructure/registry.ts";
+import { createToolConnections } from "./tools/infrastructure/connections.ts";
 
 export interface AppDeps {
 	auth: Auth;
@@ -95,6 +98,17 @@ export function createApp({
 				authServerMetadata(c.req.raw),
 			);
 	}
+	const modelFor = (userId: string) => {
+		const llm = requireLlm(llmSettings, userId);
+		return llm.ok
+			? () =>
+					createConfiguredLanguageModel(
+						secretBox,
+						compatibleEndpoint.fetch,
+						llm.settings,
+					)
+			: undefined;
+	};
 	return (
 		app
 			.get("/api/health", (c) => c.json({ status: "ok" }))
@@ -150,17 +164,19 @@ export function createApp({
 					findConnectionEngine: async ({ userId, connectionId }) =>
 						(await views.get(userId, connectionId))?.engine,
 					getGenerator: (userId) => {
-						const llm = requireLlm(llmSettings, userId);
-						if (!llm.ok) return undefined;
-						return (input) =>
-							generateSqlWithAiSdk(
-								createConfiguredLanguageModel(
-									secretBox,
-									compatibleEndpoint.fetch,
-									llm.settings,
-								),
-								input,
-							);
+						const model = modelFor(userId);
+						return model && ((input) => generateSqlWithAiSdk(model(), input));
+					},
+				}),
+			)
+			.route(
+				"/api/connections",
+				chatRoutes({
+					findConnection: views.get,
+					connections: createToolConnections(views, structure, drivers.open),
+					getAnswer: (userId) => {
+						const model = modelFor(userId);
+						return model && ((input) => streamChatWithAiSdk(model(), input));
 					},
 				}),
 			)

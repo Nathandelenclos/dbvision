@@ -16,7 +16,7 @@ type ToolActor = { readonly userId: string } & (
 			readonly clientId?: string;
 	  }
 	| {
-			readonly origin: Extract<DriverOrigin, "assistant">;
+			readonly origin: Extract<DriverOrigin, "assistant" | "chat">;
 			readonly clientId?: never;
 	  }
 );
