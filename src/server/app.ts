@@ -87,6 +87,13 @@ export function createApp({
 	const llmSettings = createDrizzleLlmSettings(db);
 	const toolConnections = createToolConnections(views, structure, drivers.open);
 	const app = new Hono();
+	app.use("*", async (c, next) => {
+		await next();
+		c.header("X-Frame-Options", "DENY");
+		c.header("Content-Security-Policy", "frame-ancestors 'none'", {
+			append: true,
+		});
+	});
 	if (typeof auth.options.baseURL === "string" && auth.options.baseURL) {
 		const authServerMetadata = oauthProviderAuthServerMetadata(auth);
 		const resource = new URL("/mcp", auth.options.baseURL);

@@ -1,8 +1,11 @@
 import { randomBytes } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
 import { createSecretBox } from "./crypto/secret-box.ts";
 import { openDatabase } from "./db/index.ts";
 import { execution } from "./db/schema.ts";
+import { withSpa } from "./http/spa.ts";
 import { DriverError } from "./target-databases/domain/port.ts";
 import {
 	type App,
@@ -204,6 +207,48 @@ describe("GET /api/health", () => {
 
 		expect(response.status).toBe(200);
 		expect(await response.json()).toEqual({ status: "ok" });
+	});
+});
+
+describe("framing protection", () => {
+	it("denies framing on API, OAuth metadata, SPA, asset and not-found responses", async () => {
+		const clientDir = newDataDir();
+		mkdirSync(join(clientDir, "assets"));
+		writeFileSync(join(clientDir, "index.html"), "<title>DBVision</title>");
+		writeFileSync(join(clientDir, "assets", "index.js"), "console.log(1)");
+		const app = withSpa(startApp({ publicUrl: "http://localhost" }), clientDir);
+
+		for (const [path, status] of [
+			["/api/health", 200],
+			["/.well-known/oauth-authorization-server", 200],
+			["/.well-known/oauth-protected-resource/mcp", 200],
+			["/mcp", 405],
+			["/sign-in", 200],
+			["/assets/index.js", 200],
+			["/assets/missing.js", 404],
+		] as const) {
+			const response = await app.request(path);
+
+			expect(response.status, path).toBe(status);
+			expect(response.headers.get("X-Frame-Options"), path).toBe("DENY");
+			expect(response.headers.get("Content-Security-Policy"), path).toBe(
+				"frame-ancestors 'none'",
+			);
+		}
+	});
+
+	it("adds a framing policy while preserving a route's existing CSP", async () => {
+		const app = startApp();
+		app.get("/with-csp", (c) => {
+			c.header("Content-Security-Policy", "default-src 'self'");
+			return c.text("OK");
+		});
+
+		const response = await app.request("/with-csp");
+
+		expect(response.headers.get("Content-Security-Policy")).toBe(
+			"default-src 'self', frame-ancestors 'none'",
+		);
 	});
 });
 
