@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { validator } from "hono/validator";
-import type { SessionVariables } from "../../auth.ts";
+import type { SessionVariables } from "../../auth/auth.ts";
 import { driverErrorResponse } from "../../http/driver-errors.ts";
 import { DriverError } from "../../target-databases/domain/port.ts";
 import { getDiagram } from "../application/queries/get-diagram.ts";

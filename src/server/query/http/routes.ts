@@ -3,7 +3,7 @@ import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { validator } from "hono/validator";
 import { z } from "zod";
-import type { SessionVariables } from "../../auth.ts";
+import type { SessionVariables } from "../../auth/auth.ts";
 import { driverErrorResponse } from "../../http/driver-errors.ts";
 import { DriverError } from "../../target-databases/domain/port.ts";
 import { queryLimits } from "../application/limits.ts";

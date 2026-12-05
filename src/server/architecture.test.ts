@@ -6,7 +6,13 @@ import { type ESTree, parseSync, Visitor } from "vite";
 import { expect, it } from "vitest";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
-const sharedServerFolders = new Set(["crypto", "db", "http", "testing"]);
+const sharedServerFolders = new Set([
+	"auth",
+	"crypto",
+	"db",
+	"http",
+	"testing",
+]);
 const blockedLayers: Readonly<Record<string, readonly string[]>> = {
 	domain: ["application", "infrastructure", "http"],
 	application: ["infrastructure", "http"],
@@ -199,7 +205,7 @@ it.each([
 	],
 	["server/tools/application/catalog.ts", "ai"],
 	["server/tools/infrastructure/connections.ts", "@ai-sdk/openai"],
-	["server/tools/application/catalog.ts", "../../auth.ts"],
+	["server/tools/application/catalog.ts", "../../auth/auth.ts"],
 	["server/tools/application/catalog.ts", "../../auth/application/index.ts"],
 	["server/tools/application/catalog.ts", "better-auth"],
 	["client/features/a/page.tsx", "../b/internal.tsx"],

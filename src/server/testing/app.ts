@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { onTestFinished } from "vitest";
 import { type AppDeps, createApp } from "../app.ts";
-import { createAuth, isSignUpOpen } from "../auth.ts";
+import { createAuth, isSignUpOpen } from "../auth/auth.ts";
 import { createSecretBox } from "../crypto/secret-box.ts";
 import { openDatabase } from "../db/index.ts";
 

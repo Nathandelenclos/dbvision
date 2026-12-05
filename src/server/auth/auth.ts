@@ -4,9 +4,9 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError } from "better-auth/api";
 import { createMiddleware } from "hono/factory";
-import { readOrCreateSecretFile } from "./crypto/secret-file.ts";
-import type { MetadataDatabase } from "./db/index.ts";
-import * as schema from "./db/schema.ts";
+import { readOrCreateSecretFile } from "../crypto/secret-file.ts";
+import type { MetadataDatabase } from "../db/index.ts";
+import * as schema from "../db/schema.ts";
 
 export type AuthOptions = {
 	secret: string;

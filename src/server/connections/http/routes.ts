@@ -2,7 +2,7 @@ import { type Context, Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { validator } from "hono/validator";
 import type { z } from "zod";
-import type { SessionVariables } from "../../auth.ts";
+import type { SessionVariables } from "../../auth/auth.ts";
 import {
 	type ConnectionCommandDeps,
 	createConnection,
