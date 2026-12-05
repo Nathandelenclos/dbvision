@@ -1,3 +1,4 @@
+// Imports only zod and the connections slice's public API (types and `aiDataModes`), so the client form validates with the same schemas.
 import { z } from "zod";
 import { aiDataModes } from "../application/index.ts";
 

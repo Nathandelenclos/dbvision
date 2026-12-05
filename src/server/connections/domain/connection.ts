@@ -1,3 +1,5 @@
+import type { AiDataMode } from "./ai-data-mode.ts";
+
 /** `require` encrypts the connection. `verify-full` also verifies the certificate and host. */
 export type SslMode = "disable" | "require" | "verify-full";
 
@@ -103,5 +105,3 @@ export function toTarget(fields: TargetFields): ConnectionTarget {
 		);
 	return { engine, host, port, database, user, ssl: fields.ssl ?? "disable" };
 }
-
-import type { AiDataMode } from "./ai-data-mode.ts";
