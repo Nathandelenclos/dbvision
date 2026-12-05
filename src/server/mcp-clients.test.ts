@@ -484,3 +484,110 @@ it("asks for connections when an older OAuth consent has no grant", async () => 
 		{ id },
 	]);
 });
+
+it("writes no consent or grant when the user denies", async () => {
+	const { app, db } = start();
+	const ada = await signUpUser(app, "ada");
+	const clientId = await register(app);
+	const { oauthQuery } = await authorize(app, clientId, ada.cookie);
+	const denied = await post(
+		app,
+		`${oauth}/consent`,
+		{ accept: false, oauth_query: oauthQuery },
+		ada.cookie,
+	);
+	expect(denied.status).toBe(200);
+	expect(new URL((await denied.json()).url).searchParams.get("error")).toBe(
+		"access_denied",
+	);
+	expect(await db.$count(oauthConsent)).toBe(0);
+	expect(await db.$count(mcpGrant)).toBe(0);
+});
+
+it("keeps one consent and one grant when two authorizations race", async () => {
+	const { app, db } = start();
+	const ada = await signUpUser(app, "ada");
+	const clientId = await register(app);
+	const ids = [randomUUID(), randomUUID()];
+	db.insert(connection)
+		.values(
+			ids.map((id) => ({
+				id,
+				userId: ada.id,
+				name: id,
+				engine: "sqlite" as const,
+			})),
+		)
+		.run();
+	const granted = async () => {
+		const [client] = await (
+			await send(app, "GET", `${mcp}/clients`, undefined, ada.cookie)
+		).json();
+		return (client?.connections ?? []).map(({ id }: { id: string }) => id);
+	};
+
+	for (const round of [1, 2]) {
+		const [first, second] = await Promise.all([
+			authorize(app, clientId, ada.cookie),
+			authorize(app, clientId, ada.cookie),
+		]);
+		assert(first && second);
+		const sets = [[ids[0] as string], [ids[1] as string]];
+		const results = await Promise.all(
+			[first, second].map(async ({ oauthQuery }, index) => ({
+				set: sets[index] as string[],
+				response: await post(
+					app,
+					`${mcp}/access`,
+					{ oauthQuery, connectionIds: sets[index] },
+					ada.cookie,
+				),
+			})),
+		);
+		const won = results.filter(({ response }) => response.status === 200);
+		expect(won.length, `round ${round}`).toBeGreaterThan(0);
+		for (const { response } of results)
+			expect([200, 409]).toContain(response.status);
+		expect(await db.$count(oauthConsent)).toBe(1);
+		expect(await db.$count(mcpGrant)).toBe(1);
+		expect(won.map(({ set }) => set)).toContainEqual(await granted());
+	}
+});
+
+it("skips the consent page once the grant and its consent are saved", async () => {
+	const { app, db } = start();
+	const ada = await signUpUser(app, "ada");
+	const clientId = await register(app);
+	const id = randomUUID();
+	db.insert(connection)
+		.values({ id, userId: ada.id, name: "Orders", engine: "sqlite" })
+		.run();
+	const { oauthQuery } = await authorize(app, clientId, ada.cookie);
+	expect(
+		(
+			await post(
+				app,
+				`${mcp}/access`,
+				{ oauthQuery, connectionIds: [id] },
+				ada.cookie,
+			)
+		).status,
+	).toBe(200);
+
+	const query = new URLSearchParams(oauthQuery);
+	const again = await app.request(
+		`${oauth}/authorize?${new URLSearchParams({
+			client_id: clientId,
+			redirect_uri: redirectUri,
+			response_type: "code",
+			scope: "offline_access",
+			resource,
+			code_challenge: query.get("code_challenge") ?? "",
+			code_challenge_method: "S256",
+		})}`,
+		{ headers: { cookie: ada.cookie } },
+	);
+	expect(again.headers.get("location")).toMatch(
+		new RegExp(`^${redirectUri}\\?.*code=`),
+	);
+});

@@ -24,6 +24,7 @@ import { createCompatibleEndpoint } from "./llm/infrastructure/compatible-endpoi
 import { createConfiguredLanguageModel } from "./llm/infrastructure/configured-model.ts";
 import { createDrizzleLlmSettings } from "./llm/infrastructure/drizzle-llm-settings.ts";
 import { testProvider } from "./llm/infrastructure/test-provider.ts";
+import { resolveGrant } from "./mcp/application/queries/resolve-grant.ts";
 import { mcpClientRoutes } from "./mcp/http/clients.ts";
 import { createMcpServerHandler } from "./mcp/http/server.ts";
 import { createDrizzleGrants } from "./mcp/infrastructure/drizzle-grants.ts";
@@ -108,12 +109,8 @@ export function createApp({
 		const mcp = protectMcp(
 			auth,
 			resource,
-			(userId, clientId) => {
-				const scope = { userId, clientId };
-				const connectionIds = grants.resolveGrant(scope);
-				if (connectionIds) grants.recordUse(scope, new Date());
-				return connectionIds;
-			},
+			(userId, clientId) =>
+				resolveGrant(grants, { userId, clientId }, new Date()),
 			createMcpServerHandler(toolConnections, resource),
 		);
 		app

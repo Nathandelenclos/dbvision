@@ -637,3 +637,18 @@ it("records last use at most once per minute for the grant", async () => {
 		vi.useRealTimers();
 	}
 });
+
+it("serves the call when its last use cannot be recorded", async () => {
+	const { app, db, token } = fixture();
+	const bearer = await token();
+	const error = vi.spyOn(console, "error").mockImplementation(() => {});
+	db.$client.exec(`
+		CREATE TRIGGER fail_last_use BEFORE UPDATE ON mcp_grant
+		BEGIN SELECT RAISE(ABORT, 'test write failure'); END
+	`);
+	expect((await request(app, "tools/list", {}, bearer)).status).toBe(200);
+	expect(error).toHaveBeenCalledWith("MCP last use not recorded");
+	db.$client.exec("DROP TRIGGER fail_last_use");
+	db.delete(mcpGrant).run();
+	expect((await request(app, "tools/list", {}, bearer)).status).toBe(401);
+});
