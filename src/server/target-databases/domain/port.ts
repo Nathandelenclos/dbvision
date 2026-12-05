@@ -8,8 +8,13 @@ export interface DatabaseDriver {
 	/**
 	 * Reads one page of a table or view, in a read-only transaction. Sorts and filters
 	 * are values, never SQL text. `truncated` is true when rows follow this page.
+	 * `structure`, when present, is the cached introspection for this table.
 	 */
-	readPage(table: TableRef, page: PageRequest): Promise<ResultSet>;
+	readPage(
+		table: TableRef,
+		page: PageRequest,
+		structure?: Table,
+	): Promise<ResultSet>;
 	/**
 	 * Runs one SQL statement in a read-only transaction that is then rolled back, so the
 	 * engine refuses any write. Returns at most `maxRows` rows; `truncated` says more exist.

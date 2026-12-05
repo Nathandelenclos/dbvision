@@ -265,10 +265,10 @@ describe("SQL Server adapter", () => {
 				"SELECT id INTO dbo.cursor_probe_table FROM dbo.categories",
 				"EXEC dbo.cursor_probe",
 			]) {
-				await expect(readCursor(pool, statement, limits)).rejects.toMatchObject(
-					{
-						number: expect.any(Number),
-					},
+				await expect(readCursor(pool, statement, limits)).rejects.toSatisfy(
+					(error: unknown) =>
+						error instanceof sql.RequestError &&
+						(error.number === 16937 || error.number === 16938),
 				);
 			}
 			expect(

@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import sql from "mssql";
 import { afterEach, expect, it, vi } from "vitest";
 import { readCursor } from "./cursor.ts";
@@ -37,6 +38,41 @@ function fixture() {
 afterEach(() => {
 	vi.restoreAllMocks();
 	vi.useRealTimers();
+});
+
+it("borrows and returns a physical connection through the installed mssql pool", async () => {
+	type Connection = Parameters<NonNullable<sql.config["beforeConnect"]>>[0];
+	type Rpc = Parameters<Connection["callProcedure"]>[0];
+	const events = new EventEmitter();
+	const physical = Object.assign(events, {
+		closed: false,
+		close() {
+			this.closed = true;
+			events.emit("end");
+		},
+		callProcedure: vi.fn((request: Rpc) => {
+			request.callback(new Error("Cursor refused"));
+		}),
+	});
+	const pool = new sql.ConnectionPool({
+		server: "unused",
+		validateConnection: false,
+	});
+	const factory = pool as unknown as { _poolCreate(): Promise<unknown> };
+	vi.spyOn(factory, "_poolCreate")
+		.mockResolvedValueOnce({ closed: true })
+		.mockResolvedValueOnce(physical);
+	try {
+		await pool.connect();
+		await expect(
+			readCursor(pool, "SELECT 1", { maxRows: 1, timeoutMs: 100 }),
+		).rejects.toThrow("Cursor refused");
+		expect(physical.callProcedure).toHaveBeenCalledOnce();
+		expect(pool.available).toBe(1);
+		expect(physical.closed).toBe(false);
+	} finally {
+		await pool.close();
+	}
 });
 
 it("leases one session and binds the SQL and three cursor RPCs", async () => {
@@ -87,8 +123,39 @@ it("cancels the active request at the deadline and closes an opened cursor", asy
 	expect(cancel).toHaveBeenCalledOnce();
 	expect(cancel.mock.contexts[0]).toBe(execute.mock.contexts[1]);
 	expect(execute).toHaveBeenLastCalledWith("sp_cursorclose");
+	expect(connection.close).toHaveBeenCalledOnce();
 	expect(release).toHaveBeenCalledWith(connection);
 });
+
+it.each([102, 229, 16937, 16938])(
+	"returns the session to the pool when the server refuses cursor open (%i)",
+	async (number) => {
+		const { pool, connection, execute, release } = fixture();
+		const refused = Object.assign(new sql.RequestError("Cursor refused"), {
+			number,
+		});
+		execute.mockReset().mockRejectedValueOnce(refused);
+		await expect(
+			readCursor(pool, "SELECT 1", { maxRows: 1, timeoutMs: 100 }),
+		).rejects.toBe(refused);
+		expect(connection.close).not.toHaveBeenCalled();
+		expect(release).toHaveBeenCalledExactlyOnceWith(connection);
+	},
+);
+
+it.each(["ECANCEL", "ETIMEOUT"] as const)(
+	"discards the session when cursor open fails with %s",
+	async (code) => {
+		const { pool, connection, execute, release } = fixture();
+		const failed = new sql.RequestError("Cursor interrupted", code);
+		execute.mockReset().mockRejectedValueOnce(failed);
+		await expect(
+			readCursor(pool, "SELECT 1", { maxRows: 1, timeoutMs: 100 }),
+		).rejects.toBe(failed);
+		expect(connection.close).toHaveBeenCalledOnce();
+		expect(release).toHaveBeenCalledExactlyOnceWith(connection);
+	},
+);
 
 it("discards a session if the handle is lost", async () => {
 	const { pool, connection, execute, release } = fixture();

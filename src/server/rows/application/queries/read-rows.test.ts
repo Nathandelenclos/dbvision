@@ -60,6 +60,7 @@ it.each([true, false])(
 		expect(deps.readPage).toHaveBeenCalledWith(
 			{ schema: "sales data", name: table.name },
 			{ limit: 1, offset: 2, ...terms },
+			table,
 		);
 	},
 );

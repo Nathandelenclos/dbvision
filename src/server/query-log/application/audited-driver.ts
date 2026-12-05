@@ -93,10 +93,10 @@ export function auditedDriver(
 				{ statement },
 				resultStats,
 			),
-		readPage: (table, request) =>
+		readPage: (table, request, ...metadata) =>
 			audit(
 				"readPage",
-				() => driver.readPage(table, request),
+				() => driver.readPage(table, request, ...metadata),
 				{ page: { table, request } },
 				resultStats,
 			),

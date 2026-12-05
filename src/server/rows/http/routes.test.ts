@@ -97,6 +97,7 @@ it("reuses the structure cache and hides connections owned by another user", asy
 	expect(readPage).toHaveBeenCalledWith(
 		{ schema: table.schema, name: table.table },
 		{ limit: 100, offset: 0 },
+		catalog.schemas[0]?.tables[0],
 	);
 	const page = {
 		limit: 500,
@@ -113,6 +114,7 @@ it("reuses the structure cache and hides connections owned by another user", asy
 	expect(readPage).toHaveBeenLastCalledWith(
 		{ schema: table.schema, name: table.table },
 		page,
+		catalog.schemas[0]?.tables[0],
 	);
 });
 

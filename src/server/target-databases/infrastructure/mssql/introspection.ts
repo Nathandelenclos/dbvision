@@ -5,9 +5,12 @@ import type {
 	Schema,
 	Table,
 } from "../../domain/port.ts";
+import type { PageColumn } from "./page.ts";
 
 type Located = { schema: string; table: string };
 type TableRow = Located & { kind: Table["kind"]; estimatedRows: number | null };
+type ColumnRow = Located &
+	Column & { systemType: string | null; hidden: boolean };
 type IndexRow = Located & {
 	name: string;
 	column: string;
@@ -52,7 +55,8 @@ SELECT i.TABLE_SCHEMA AS [schema], i.TABLE_NAME AS [table], i.COLUMN_NAME AS nam
 		WHEN t.name IN ('datetime2', 'datetimeoffset', 'time') THEN CONCAT(N'(', c.scale, N')')
 		ELSE N''
 	END AS type,
-	c.is_nullable AS nullable, i.COLUMN_DEFAULT AS [default]
+	c.is_nullable AS nullable, i.COLUMN_DEFAULT AS [default],
+	TYPE_NAME(c.system_type_id) AS systemType, c.is_hidden AS hidden
 FROM INFORMATION_SCHEMA.COLUMNS AS i
 JOIN sys.columns AS c ON c.object_id = OBJECT_ID(QUOTENAME(i.TABLE_SCHEMA) + N'.' + QUOTENAME(i.TABLE_NAME))
 	AND c.name = i.COLUMN_NAME
@@ -86,14 +90,15 @@ const tableKey = ({ schema, table }: Located) =>
 
 export async function readStructure(
 	pool: sql.ConnectionPool,
+	pageColumns?: WeakMap<Table, PageColumn[]>,
 ): Promise<DatabaseStructure> {
 	const {
 		recordsets: [schemas, tables, columns, indexes, foreignKeys],
 	} = await pool
 		.request()
-		.batch<
-			[{ name: string }, TableRow, Located & Column, IndexRow, ForeignKeyRow]
-		>(catalog);
+		.batch<[{ name: string }, TableRow, ColumnRow, IndexRow, ForeignKeyRow]>(
+			catalog,
+		);
 	const structure = new Map<string, Schema>(
 		schemas.map(({ name }) => [name, { name, tables: [] }]),
 	);
@@ -111,16 +116,30 @@ export async function readStructure(
 			foreignKeys: [],
 		};
 		owners.set(tableKey(row), table);
+		pageColumns?.set(table, []);
 		schema.tables.push(table);
 	}
-	for (const { schema, table, ...column } of columns) {
-		owners.get(tableKey({ schema, table }))?.columns.push(column);
+	for (const { schema, table, systemType, hidden, ...column } of columns) {
+		const owner = owners.get(tableKey({ schema, table }));
+		if (!owner) continue;
+		owner.columns.push(column);
+		if (!hidden) {
+			pageColumns?.get(owner)?.push({
+				name: column.name,
+				type: systemType,
+				keyOrdinal: null,
+			});
+		}
 	}
 	for (const row of indexes) {
 		const table = owners.get(tableKey(row));
 		if (!table) continue;
 		if (row.primary) {
 			table.primaryKey.push(row.column);
+			const column = pageColumns
+				?.get(table)
+				?.find(({ name }) => name === row.column);
+			if (column) column.keyOrdinal = table.primaryKey.length;
 			continue;
 		}
 		let index = table.indexes.at(-1);

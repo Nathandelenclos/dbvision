@@ -48,6 +48,7 @@ export async function readRows(
 	const { columns, rows, truncated } = await target.driver.readPage(
 		{ schema, name: table },
 		page,
+		detail,
 	);
 	return { columns, rows, hasMore: truncated };
 }

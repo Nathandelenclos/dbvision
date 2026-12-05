@@ -2,6 +2,7 @@ import sql from "mssql";
 import type {
 	DriverFactory,
 	ServerConnectionSettings,
+	Table,
 } from "../../domain/port.ts";
 import { readCursor } from "./cursor.ts";
 import { toDriverError } from "./errors.ts";
@@ -67,6 +68,8 @@ const columnsQuery = `
 export const createMssqlDriver: DriverFactory<
 	ServerConnectionSettings<"mssql">
 > = (settings) => {
+	// Retain the SQL Server system types for as long as the structure cache holds the table.
+	const pageColumns = new WeakMap<Table, PageColumn[]>();
 	let state:
 		| {
 				connected: Promise<sql.ConnectionPool>;
@@ -101,8 +104,8 @@ export const createMssqlDriver: DriverFactory<
 	}
 
 	return {
-		introspect: () => withPool(readStructure),
-		readPage: async (table, page) => {
+		introspect: () => withPool((pool) => readStructure(pool, pageColumns)),
+		readPage: async (table, page, structure) => {
 			if (
 				!Number.isSafeInteger(page.limit) ||
 				page.limit < 1 ||
@@ -114,12 +117,15 @@ export const createMssqlDriver: DriverFactory<
 			if (!Number.isSafeInteger(page.offset) || page.offset < 0)
 				throw new RangeError("offset must be a non-negative safe integer");
 			return withPool(async (pool) => {
-				const columns = (
-					await pool
-						.request()
-						.input("table", sql.NVarChar, qualifiedName(table))
-						.query<PageColumn>(columnsQuery)
-				).recordset;
+				const cached = structure && pageColumns.get(structure);
+				const columns = cached?.length
+					? cached
+					: (
+							await pool
+								.request()
+								.input("table", sql.NVarChar, qualifiedName(table))
+								.query<PageColumn>(columnsQuery)
+						).recordset;
 				const { text, parameters, exact } = pageQuery(table, page, columns);
 				const request = pool
 					.request()
