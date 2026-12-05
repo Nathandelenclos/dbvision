@@ -41,6 +41,7 @@ Inputs: the git-cliff output, and the titles and bodies of the PRs in the range.
 This replaces a staging environment:
 
 - **Smoke test.** Run the image, wait for the health check, then check OAuth discovery, an MCP `initialize` call, and a Playwright smoke run.
+- **Image scan.** Trivy scans each architecture and fails on any HIGH or CRITICAL vulnerability, fixed or not. A finding with no fix that is not exploitable in DBVision may be listed in `.github/trivy-image-ignore`, one ID per line, preceded by `# YYYY-MM-DD: justification`; the pull request reviews it. CI fails when the review is older than 90 days or when a fix exists. The scan reruns every week.
 - **Upgrade test.** Start the previous release with seeded data, stop it, start the candidate on the same volume. Migrations must pass and the data must stay readable.
 - **Rollback test.** Start the previous release again on the migrated volume. It must start and serve reads.
 
