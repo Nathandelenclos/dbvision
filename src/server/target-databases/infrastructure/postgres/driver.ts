@@ -6,7 +6,7 @@ import type {
 	ServerConnectionSettings,
 	SslMode,
 } from "../../domain/port.ts";
-import { isDatabaseFailure, toDriverError } from "./errors.ts";
+import { isDatabaseFailure, statementError, toDriverError } from "./errors.ts";
 import { assembleStructure, readCatalog } from "./introspection.ts";
 import { pageQuery } from "./page.ts";
 import { toResultSet, types } from "./values.ts";
@@ -57,8 +57,11 @@ async function readOnly<T>(
 async function run(
 	client: pg.ClientBase,
 	query: Statement,
+	userStatement = false,
 ): Promise<RawResult> {
-	const { fields, rows } = await client.query(query);
+	const { fields, rows } = await client.query(query).catch((error: unknown) => {
+		throw userStatement ? statementError(error, query.text) : error;
+	});
 	if (fields.length === 0) return { fields, rows, typeNames: [] };
 	const names = await client.query<{ name: string }>(
 		`SELECT format_type(f.type, f.modifier) AS name
@@ -75,6 +78,7 @@ async function run(
 // What DECLARE raises for a statement it cannot hold: a syntax error for anything but SELECT
 // and VALUES, feature_not_supported for a SELECT with a data-modifying WITH.
 const notACursor = new Set(["42601", "0A000"]);
+const cursorPrefix = "DECLARE dbvision_cursor NO SCROLL CURSOR FOR ";
 
 /**
  * Runs user SQL through a server-side cursor and fetches `maxRows + 1` rows, so the server
@@ -88,17 +92,15 @@ async function runCapped(
 ): Promise<RawResult> {
 	await client.query("SAVEPOINT dbvision_cursor");
 	try {
-		await client.query(
-			statement(`DECLARE dbvision_cursor NO SCROLL CURSOR FOR ${sql}`),
-		);
+		await client.query(statement(`${cursorPrefix}${sql}`));
 	} catch (error) {
 		if (
 			!(error instanceof pg.DatabaseError && notACursor.has(error.code ?? ""))
 		) {
-			throw error;
+			throw statementError(error, sql, cursorPrefix.length);
 		}
 		await client.query("ROLLBACK TO SAVEPOINT dbvision_cursor");
-		return run(client, statement(sql));
+		return run(client, statement(sql), true);
 	}
 	return run(
 		client,

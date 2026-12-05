@@ -1,5 +1,9 @@
 import pg from "pg";
-import { DriverError, type DriverErrorCode } from "../../domain/errors.ts";
+import {
+	DriverError,
+	type DriverErrorCode,
+	lineAndColumn,
+} from "../../domain/errors.ts";
 
 // Node.js socket and DNS errors raised before PostgreSQL answers.
 const networkErrors = new Set([
@@ -19,6 +23,7 @@ const networkErrors = new Set([
 export function toDriverError(
 	error: unknown,
 	uncoded: DriverErrorCode = "other",
+	position?: DriverError["position"],
 ): DriverError {
 	if (error instanceof DriverError) return error;
 	if (!(error instanceof Error)) {
@@ -27,7 +32,29 @@ export function toDriverError(
 	const code = "code" in error && error.code != null ? String(error.code) : "";
 	return new DriverError(code ? codeOf(code) : uncoded, error.message, {
 		cause: error,
+		position,
 	});
+}
+
+/** Maps PostgreSQL's one-based character position to the editor's UTF-16 column. */
+export function statementError(
+	error: unknown,
+	sql: string,
+	prefixLength = 0,
+): unknown {
+	if (!(error instanceof pg.DatabaseError)) return error;
+	let remaining = Number(error.position) - 1 - prefixLength;
+	let position: DriverError["position"];
+	if (Number.isSafeInteger(remaining) && remaining >= 0) {
+		let offset = 0;
+		for (const character of sql) {
+			if (remaining === 0) break;
+			remaining--;
+			offset += character.length;
+		}
+		if (remaining === 0) position = lineAndColumn(sql, offset);
+	}
+	return toDriverError(error, "other", position);
 }
 
 function codeOf(code: string): DriverErrorCode {

@@ -10,6 +10,7 @@ import { probeDriver } from "./connections/infrastructure/probe-driver.ts";
 import type { createSecretBox } from "./crypto/secret-box.ts";
 import type { MetadataDatabase } from "./db/index.ts";
 import { diagramRoutes } from "./diagram/http/routes.ts";
+import { queryRoutes } from "./query/http/routes.ts";
 import { rowsRoutes } from "./rows/http/routes.ts";
 import { structureRoutes } from "./structure/http/routes.ts";
 import { createStructureCache } from "./structure/infrastructure/structure-cache.ts";
@@ -84,6 +85,10 @@ export function createApp({
 			)
 			.route("/api/connections", rowsRoutes(structure))
 			.route("/api/connections", diagramRoutes(structure))
+			.route(
+				"/api/connections",
+				queryRoutes(drivers.open, structure, () => performance.now()),
+			)
 	);
 }
 
