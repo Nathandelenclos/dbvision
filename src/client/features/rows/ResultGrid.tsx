@@ -217,7 +217,6 @@ export function ResultGrid({
 										return (
 											<td
 												id={cellId(index, column)}
-												aria-selected={selected}
 												data-selected={selected}
 												data-active={
 													index === active.row && column === active.column
