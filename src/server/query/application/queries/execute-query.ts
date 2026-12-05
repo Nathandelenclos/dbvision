@@ -1,20 +1,16 @@
 import type { OpenDriver } from "../../../connections/application/index.ts";
 import type { ExecuteOptions } from "../../../target-databases/domain/port.ts";
 
-type QueryRequest = Pick<Parameters<OpenDriver>[0], "userId" | "connectionId"> &
+type QueryRequest = Parameters<OpenDriver>[0] &
 	ExecuteOptions & { sql: string };
 
 export async function executeQuery(
 	openDriver: OpenDriver,
-	{ userId, connectionId, sql, maxRows, timeoutMs }: QueryRequest,
+	{ sql, maxRows, timeoutMs, ...scope }: QueryRequest,
 	/** A monotonic clock in milliseconds, supplied by the composition root. */
 	now: () => number,
 ) {
-	const driver = await openDriver({
-		userId,
-		connectionId,
-		origin: "sql-editor",
-	});
+	const driver = await openDriver(scope);
 	if (!driver) return { error: "connection-not-found" } as const;
 
 	const started = now();

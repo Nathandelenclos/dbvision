@@ -2,14 +2,19 @@ import { expect, it, vi } from "vitest";
 import { stubDriver } from "../../../testing/stub-driver.ts";
 import { executeQuery } from "./execute-query.ts";
 
-it("opens the user's connection with the server-assigned SQL editor origin", async () => {
+it("opens the user's connection with the server-assigned origin and client", async () => {
 	const execute = vi.fn(async () => ({
 		columns: [],
 		rows: [],
 		truncated: false,
 	}));
 	const openDriver = vi.fn(async () => ({ ...stubDriver(), execute }));
-	const scope = { userId: "owner", connectionId: "target" };
+	const scope = {
+		userId: "owner",
+		connectionId: "target",
+		origin: "mcp",
+		clientId: "verified-client",
+	} as const;
 
 	const clock = vi.fn().mockReturnValueOnce(100).mockReturnValueOnce(112.4);
 
@@ -19,10 +24,7 @@ it("opens the user's connection with the server-assigned SQL editor origin", asy
 		clock,
 	);
 
-	expect(openDriver).toHaveBeenCalledExactlyOnceWith({
-		...scope,
-		origin: "sql-editor",
-	});
+	expect(openDriver).toHaveBeenCalledExactlyOnceWith(scope);
 	expect(execute).toHaveBeenCalledExactlyOnceWith("SELECT 1", {
 		maxRows: 20,
 		timeoutMs: 1500,
@@ -38,6 +40,7 @@ it("returns a discriminated error when the connection is missing", async () => {
 		{
 			userId: "owner",
 			connectionId: "missing",
+			origin: "sql-editor",
 			sql: "SELECT 1",
 			maxRows: 20,
 			timeoutMs: 1500,
