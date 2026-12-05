@@ -260,19 +260,23 @@ describe("SQL Server adapter", () => {
 				.batch(
 					"CREATE PROCEDURE dbo.cursor_probe AS INSERT INTO dbo.categories VALUES (9001, 'Probe')",
 				);
+			const seen: string[] = [];
 			for (const statement of [
 				"COMMIT; INSERT INTO dbo.categories VALUES (9001, 'Probe')",
 				"SELECT id INTO dbo.cursor_probe_table FROM dbo.categories",
 				"EXEC dbo.cursor_probe",
 			]) {
-				const seen = await readCursor(pool, statement, limits).catch(
-					(error: unknown) =>
-						error instanceof sql.RequestError
-							? `${error.number}: ${error.message}`
-							: String(error),
+				seen.push(
+					await readCursor(pool, statement, limits).then(
+						() => "no error",
+						(error: unknown) =>
+							error instanceof sql.RequestError
+								? `${error.number}: ${error.message}`
+								: String(error),
+					),
 				);
-				expect({ statement, seen }).toEqual({ statement, seen: "DIAG" });
 			}
+			expect(seen).toEqual(["DIAG"]);
 			expect(
 				(
 					await pool
