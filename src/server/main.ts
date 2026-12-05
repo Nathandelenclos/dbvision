@@ -8,16 +8,26 @@ import { resealSecrets } from "./crypto/reseal.ts";
 import { createSecretBox } from "./crypto/secret-box.ts";
 import { openDatabase } from "./db/index.ts";
 import { withSpa } from "./http/spa.ts";
+import { createDrizzleExecutionLog } from "./query-log/infrastructure/drizzle-execution-log.ts";
+import {
+	executionLogDays,
+	startExecutionRetention,
+} from "./query-log/infrastructure/retention.ts";
 import {
 	dataDirectory,
 	validateSqliteConfiguration,
 } from "./target-databases/infrastructure/registry.ts";
 
 validateSqliteConfiguration();
+const retentionDays = executionLogDays(process.env.DBVISION_EXECUTION_LOG_DAYS);
 // `/data` in the image; `./data` in development.
 const dataDir = dataDirectory();
 // Runs pending migrations before the server listens; a failed migration stops startup.
 const db = openDatabase(dataDir);
+startExecutionRetention(
+	createDrizzleExecutionLog(db).purgeBatchBefore,
+	retentionDays,
+);
 const allowSignUp = process.env.DBVISION_ALLOW_SIGNUP === "true";
 const auth = createAuth(db, {
 	secret: loadAuthSecret(dataDir, process.env.BETTER_AUTH_SECRET),
@@ -27,10 +37,14 @@ const auth = createAuth(db, {
 const { current, previous } = loadMasterKeys(dataDir, process.env);
 const secretBox = createSecretBox(current, previous);
 if (previous) {
-	const count = resealSecrets(db.$client, secretBox);
+	const { resealed, skipped } = resealSecrets(db.$client, secretBox);
 	console.log(
-		`Re-sealed ${count} secrets with the current master key. Remove DBVISION_PREVIOUS_MASTER_KEY and restart.`,
+		`Re-sealed ${resealed} secrets with the current master key. Remove DBVISION_PREVIOUS_MASTER_KEY and restart.`,
 	);
+	if (skipped > 0)
+		console.log(
+			`Left ${skipped} unreadable history values untouched. They stay unreadable until the retention sweep deletes them.`,
+		);
 }
 const app = createApp({
 	auth,

@@ -8,6 +8,12 @@ import {
 } from "drizzle-orm/sqlite-core";
 import type { Engine, SslMode } from "../connections/domain/connection.ts";
 import type { SealedSecret } from "../crypto/secret-box.ts";
+import type {
+	ExecutionOperation,
+	ExecutionOrigin,
+	ExecutionOutcome,
+	PageDetails,
+} from "../query-log/domain/execution.ts";
 
 export const user = sqliteTable("user", {
 	id: text("id").primaryKey(),
@@ -123,6 +129,50 @@ export const connection = sqliteTable(
 	},
 	(table) => [
 		uniqueIndex("connection_userId_name_unique").on(table.userId, table.name),
+	],
+);
+
+export const execution = sqliteTable(
+	"execution",
+	{
+		id: text("id").primaryKey(),
+		createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		connectionId: text("connection_id")
+			.notNull()
+			.references(() => connection.id, { onDelete: "cascade" }),
+		origin: text("origin").$type<ExecutionOrigin>().notNull(),
+		mcpClientId: text("mcp_client_id"),
+		operation: text("operation").$type<ExecutionOperation>().notNull(),
+		statement: text("statement").$type<SealedSecret>(),
+		statementTruncated: integer("statement_truncated", {
+			mode: "boolean",
+		}).notNull(),
+		pageDetails: text("page_details", { mode: "json" }).$type<PageDetails>(),
+		pageDetailsOmitted: integer("page_details_omitted", {
+			mode: "boolean",
+		}).notNull(),
+		durationMs: integer("duration_ms").notNull(),
+		status: text("status").$type<ExecutionOutcome["status"]>().notNull(),
+		errorCode: text("error_code"),
+		rowCount: integer("row_count"),
+		truncated: integer("truncated", { mode: "boolean" }),
+	},
+	(table) => [
+		index("execution_created_at_id_idx").on(table.createdAt, table.id),
+		index("execution_user_id_created_at_id_idx").on(
+			table.userId,
+			table.createdAt,
+			table.id,
+		),
+		index("execution_connection_id_origin_created_at_id_idx").on(
+			table.connectionId,
+			table.origin,
+			table.createdAt,
+			table.id,
+		),
 	],
 );
 

@@ -3,7 +3,7 @@ import { serve } from "@hono/node-server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createSecretBox, type SealedSecret } from "./crypto/secret-box.ts";
 import { type MetadataDatabase, openDatabase } from "./db/index.ts";
-import { connection, user } from "./db/schema.ts";
+import { connection, execution, user } from "./db/schema.ts";
 import { newDataDir, newSecret } from "./testing/app.ts";
 
 vi.mock("@hono/node-server", () => ({ serve: vi.fn() }));
@@ -139,4 +139,38 @@ it("rolls back every change and never listens when neither key can open a row", 
 	expect(serve).not.toHaveBeenCalled();
 	expect(console.log).not.toHaveBeenCalled();
 	expect(readConnections()).toEqual(before);
+});
+
+it("starts and reports the history it cannot open, leaving it untouched", async () => {
+	const current = randomBytes(32);
+	const previous = randomBytes(32);
+	const lost = createSecretBox(randomBytes(32)).seal(newSecret());
+	seedConnections(createSecretBox(previous).seal(newSecret()));
+	const db = openDatabase(process.env.DBVISION_DATA_DIR ?? "");
+	db.insert(execution)
+		.values({
+			id: "execution-1",
+			createdAt: new Date(),
+			userId: "owner",
+			connectionId: "connection-0",
+			origin: "sql-editor",
+			operation: "execute",
+			statement: lost,
+			statementTruncated: false,
+			pageDetailsOmitted: false,
+			durationMs: 1,
+			status: "ok",
+		})
+		.run();
+	closeDatabases();
+	configureKeys(current, previous);
+
+	await start();
+
+	expect(serve).toHaveBeenCalledOnce();
+	expect(console.log).toHaveBeenCalledWith(
+		"Left 1 unreadable history values untouched. They stay unreadable until the retention sweep deletes them.",
+	);
+	const after = openDatabase(process.env.DBVISION_DATA_DIR ?? "");
+	expect(after.select().from(execution).all()[0]?.statement).toBe(lost);
 });
