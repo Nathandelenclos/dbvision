@@ -25,7 +25,6 @@ export function ConnectionsPage({ userId }: { userId: string }) {
 			<header className="flex flex-wrap items-center justify-between gap-4">
 				<h1 className="text-2xl font-semibold">Connections</h1>
 				<Button asChild>
-					{/* shortcut: the form route is not registered, use a router Link when it lands. */}
 					<a href="/connections/new">New connection</a>
 				</Button>
 			</header>
@@ -70,7 +69,15 @@ export function ConnectionsPage({ userId }: { userId: string }) {
 										<span>{file ?? host}</span>
 									</p>
 								</div>
-								<div className="flex gap-2">
+								<div className="flex flex-wrap gap-2">
+									<Button asChild variant="outline">
+										<a
+											href={`/connections/${encodeURIComponent(id)}/edit`}
+											aria-label={`Edit ${name}`}
+										>
+											Edit
+										</a>
+									</Button>
 									<span role="status" className="sr-only">
 										{confirming && `Confirm to delete ${name}.`}
 									</span>

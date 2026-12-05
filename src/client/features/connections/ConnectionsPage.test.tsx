@@ -50,11 +50,13 @@ describe("connections", () => {
 		vi.stubGlobal("fetch", fetch);
 		renderConnections();
 
+		expect(await screen.findByText("Reporting")).toBeDefined();
 		expect(
-			(await screen.findByRole("link", { name: "Reporting" })).getAttribute(
-				"href",
-			),
+			screen.getByRole("link", { name: "Reporting" }).getAttribute("href"),
 		).toBe("/connections/postgres-id");
+		expect(
+			screen.getByRole("link", { name: "Edit Reporting" }).getAttribute("href"),
+		).toBe("/connections/postgres-id/edit");
 		for (const text of [
 			"postgres",
 			"reports.example.com",

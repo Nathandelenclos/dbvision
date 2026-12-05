@@ -1,0 +1,253 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+} from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ConnectionFormPage } from "./index.ts";
+
+const saved = {
+	id: "saved-id",
+	name: "Reporting",
+	engine: "postgres",
+	host: "db.example",
+	port: 5432,
+	database: "reports",
+	user: "reader",
+	ssl: "require",
+	file: null,
+	hasPassword: true,
+	createdAt: "2026-01-01T00:00:00Z",
+	updatedAt: "2026-01-01T00:00:00Z",
+};
+
+function showForm(edit = false, engines = ["postgres", "sqlite"]) {
+	const requests = vi
+		.fn()
+		.mockImplementation(async (url: string) =>
+			Response.json(url === "/api/engines" ? engines : saved),
+		);
+	vi.stubGlobal("fetch", requests);
+	const onSaved = vi.fn();
+	const queryClient = new QueryClient({
+		defaultOptions: { queries: { retry: false } },
+	});
+	render(
+		<QueryClientProvider client={queryClient}>
+			<ConnectionFormPage
+				userId="ada"
+				connectionId={edit ? saved.id : undefined}
+				onSaved={onSaved}
+			/>
+		</QueryClientProvider>,
+	);
+	return { requests, onSaved };
+}
+
+function fill(label: string, value: string) {
+	fireEvent.change(screen.getByLabelText(label), { target: { value } });
+}
+
+afterEach(() => {
+	cleanup();
+	vi.unstubAllGlobals();
+});
+
+describe("connection form", () => {
+	it("imports a pasted password without keeping the URL and sends only the connection fields", async () => {
+		const { requests, onSaved } = showForm();
+		const password = `${crypto.randomUUID()}@:%`;
+		const url = (await screen.findByLabelText("Connection URL", {
+			exact: false,
+		})) as HTMLInputElement;
+		const before = window.location.href;
+		fireEvent.paste(url, {
+			clipboardData: {
+				getData: () =>
+					`postgres://reader:${encodeURIComponent(password)}@db.example/reports?sslmode=require`,
+			},
+		});
+		expect(url.value).toBe("");
+		expect(
+			(screen.getByLabelText("Password (optional)") as HTMLInputElement).value,
+		).toBe(password);
+		expect(window.location.href).toBe(before);
+		fill("Name *", "Reporting");
+		requests.mockResolvedValueOnce(Response.json(saved, { status: 201 }));
+		fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
+		await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+		expect(requests).toHaveBeenLastCalledWith(
+			"/api/connections",
+			expect.objectContaining({ method: "POST" }),
+		);
+		expect(JSON.parse(requests.mock.calls.at(-1)?.[1].body)).toEqual({
+			name: "Reporting",
+			engine: "postgres",
+			host: "db.example",
+			port: 5432,
+			database: "reports",
+			user: "reader",
+			ssl: "require",
+			password,
+		});
+	});
+
+	it("links validation errors to the field and accepts a SQLite file name only", async () => {
+		const { requests } = showForm(false, ["sqlite"]);
+		const file = await screen.findByLabelText("File name", { exact: false });
+		expect(screen.queryByLabelText("Host", { exact: false })).toBeNull();
+		fill("File name *", "../archive.db");
+		fireEvent.blur(file);
+		const error = await screen.findByText(
+			"Enter a file name in the server's SQLite directory.",
+		);
+		expect(file.getAttribute("aria-describedby")?.split(" ")).toContain(
+			error.id,
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
+		expect(
+			await screen.findByText(
+				"Enter a connection name of 1 to 100 characters.",
+			),
+		).toBeDefined();
+		await screen.findByRole("button", { name: "Save connection" });
+		expect(requests).toHaveBeenCalledTimes(1);
+		fill("File name *", "archive.db");
+		fill("Name *", "Archive");
+		requests.mockResolvedValueOnce(
+			Response.json({ ...saved, engine: "sqlite" }, { status: 201 }),
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
+		await waitFor(() => expect(requests).toHaveBeenCalledTimes(2));
+		expect(JSON.parse(requests.mock.calls.at(-1)?.[1].body)).toEqual({
+			name: "Archive",
+			engine: "sqlite",
+			file: "archive.db",
+		});
+	});
+
+	it("leaves a saved password blank and omits it from an ordinary edit", async () => {
+		const { requests, onSaved } = showForm(true);
+		const password = (await screen.findByLabelText(
+			"Password (optional)",
+		)) as HTMLInputElement;
+		expect(password.value).toBe("");
+		expect(
+			screen.getByText("Leave empty to keep the saved password."),
+		).toBeDefined();
+		fill("Name *", "Monthly reporting");
+		requests.mockResolvedValueOnce(Response.json(saved));
+		fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
+		await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+		expect(requests).toHaveBeenLastCalledWith(
+			"/api/connections/saved-id",
+			expect.objectContaining({ method: "PATCH" }),
+		);
+		expect(JSON.parse(requests.mock.calls.at(-1)?.[1].body)).not.toHaveProperty(
+			"password",
+		);
+	});
+
+	it("sends null only when removing a stored password or switching to SQLite", async () => {
+		const { requests, onSaved } = showForm(true);
+		await screen.findByLabelText("Password (optional)");
+		fireEvent.click(
+			screen.getByRole("checkbox", { name: "Remove saved password" }),
+		);
+		requests.mockResolvedValueOnce(Response.json({ ok: true }));
+		fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
+		expect(await screen.findByText("Connection successful.")).toBeDefined();
+		expect(
+			JSON.parse(requests.mock.calls.at(-1)?.[1].body).password,
+		).toBeNull();
+		fill("Engine *", "sqlite");
+		fill("File name *", "archive.db");
+		requests.mockResolvedValueOnce(Response.json(saved));
+		fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
+		await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+		expect(JSON.parse(requests.mock.calls.at(-1)?.[1].body)).toEqual({
+			name: "Reporting",
+			engine: "sqlite",
+			file: "archive.db",
+			password: null,
+		});
+	});
+
+	it("shows the server's password re-entry error on the password field and can retry", async () => {
+		const { requests, onSaved } = showForm(true);
+		const password = await screen.findByLabelText("Password (optional)");
+		fill("Host *", "other.example");
+		const message = "Re-enter the password when changing the server or user.";
+		requests.mockResolvedValueOnce(
+			Response.json({ error: message }, { status: 400 }),
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
+		const error = await screen.findByText(message);
+		expect(password.getAttribute("aria-describedby")?.split(" ")).toContain(
+			error.id,
+		);
+		expect(onSaved).not.toHaveBeenCalled();
+		const replacement = crypto.randomUUID();
+		fill("Password (optional)", crypto.randomUUID());
+		fill("Port *", "5433");
+		expect((password as HTMLInputElement).value).toBe("");
+		fill("Password (optional)", replacement);
+		requests.mockResolvedValueOnce(Response.json(saved));
+		fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
+		await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+		expect(JSON.parse(requests.mock.calls.at(-1)?.[1].body).password).toBe(
+			replacement,
+		);
+	});
+
+	it("uses the saved test route without a password override and shows the driver's error", async () => {
+		const { requests } = showForm(true);
+		await screen.findByLabelText("Password (optional)");
+		requests.mockResolvedValueOnce(
+			Response.json({
+				ok: false,
+				error: { code: "auth", message: "Authentication failed." },
+			}),
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
+		expect(
+			await screen.findByText("Authentication failed. (auth)"),
+		).toBeDefined();
+		expect(requests).toHaveBeenLastCalledWith(
+			"/api/connections/saved-id/test",
+			expect.objectContaining({ method: "POST" }),
+		);
+		const body = JSON.parse(requests.mock.calls.at(-1)?.[1].body);
+		expect(body).not.toHaveProperty("password");
+		expect(body).not.toHaveProperty("name");
+	});
+
+	it("tests an unsaved connection without its name and rejects URLs for unavailable engines", async () => {
+		const { requests } = showForm(false, ["sqlite"]);
+		const url = (await screen.findByLabelText("Connection URL", {
+			exact: false,
+		})) as HTMLInputElement;
+		fireEvent.paste(url, {
+			clipboardData: { getData: () => "mysql://reader@db.example/app" },
+		});
+		expect(
+			await screen.findByText("No MySQL driver is available."),
+		).toBeDefined();
+		expect(url.value).toBe("");
+		fill("File name *", "archive.db");
+		requests.mockResolvedValueOnce(Response.json({ ok: true }));
+		fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
+		expect(await screen.findByText("Connection successful.")).toBeDefined();
+		expect(requests).toHaveBeenLastCalledWith(
+			"/api/connections/test",
+			expect.objectContaining({ method: "POST" }),
+		);
+		expect(JSON.parse(requests.mock.calls.at(-1)?.[1].body)).toEqual({
+			engine: "sqlite",
+			file: "archive.db",
+		});
+	});
+});
