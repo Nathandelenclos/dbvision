@@ -3,7 +3,7 @@
 Date: 2026-12-05
 
 ## Status
-Proposed
+Accepted (Nathan Delenclos, 2026-12-05)
 
 Amends the key-generation decision of [ADR-0009](0009-encrypt-stored-secrets-with-aes-256-gcm.md); the rest of ADR-0009 stands. Settles the choice that [ADR-0014](0014-route-target-database-executions-through-an-audited-driver.md) left to DBV-40 for `execution.statement`.
 
@@ -38,17 +38,17 @@ Meets criteria 1 and 2 by authenticating and re-encrypting all stored secrets in
 
 ## Decision
 
-Choose option C. This amends the key-generation decision in ADR-0009. The `v1` prefix identifies only the format. The secret box always seals with the current key. For a known format, it tries the current key first and tries the previous key only if GCM authentication fails. The previous key is read-only: nothing is ever sealed with it.
+Choose option C. This decision accepts the amendment to ADR-0009's key-generation decision; the rest of ADR-0009 stands. The `v1` prefix identifies only the format. The secret box always seals with the current key. For a known format, it tries the current key first and tries the previous key only if GCM authentication fails. The previous key is read-only: nothing is ever sealed with it.
 
 The operator supplies the current and previous keys at runtime. A previous key that is empty, not canonical base64 of 32 bytes, or equal to the current key stops startup. When a previous key is configured, DBVision re-encrypts every non-null sealed column value in one SQLite write transaction after migrations and before it listens, so no request runs during the re-encryption. A successful startup reports only the count of re-encrypted values. The operator then removes the previous key and restarts. Without a previous key, behavior is unchanged.
 
-Sealed columns are listed in one place (`src/server/crypto/reseal.ts`). A test fails when the database schema holds a sealed column the list does not name, so a new column cannot be forgotten and left under the old key.
+The sealed-column list lives in `src/server/crypto/`. Changing that list is covered by the risk gate. A test fails when the database schema holds a sealed column the list does not name, so a new column cannot be forgotten and left under the old key.
 
 ### Unreadable values
 
 A credential that neither key can open aborts startup and rolls the transaction back, so nothing changes. This is the case for `connection.password`. The abort also catches a wrong previous key, because every installation with a saved connection holds at least one value that only the right key opens.
 
-A column that holds history rather than a credential may be registered as skippable. Its unreadable values stay untouched and are counted in a separate log line, and startup continues. ADR-0014 requires this for `execution.statement`: after a lost key, old statements stay unreadable until retention deletes them, and aborting on them would block every later rotation. DBV-26 registers that column with this policy when it creates the table. DBV-40 ships only `connection.password`, which aborts.
+A credential that neither key can open aborts startup. History columns such as `execution.statement` may be registered as skippable: unreadable values stay untouched and are counted in a separate log line, and startup continues. ADR-0014 requires this for `execution.statement`: after a lost key, old statements stay unreadable until retention deletes them, and aborting on them would block every later rotation. DBV-26 registers that column with this policy when it creates the table. DBV-40 ships only `connection.password`, which aborts.
 
 ## Consequences
 
