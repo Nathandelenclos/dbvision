@@ -23,7 +23,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE dbvision IN SCHEMA public
   GRANT SELECT ON SEQUENCES TO dbvision_reader;
 ```
 
-Set the password interactively in `psql` with the command below. Store the generated password in your secret manager and enter it in the DBVision connection form with the username `dbvision_reader`. Repeat the default grants for each role that actually creates objects, such as a migration role. [PostgreSQL default privileges](https://www.postgresql.org/docs/18/sql-alterdefaultprivileges.html)
+Set a long random password interactively in `psql` with the command below, so it appears in no command line or script. Store it in your secret manager and enter it in the DBVision connection form with the username `dbvision_reader`. To rotate it, run `\password dbvision_reader` again and update the connection. To cut access at once, run `ALTER ROLE dbvision_reader NOLOGIN;` as an administrator and end its open sessions with `pg_terminate_backend`. Repeat the default grants for each role that actually creates objects, such as a migration role. [PostgreSQL default privileges](https://www.postgresql.org/docs/18/sql-alterdefaultprivileges.html)
 
 ```text
 \password dbvision_reader
@@ -51,7 +51,7 @@ REVOKE CREATE ON SCHEMA public FROM PUBLIC, dbvision_reader;
 
 Apply the schema restriction wherever the verification query finds `CREATE`. Other databases commonly grant `CONNECT` to `PUBLIC` as well. If the login must reach only `shop`, restrict database access for it in your PostgreSQL authentication rules or remove those shared grants on the other databases. [PostgreSQL privileges](https://www.postgresql.org/docs/18/ddl-priv.html)
 
-If installed, keep `dblink` and `postgres_fdw` routines unavailable to the login. The verification query below prints the `REVOKE` statements for routines the login can execute. Review and run the statements as the extension owner or an administrator. Regrant access only to roles that need the routines. Keep the login out of foreign user mappings, including mappings for `PUBLIC`, and do not grant it `USAGE` on foreign servers or wrappers. A query against a foreign table can reach a remote database independently of grants on the extension's SQL functions. Apply these checks again after extension updates. [PostgreSQL dblink](https://www.postgresql.org/docs/18/dblink.html) · [PostgreSQL foreign data wrapper](https://www.postgresql.org/docs/18/postgres-fdw.html)
+If installed, keep `dblink` and `postgres_fdw` routines unavailable to the login. The verification query below prints the `REVOKE` statements for routines the login can execute. These statements also revoke the routines from `PUBLIC`, so they break every other role that relies on `dblink` or `postgres_fdw` in this database. Review them, coordinate the change on a shared database and run them as the extension owner or an administrator. Regrant `EXECUTE` to the roles that need the routines. Keep the login out of foreign user mappings, including mappings for `PUBLIC`, and do not grant it `USAGE` on foreign servers or wrappers. A query against a foreign table can reach a remote database independently of grants on the extension's SQL functions. Apply these checks again after extension updates. [PostgreSQL dblink](https://www.postgresql.org/docs/18/dblink.html) · [PostgreSQL foreign data wrapper](https://www.postgresql.org/docs/18/postgres-fdw.html)
 
 Keep `max_prepared_transactions` at `0` if the cluster does not need two-phase commit. This cluster-wide setting disables `PREPARE TRANSACTION`, which can leave a transaction and its locks in place after disconnect. If another application needs prepared transactions, use a separate cluster with the setting disabled for this connection. [PostgreSQL prepared transactions](https://www.postgresql.org/docs/18/sql-prepare-transaction.html)
 
@@ -76,7 +76,7 @@ WHERE refclassid = 'pg_authid'::regclass
   AND deptype = 'o';
 ```
 
-Expect true for `can_connect`, `schema_usage`, `table_select` and `sequence_select`, and false for the other checks. Substitute an exposed table and sequence from your database. Remove `MAINTAIN` from the check on PostgreSQL 16 or earlier. The schema query should return zero rows across the database, and `max_prepared_transactions` should be `0`.
+Expect true for `can_connect`, `schema_usage`, `table_select` and `sequence_select`, and false for the other checks. Substitute an exposed table and sequence from your database; the seeded sample database has no sequences, so drop the two sequence checks there. Remove `MAINTAIN` from the check on PostgreSQL 16 or earlier. The schema query should return zero rows across the database, and `max_prepared_transactions` should be `0`.
 
 ```sql
 SELECT
