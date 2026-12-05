@@ -3,13 +3,13 @@ import {
 	McpServer,
 	validateHostHeader,
 } from "@modelcontextprotocol/server";
-import manifest from "../../../package.json" with { type: "json" };
-import { queryLimits } from "../query/application/index.ts";
+import manifest from "../../../../package.json" with { type: "json" };
+import { queryLimits } from "../../query/application/index.ts";
 import {
 	runTool,
 	type ToolContext,
 	toolCatalog,
-} from "../tools/application/index.ts";
+} from "../../tools/application/index.ts";
 
 const identity: { name: string; version?: string } = manifest;
 const toolExecutionFailure = {
@@ -70,7 +70,7 @@ export function createMcpServerHandler(
 			return server;
 		},
 		{
-			legacy: "reject",
+			legacy: "stateless",
 			responseMode: "json",
 			maxSubscriptions: 0,
 			maxRequestBodySize: queryLimits.bodyBytes,

@@ -19,7 +19,7 @@ import { createCompatibleEndpoint } from "./llm/infrastructure/compatible-endpoi
 import { createConfiguredLanguageModel } from "./llm/infrastructure/configured-model.ts";
 import { createDrizzleLlmSettings } from "./llm/infrastructure/drizzle-llm-settings.ts";
 import { testProvider } from "./llm/infrastructure/test-provider.ts";
-import { createMcpServerHandler } from "./mcp/server.ts";
+import { createMcpServerHandler } from "./mcp/http/server.ts";
 import { queryRoutes } from "./query/http/routes.ts";
 import {
 	auditedDriver,
@@ -85,18 +85,20 @@ export function createApp({
 	const structure = createStructureCache(drivers.open);
 	const compatibleEndpoint = createCompatibleEndpoint(allowPrivateLlmUrls);
 	const llmSettings = createDrizzleLlmSettings(db);
+	const toolConnections = createToolConnections(views, structure, drivers.open);
 	const app = new Hono();
 	if (typeof auth.options.baseURL === "string" && auth.options.baseURL) {
 		const authServerMetadata = oauthProviderAuthServerMetadata(auth);
 		const resource = new URL("/mcp", auth.options.baseURL);
-		const connections = createToolConnections(views, structure, drivers.open);
 		const mcp = protectMcp(
 			auth,
 			resource,
-			createMcpServerHandler(connections, resource),
+			createMcpServerHandler(toolConnections, resource),
 		);
 		app
 			.post("/mcp", (c) => mcp(c.req.raw))
+			// No session stream or session end: tell legacy clients per the transport spec.
+			.all("/mcp", (c) => c.body(null, 405, { Allow: "POST" }))
 			.get("/.well-known/oauth-protected-resource", (c) =>
 				auth.handler(c.req.raw),
 			)
@@ -182,7 +184,7 @@ export function createApp({
 				"/api/connections",
 				chatRoutes({
 					findConnection: views.get,
-					connections: createToolConnections(views, structure, drivers.open),
+					connections: toolConnections,
 					getAnswer: (userId) => {
 						const model = modelFor(userId);
 						return model && ((input) => streamChatWithAiSdk(model(), input));

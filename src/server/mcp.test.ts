@@ -190,13 +190,21 @@ it.each([
 	expect(response.headers.get("www-authenticate")).toContain(metadataUrl);
 });
 
-it.each(["GET", "DELETE"])("answers 404 for %s /mcp", async (method) => {
-	const { app } = fixture();
-	expect((await app.request("/mcp", { method })).status).toBe(404);
-});
+it.each(["GET", "DELETE", "OPTIONS"])(
+	"answers 405 for %s /mcp with no session stream or CORS",
+	async (method) => {
+		const { app } = fixture();
+		const response = await app.request("/mcp", { method });
+		expect(response.status).toBe(405);
+		expect(response.headers.get("allow")).toBe("POST");
+		expect(response.headers.has("access-control-allow-origin")).toBe(false);
+	},
+);
 
-it("leaves POST /mcp unmounted without a public URL", async () => {
-	expect((await request(startApp(), "tools/list")).status).toBe(404);
+it("leaves /mcp unmounted without a public URL", async () => {
+	const app = startApp();
+	expect((await request(app, "tools/list")).status).toBe(404);
+	expect((await app.request("/mcp", { method: "GET" })).status).toBe(404);
 });
 
 it.each([
@@ -210,30 +218,128 @@ it.each([
 	).toBe(403);
 });
 
-it("rejects a 2025-era initialize request", async () => {
-	const { app, token } = fixture();
-	const response = await app.request("/mcp", {
+// 2025-era Streamable HTTP clients (Claude Code, Codex): no session, one exchange per POST.
+function legacyRequest(
+	app: App,
+	body: Record<string, unknown>,
+	token?: string,
+	headers: Record<string, string> = {},
+) {
+	return app.request("/mcp", {
 		method: "POST",
 		headers: {
 			"content-type": "application/json",
 			accept: "application/json, text/event-stream",
-			authorization: `Bearer ${await token()}`,
+			...(token ? { authorization: `Bearer ${token}` } : {}),
+			...headers,
 		},
-		body: JSON.stringify({
-			jsonrpc: "2.0",
+		body: JSON.stringify({ jsonrpc: "2.0", ...body }),
+	});
+}
+
+async function legacyResult(response: Response) {
+	expect(response.status).toBe(200);
+	expect(response.headers.has("mcp-session-id")).toBe(false);
+	const text = await response.text();
+	const data = text.split("\n").find((line) => line.startsWith("data: "));
+	return JSON.parse(data?.slice("data: ".length) ?? "null").result;
+}
+
+it("serves a 2025-era client statelessly without sessions", async () => {
+	const { app, call, connection, token, user } = fixture();
+	const owner = await user("owner");
+	const connectionId = await connection(owner.cookie);
+	const bearer = await token({ sub: owner.id });
+	const era = { "mcp-protocol-version": "2025-06-18" };
+
+	const init = await legacyRequest(
+		app,
+		{
 			id: 1,
 			method: "initialize",
 			params: {
-				protocolVersion: "2025-11-25",
+				protocolVersion: "2025-06-18",
 				capabilities: {},
-				clientInfo: { name: "test-client", version: "1.0.0" },
+				clientInfo: { name: "old-client", version: "1.0.0" },
 			},
-		}),
+		},
+		bearer,
+	);
+	expect(await legacyResult(init)).toMatchObject({
+		protocolVersion: "2025-06-18",
+		serverInfo: { name: "dbvision" },
 	});
-	expect(response.status).toBe(400);
-	expect(await response.json()).toMatchObject({
-		error: { data: { supported: [revision] } },
+
+	const initialized = await legacyRequest(
+		app,
+		{ method: "notifications/initialized" },
+		bearer,
+		era,
+	);
+	expect(initialized.status).toBe(202);
+
+	const list = await legacyRequest(
+		app,
+		{ id: 2, method: "tools/list" },
+		bearer,
+		era,
+	);
+	expect((await legacyResult(list)).tools).toHaveLength(5);
+
+	const run = await legacyRequest(
+		app,
+		{
+			id: 3,
+			method: "tools/call",
+			params: { name: "list_tables", arguments: { connectionId } },
+		},
+		bearer,
+		era,
+	);
+	expect(await legacyResult(run)).toMatchObject({ isError: false });
+	// The modern era still works on the same endpoint.
+	expect(await call("list_tables", { connectionId }, bearer)).toMatchObject({
+		isError: false,
 	});
+});
+
+it("applies the same guards to a 2025-era request", async () => {
+	const { app, call, connection, token, user } = fixture();
+	const owner = await user("owner");
+	const stranger = await user("stranger");
+	const connectionId = await connection(owner.cookie);
+	const era = { "mcp-protocol-version": "2025-06-18" };
+	const list = { id: 1, method: "tools/list" };
+
+	const anonymous = await legacyRequest(app, list, undefined, era);
+	expect(anonymous.status).toBe(401);
+	expect(anonymous.headers.get("www-authenticate")).toContain(metadataUrl);
+	expect(
+		(
+			await legacyRequest(app, list, await token(), {
+				...era,
+				origin: "https://different.example",
+			})
+		).status,
+	).toBe(403);
+	expect(
+		(
+			await legacyRequest(
+				app,
+				{ id: 1, method: "tools/list", params: { pad: "x".repeat(2 ** 20) } },
+				await token(),
+				era,
+			)
+		).status,
+	).toBe(413);
+	// The user comes from the token, so another user's connection stays hidden.
+	expect(
+		await call(
+			"list_tables",
+			{ connectionId },
+			await token({ sub: stranger.id }),
+		),
+	).toMatchObject({ isError: true, value: { code: "connection-not-found" } });
 });
 
 it("advertises all catalog tools with their input schemas", async () => {
