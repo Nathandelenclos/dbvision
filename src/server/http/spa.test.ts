@@ -46,6 +46,14 @@ describe("withSpa", () => {
 		expect(response.status).toBe(404);
 	});
 
+	it("answers 404 for an unknown well-known route", async () => {
+		const response = await server.request(
+			"/.well-known/oauth-protected-resource",
+		);
+
+		expect(response.status).toBe(404);
+	});
+
 	it("answers 404 for a missing asset", async () => {
 		const response = await server.request("/assets/missing.js");
 

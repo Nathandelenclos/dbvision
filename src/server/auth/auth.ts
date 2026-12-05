@@ -1,8 +1,12 @@
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
+import { cimd } from "@better-auth/cimd";
+import { fetchClientMetadataResource } from "@better-auth/cimd/node";
+import { mcp } from "@better-auth/mcp";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { APIError } from "better-auth/api";
+import { APIError, createAuthMiddleware } from "better-auth/api";
+import { jwt } from "better-auth/plugins";
 import { createMiddleware } from "hono/factory";
 import { readOrCreateSecretFile } from "../crypto/secret-file.ts";
 import type { MetadataDatabase } from "../db/index.ts";
@@ -10,15 +14,112 @@ import * as schema from "../db/schema.ts";
 
 export type AuthOptions = {
 	secret: string;
+	publicUrl?: string;
 	/** Keeps sign-up open after the first user (`DBVISION_ALLOW_SIGNUP=true`). */
 	allowSignUp: boolean;
 };
 
+function registrationPolicy() {
+	const windowMs = 60_000;
+	const maximum = 5;
+	let requests = 0;
+	let resetAt = 0;
+
+	return createAuthMiddleware(async (ctx) => {
+		if (ctx.path !== "/oauth2/register") return;
+		// In this single-instance app, use a shared limit independent of proxy headers.
+		const now = performance.now();
+		if (now >= resetAt) {
+			requests = 0;
+			resetAt = now + windowMs;
+		}
+		if (requests >= maximum) {
+			throw new APIError(
+				"TOO_MANY_REQUESTS",
+				{ error: "temporarily_unavailable" },
+				{
+					"Retry-After": String(Math.ceil((resetAt - now) / 1000)),
+					"Cache-Control": "no-store",
+				},
+			);
+		}
+		requests++;
+		if (ctx.body.token_endpoint_auth_method !== "none") {
+			throw new APIError("BAD_REQUEST", {
+				error: "invalid_client_metadata",
+				error_description:
+					"Dynamic registration requires token_endpoint_auth_method none.",
+			});
+		}
+		if (ctx.body.backchannel_logout_uri !== undefined) {
+			throw new APIError("BAD_REQUEST", {
+				error: "invalid_client_metadata",
+				error_description:
+					"Back-channel logout is unavailable for dynamic registration.",
+			});
+		}
+		// Better Auth enforces the exact loopback hosts for HTTP and validates the URIs.
+		const redirects: string[] = ctx.body.redirect_uris ?? [];
+		if (redirects.some((uri) => !/^https?:\/\//i.test(uri))) {
+			throw new APIError("BAD_REQUEST", {
+				error: "invalid_redirect_uri",
+				error_description: "Redirect URIs require HTTPS or loopback HTTP.",
+			});
+		}
+	});
+}
+
 export function createAuth(db: MetadataDatabase, options: AuthOptions) {
+	const publicUrl = options.publicUrl
+		? URL.parse(options.publicUrl)
+		: undefined;
+	if (
+		options.publicUrl &&
+		(!publicUrl || publicUrl.href !== `${publicUrl.origin}/`)
+	) {
+		throw new Error(
+			"BETTER_AUTH_URL must be an origin with no credentials, path, query, or fragment.",
+		);
+	}
+	const baseURL = publicUrl?.origin;
 	return betterAuth({
+		baseURL,
 		database: drizzleAdapter(db, { provider: "sqlite", schema }),
 		secret: options.secret,
 		emailAndPassword: { enabled: true },
+		disabledPaths: ["/token", "/oauth2/create-client", "/oauth2/update-client"],
+		logger: baseURL
+			? undefined
+			: {
+					log(level, message, ...args) {
+						// main.ts already logs why this deployment has no configured origin.
+						if (
+							level === "warn" &&
+							message.startsWith("[better-auth] Base URL is not set.")
+						)
+							return;
+						console[level](message, ...args);
+					},
+				},
+		plugins: baseURL
+			? [
+					jwt({ disableSettingJwtHeader: true, jwt: { issuer: baseURL } }),
+					mcp({
+						loginPage: "/login",
+						consentPage: "/consent",
+						resource: `${baseURL}/mcp`,
+						allowDynamicClientRegistration: true,
+						allowUnauthenticatedClientRegistration: true,
+						clientRegistrationDefaultApplicationType: "infer",
+						rateLimit: { register: false },
+					}),
+					cimd({
+						fetchClientMetadataResource,
+						metadataProfile: "mcp-2026-07-28",
+					}),
+				]
+			: [],
+		hooks: baseURL ? { before: registrationPolicy() } : undefined,
 		databaseHooks: {
 			user: {
 				create: {

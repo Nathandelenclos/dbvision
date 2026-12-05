@@ -30,9 +30,13 @@ startExecutionRetention(
 	retentionDays,
 );
 const allowSignUp = process.env.DBVISION_ALLOW_SIGNUP === "true";
+const publicUrl = process.env.BETTER_AUTH_URL;
+if (!publicUrl)
+	console.warn("BETTER_AUTH_URL is unset. OAuth for MCP is disabled.");
 const auth = createAuth(db, {
 	secret: loadAuthSecret(dataDir, process.env.BETTER_AUTH_SECRET),
 	allowSignUp,
+	publicUrl,
 });
 // Generates or checks the key that encrypts stored secrets, so a bad key stops startup.
 const { current, previous } = loadMasterKeys(dataDir, process.env);
