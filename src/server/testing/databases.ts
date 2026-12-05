@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { MSSQLServerContainer } from "@testcontainers/mssqlserver";
 import { MySqlContainer } from "@testcontainers/mysql";
@@ -11,6 +12,7 @@ import type {
 	ServerConnectionSettings,
 	ServerEngine,
 } from "../target-databases/domain/port.ts";
+import { reportMssqlContainer } from "./mssql-diagnostics.ts";
 
 export const engines: readonly ServerEngine[] = ["postgres", "mysql", "mssql"];
 
@@ -49,12 +51,18 @@ export async function startSampleDatabase<E extends ServerEngine>(
 	try {
 		await loadSeed(config);
 	} catch (error) {
+		if (engine === "mssql") {
+			await reportMssqlContainer(container.getId(), config.password);
+		}
 		await container.stop();
 		throw error;
 	}
 	return {
 		config,
 		stop: async () => {
+			if (engine === "mssql") {
+				await reportMssqlContainer(container.getId(), config.password, true);
+			}
 			await container.stop();
 		},
 	};
@@ -105,10 +113,25 @@ async function startContainer(engine: ServerEngine): Promise<{
 			};
 		}
 		case "mssql": {
+			const password = `Aa1!${randomBytes(24).toString("base64url")}`;
+			const portWait = Wait.forListeningPorts();
+			const waitForPorts = portWait.waitUntilReady.bind(portWait);
+			portWait.waitUntilReady = async (container, ports) => {
+				try {
+					await waitForPorts(container, ports);
+				} catch (error) {
+					// Testcontainers removes the container after the wait strategy throws.
+					await reportMssqlContainer(container.id, password);
+					throw error;
+				}
+			};
 			const container = await new MSSQLServerContainer(images.mssql)
 				.acceptLicense()
+				.withPassword(password)
+				// The sample and adapter suites can share a runner.
+				.withEnvironment({ MSSQL_MEMORY_LIMIT_MB: "3072" })
 				.withStartupTimeout(mssqlReadinessTimeoutMs)
-				.withWaitStrategy(Wait.forListeningPorts())
+				.withWaitStrategy(portWait)
 				.start();
 			const settings = {
 				host: container.getHost(),
@@ -127,6 +150,7 @@ async function startContainer(engine: ServerEngine): Promise<{
 				});
 				return { container, settings };
 			} catch (error) {
+				await reportMssqlContainer(container.getId(), password);
 				await container.stop();
 				throw error;
 			}
