@@ -32,9 +32,10 @@ const runQuery =
 
 beforeEach(() => {
 	vi.stubGlobal("scrollTo", vi.fn());
+	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(160);
 	runQuery.mockImplementation(() => Response.json(result));
 	fetchMock.mockImplementation(async (url: string, options: RequestInit) => {
-		if (url.endsWith("/reporting"))
+		if (url.endsWith("/reporting") || url.endsWith("/archive"))
 			return Response.json({ engine: "postgres" });
 		if (url.endsWith("/structure")) return Response.json({ schemas: [] });
 		if (url.endsWith("/completions"))
@@ -47,6 +48,7 @@ beforeEach(() => {
 afterEach(() => {
 	cleanup();
 	vi.unstubAllGlobals();
+	vi.restoreAllMocks();
 	vi.resetAllMocks();
 });
 
@@ -63,13 +65,20 @@ async function openEditor() {
 	);
 	render(<App queryClient={client} router={router} />);
 	fireEvent.click(await screen.findByRole("link", { name: "SQL" }));
-	const editor = await screen.findByRole("textbox", { name: "SQL statement" });
-	const view = EditorView.findFromDOM(
-		editor.closest(".cm-editor") as HTMLElement,
-	);
-	if (!view) throw new Error("Missing editor view");
-	act(() => view.dispatch({ changes: { from: 0, insert: statement } }));
 	expect(router.state.location.pathname).toBe("/connections/reporting/sql");
+	return { ...(await fillEditor()), router };
+}
+
+async function fillEditor() {
+	const editor = await screen.findByRole("textbox", { name: "SQL statement" });
+	const host = editor.closest<HTMLElement>(".cm-editor");
+	const view = host && EditorView.findFromDOM(host);
+	if (!view) throw new Error("Missing editor view");
+	act(() =>
+		view.dispatch({
+			changes: { from: 0, to: view.state.doc.length, insert: statement },
+		}),
+	);
 	return {
 		editor,
 		view,
@@ -98,8 +107,9 @@ it("runs via Mod-Enter, blocks duplicate runs and reports the result", async () 
 		timeoutMs: 30_000,
 	});
 	resolve(Response.json(result));
-	expect(await screen.findByText("1 row")).toBeDefined();
-	expect(screen.getByText("<id>").tagName).not.toBe("ID");
+	expect(await screen.findByText(/1 row · 1 ms/)).toBeDefined();
+	expect(screen.getByRole("columnheader", { name: "<id>" })).toBeDefined();
+	expect(screen.getByRole("cell", { name: "1" })).toBeDefined();
 	expect(run.disabled).toBe(false);
 	expect(fetchMock.mock.calls.map(([url]) => url)).toContain(
 		"/api/connections/reporting/completions",
@@ -158,12 +168,93 @@ it("enforces both input bounds for the mouse and keyboard", async () => {
 	fireEvent.change(maxRows, { target: { value: "10000" } });
 	fireEvent.change(timeout, { target: { value: "1000" } });
 	fireEvent.click(run);
-	await screen.findByText("1 row");
+	await screen.findByText(/1 row · 1 ms/);
 	expect(JSON.parse(String(runQuery.mock.lastCall?.[0].body))).toEqual({
 		sql: statement,
 		maxRows: 10_000,
 		timeoutMs: 1000,
 	});
+});
+
+it("announces truncation and downloads the loaded rows, then revokes the URL", async () => {
+	runQuery.mockReturnValue(Response.json({ ...result, truncated: true }));
+	const createObjectURL = vi.fn<(blob: Blob) => string>(() => "blob:query");
+	const revokeObjectURL = vi.fn();
+	vi.stubGlobal(
+		"URL",
+		class extends URL {
+			static override createObjectURL = createObjectURL;
+			static override revokeObjectURL = revokeObjectURL;
+		},
+	);
+	const click = vi
+		.spyOn(HTMLAnchorElement.prototype, "click")
+		.mockImplementation(function (this: HTMLAnchorElement) {
+			expect(this.download).toMatch(/^query-\d{4}-\d{2}-\d{2}\.csv$/);
+			expect(this.href).toBe("blob:query");
+			expect(revokeObjectURL).not.toHaveBeenCalled();
+		});
+	const { run } = await openEditor();
+	const download = screen.getByRole<HTMLButtonElement>("button", {
+		name: "Download CSV",
+	});
+	expect(download.disabled).toBe(true);
+	fireEvent.click(run);
+	expect(
+		await screen.findByText("Showing only the first 1 row."),
+	).toBeDefined();
+	expect(download.disabled).toBe(false);
+	fireEvent.click(download);
+	expect(click).toHaveBeenCalledOnce();
+	const blob = createObjectURL.mock.lastCall?.[0];
+	if (!blob) throw new Error("Missing CSV Blob");
+	expect(blob.type).toBe("text/csv;charset=utf-8");
+	expect(await blob.text()).toBe("<id>\r\n1\r\n");
+	await waitFor(() =>
+		expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith("blob:query"),
+	);
+});
+
+it("clears the previous rows and disables export while a new query runs", async () => {
+	const next = Promise.withResolvers<Response>();
+	runQuery
+		.mockReturnValueOnce(Response.json(result))
+		.mockReturnValueOnce(next.promise);
+	const { run } = await openEditor();
+	fireEvent.click(run);
+	await screen.findByRole("grid", { name: "Results" });
+	fireEvent.click(run);
+	await screen.findByText("Running query…");
+	expect(screen.queryByRole("grid", { name: "Results" })).toBeNull();
+	expect(
+		screen.getByRole<HTMLButtonElement>("button", { name: "Download CSV" })
+			.disabled,
+	).toBe(true);
+	next.resolve(Response.json({ ...result, rows: [[2]] }));
+	expect(await screen.findByRole("cell", { name: "2" })).toBeDefined();
+	expect(screen.queryByRole("cell", { name: "1" })).toBeNull();
+});
+
+it("ignores an older response after running on a different connection", async () => {
+	const older = Promise.withResolvers<Response>();
+	runQuery
+		.mockReturnValueOnce(older.promise)
+		.mockReturnValueOnce(Response.json({ ...result, rows: [[2]] }));
+	const { run, router } = await openEditor();
+	fireEvent.click(run);
+	await screen.findByText("Running query…");
+	await act(() =>
+		router.navigate({
+			to: "/connections/$connectionId/sql",
+			params: { connectionId: "archive" },
+		}),
+	);
+	const latest = await fillEditor();
+	fireEvent.click(latest.run);
+	expect(await screen.findByRole("cell", { name: "2" })).toBeDefined();
+	await act(async () => older.resolve(Response.json(result)));
+	expect(screen.getByRole("cell", { name: "2" })).toBeDefined();
+	expect(screen.queryByRole("cell", { name: "1" })).toBeNull();
 });
 
 it("shows a local message when the request body is too large", async () => {

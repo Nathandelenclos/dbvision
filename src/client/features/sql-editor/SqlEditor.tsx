@@ -17,6 +17,8 @@ const dialects = {
 	sqlite: SQLite,
 } satisfies Record<Engine, unknown>;
 
+const defaultSchemas = { postgres: "public", mssql: "dbo", sqlite: "main" };
+
 const editorTheme = EditorView.theme({
 	"&.cm-editor": { minHeight: "12rem" },
 	"&.cm-focused": { outline: "2px solid var(--ring)", outlineOffset: "2px" },
@@ -27,12 +29,14 @@ type SqlProblem = { line: number; column?: number; message: string };
 
 export function SqlEditor({
 	engine,
+	database,
 	schema,
 	problem,
 	onChange,
 	onRun,
 }: {
 	engine: Engine;
+	database?: string | null;
 	schema?: Record<string, string[]>;
 	problem?: SqlProblem;
 	onChange: (statement: string) => void;
@@ -77,10 +81,14 @@ export function SqlEditor({
 	}, [language]);
 
 	useEffect(() => {
+		const defaultSchema =
+			engine === "mysql" ? (database ?? undefined) : defaultSchemas[engine];
 		view.current?.dispatch({
-			effects: language.reconfigure(sql({ dialect: dialects[engine], schema })),
+			effects: language.reconfigure(
+				sql({ dialect: dialects[engine], schema, defaultSchema }),
+			),
 		});
-	}, [engine, language, schema]);
+	}, [database, engine, language, schema]);
 
 	useEffect(() => {
 		const editor = view.current;
