@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useLocation } from "@tanstack/react-router";
 import { ConsentPage, useConsent } from "../../features/auth/index.ts";
 
 export const Route = createFileRoute("/_authenticated/consent")({
@@ -7,7 +7,24 @@ export const Route = createFileRoute("/_authenticated/consent")({
 
 function Consent() {
 	const { session } = Route.useRouteContext();
+	const searchKey = useLocation({ select: ({ searchStr }) => searchStr });
 	// Better Auth signs repeated query parameters, which Router serializes as JSON arrays.
-	const consent = useConsent(window.location.search, session.user.id);
+	return (
+		<ConsentRequest
+			key={JSON.stringify([session.user.id, searchKey])}
+			search={window.location.search}
+			userId={session.user.id}
+		/>
+	);
+}
+
+function ConsentRequest({
+	search,
+	userId,
+}: {
+	search: string;
+	userId: string;
+}) {
+	const consent = useConsent(search, userId);
 	return <ConsentPage {...consent} />;
 }

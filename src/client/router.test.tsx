@@ -231,6 +231,8 @@ describe("MCP consent", () => {
 					});
 				case "/api/connections":
 					return Response.json([{ id: "reports", name: "Reports" }]);
+				case "/api/mcp/access":
+					return new Response(null, { status: 204 });
 				case "/api/auth/oauth2/consent":
 					return (
 						consentResponse ??
@@ -243,7 +245,7 @@ describe("MCP consent", () => {
 	}
 
 	function visitConsent(search = authorizationSearch()) {
-		visit(`/consent?${search}`, { session: ada, browser: true });
+		return visit(`/consent?${search}`, { session: ada, browser: true });
 	}
 
 	it("shows the client, callback, permissions and connections before a decision", async () => {
@@ -296,6 +298,8 @@ describe("MCP consent", () => {
 			const search = authorizationSearch();
 			visitConsent(search);
 
+			// Accepting needs a connection; denying needs nothing.
+			if (accept) fireEvent.click(await screen.findByLabelText("Reports"));
 			fireEvent.click(await screen.findByRole("button", { name: label }));
 
 			await waitFor(() => expect(window.location.hash).toBe("#decided"));
@@ -310,7 +314,8 @@ describe("MCP consent", () => {
 		serveConsent("https://client.example/about");
 		visitConsent();
 
-		fireEvent.click(await screen.findByRole("button", { name: "Accept" }));
+		fireEvent.click(await screen.findByLabelText("Reports"));
+		fireEvent.click(screen.getByRole("button", { name: "Accept" }));
 		await waitFor(() => expect(window.location.hash).toBe("#decided"));
 
 		const accept = screen.getByRole<HTMLButtonElement>("button", {
@@ -328,6 +333,31 @@ describe("MCP consent", () => {
 					"/api/auth/oauth2/consent",
 			),
 		).toHaveLength(1);
+	});
+
+	it("clears the selection when a new consent request opens on the same route", async () => {
+		serveConsent("https://client.example/about");
+		const router = visitConsent();
+		const reports = await screen.findByRole<HTMLInputElement>("checkbox", {
+			name: "Reports",
+		});
+		fireEvent.click(reports);
+		expect(reports.checked).toBe(true);
+
+		const next = new URLSearchParams(authorizationSearch());
+		next.set("sig", "different-request");
+		router.history.push(`/consent?${next}`);
+
+		await waitFor(() => {
+			expect(
+				screen.getByRole<HTMLInputElement>("checkbox", { name: "Reports" })
+					.checked,
+			).toBe(false);
+			expect(
+				screen.getByRole<HTMLButtonElement>("button", { name: "Accept" })
+					.disabled,
+			).toBe(true);
+		});
 	});
 
 	it.each([
