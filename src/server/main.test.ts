@@ -3,7 +3,13 @@ import { serve } from "@hono/node-server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createSecretBox, type SealedSecret } from "./crypto/secret-box.ts";
 import { type MetadataDatabase, openDatabase } from "./db/index.ts";
-import { connection, execution, user } from "./db/schema.ts";
+import {
+	connection,
+	execution,
+	oauthClient,
+	oauthConsent,
+	user,
+} from "./db/schema.ts";
 import { newDataDir, newSecret } from "./testing/app.ts";
 
 vi.mock("@hono/node-server", () => ({ serve: vi.fn() }));
@@ -180,4 +186,45 @@ it("starts and reports the history it cannot open, leaving it untouched", async 
 	);
 	const after = openDatabase(process.env.DBVISION_DATA_DIR ?? "");
 	expect(after.select().from(execution).all()[0]?.statement).toBe(lost);
+});
+
+it("purges old OAuth clients that never completed an authorization before listening", async () => {
+	const db = openDatabase(process.env.DBVISION_DATA_DIR ?? "");
+	db.insert(user)
+		.values({ id: "owner", name: "Owner", email: "owner@example.test" })
+		.run();
+	const old = new Date(Date.now() - 25 * 3_600_000);
+	db.insert(oauthClient)
+		.values(
+			["abandoned", "authorized", "recent"].map((clientId) => ({
+				id: clientId,
+				clientId,
+				redirectUris: [],
+				createdAt: clientId === "recent" ? new Date() : old,
+			})),
+		)
+		.run();
+	db.insert(oauthConsent)
+		.values({
+			id: "consent",
+			clientId: "authorized",
+			userId: "owner",
+			scopes: [],
+			createdAt: old,
+			updatedAt: old,
+		})
+		.run();
+	closeDatabases();
+
+	await start();
+
+	expect(serve).toHaveBeenCalledOnce();
+	const after = openDatabase(process.env.DBVISION_DATA_DIR ?? "");
+	expect(
+		after
+			.select({ clientId: oauthClient.clientId })
+			.from(oauthClient)
+			.orderBy(oauthClient.clientId)
+			.all(),
+	).toEqual([{ clientId: "authorized" }, { clientId: "recent" }]);
 });

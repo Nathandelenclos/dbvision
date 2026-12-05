@@ -8,6 +8,8 @@ import { resealSecrets } from "./crypto/reseal.ts";
 import { createSecretBox } from "./crypto/secret-box.ts";
 import { openDatabaseForStartup } from "./db/index.ts";
 import { withSpa } from "./http/spa.ts";
+import { createUnusedClientPurge } from "./mcp/infrastructure/drizzle-unused-clients.ts";
+import { startUnusedClientRetention } from "./mcp/infrastructure/retention.ts";
 import { createDrizzleExecutionLog } from "./query-log/infrastructure/drizzle-execution-log.ts";
 import {
 	executionLogCutoff,
@@ -29,6 +31,7 @@ startExecutionRetention(
 	createDrizzleExecutionLog(db).purgeBatchBefore,
 	retentionDays,
 );
+startUnusedClientRetention(createUnusedClientPurge(db));
 const allowSignUp = process.env.DBVISION_ALLOW_SIGNUP === "true";
 const publicUrl = process.env.BETTER_AUTH_URL;
 if (!publicUrl)
