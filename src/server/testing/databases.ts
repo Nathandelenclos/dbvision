@@ -6,6 +6,7 @@ import sql from "mssql";
 import mysql from "mysql2/promise";
 import pg from "pg";
 import type { StartedTestContainer } from "testcontainers";
+import { Wait } from "testcontainers";
 import type {
 	ServerConnectionSettings,
 	ServerEngine,
@@ -35,6 +36,9 @@ const images: Record<ServerEngine, string> = {
 	mysql: "mysql:8.4.13",
 	mssql: "mcr.microsoft.com/mssql/server:2025-CU11-ubuntu-24.04",
 };
+
+const mssqlReadinessTimeoutMs = 120_000;
+const mssqlReadinessRetryIntervalMs = 1_000;
 
 /** Starts a throwaway container of the engine and loads the sample shop seed from dev/seed. */
 export async function startSampleDatabase<E extends ServerEngine>(
@@ -103,20 +107,60 @@ async function startContainer(engine: ServerEngine): Promise<{
 		case "mssql": {
 			const container = await new MSSQLServerContainer(images.mssql)
 				.acceptLicense()
+				.withStartupTimeout(mssqlReadinessTimeoutMs)
+				.withWaitStrategy(Wait.forListeningPorts())
 				.start();
-			return {
-				container,
-				settings: {
-					host: container.getHost(),
-					port: container.getPort(),
-					// Created by the seed.
-					database: "shop",
-					user: container.getUsername(),
-					password: container.getPassword(),
-				},
+			const settings = {
+				host: container.getHost(),
+				port: container.getPort(),
+				// Created by the seed.
+				database: "shop",
+				user: container.getUsername(),
+				password: container.getPassword(),
 			};
+			try {
+				await waitForMssqlReadiness({
+					...settings,
+					database: "master",
+					engine: "mssql",
+					ssl: "disable",
+				});
+				return { container, settings };
+			} catch (error) {
+				await container.stop();
+				throw error;
+			}
 		}
 	}
+}
+
+async function waitForMssqlReadiness(
+	config: ConnectionConfig<"mssql">,
+): Promise<void> {
+	const deadline = Date.now() + mssqlReadinessTimeoutMs;
+	while (Date.now() < deadline) {
+		let session: Session | undefined;
+		try {
+			const timeoutMs = Math.min(5_000, deadline - Date.now());
+			session = await connect(config, timeoutMs);
+			await session.run("SELECT 1");
+			return;
+		} catch {
+			// Retry while SQL Server is still starting.
+		} finally {
+			await session?.close();
+		}
+
+		await new Promise((resolve) =>
+			setTimeout(
+				resolve,
+				Math.min(mssqlReadinessRetryIntervalMs, deadline - Date.now()),
+			),
+		);
+	}
+	throw new Error(
+		`SQL Server did not accept logins within ${mssqlReadinessTimeoutMs / 1_000} seconds`,
+	);
 }
 
 async function loadSeed(config: ConnectionConfig): Promise<void> {
@@ -147,7 +191,10 @@ export function splitBatches(script: string): string[] {
 		.filter((batch) => batch !== "");
 }
 
-async function connect(config: ConnectionConfig): Promise<Session> {
+async function connect(
+	config: ConnectionConfig,
+	timeoutMs?: number,
+): Promise<Session> {
 	const { host, port, database, user, password } = config;
 	switch (config.engine) {
 		case "postgres": {
@@ -193,7 +240,8 @@ async function connect(config: ConnectionConfig): Promise<Session> {
 				password,
 				// One connection, so that `USE` carries over to the next batches.
 				pool: { max: 1 },
-				requestTimeout: 120_000,
+				...(timeoutMs === undefined ? {} : { connectionTimeout: timeoutMs }),
+				requestTimeout: timeoutMs ?? 120_000,
 				options: { encrypt: false, trustServerCertificate: true },
 			}).connect();
 			return {
