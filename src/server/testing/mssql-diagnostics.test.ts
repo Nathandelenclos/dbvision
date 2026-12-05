@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { reportMssqlContainer, summarizeLog } from "./mssql-diagnostics.ts";
+import {
+	reportMssqlContainer,
+	startWithRetries,
+	summarizeLog,
+} from "./mssql-diagnostics.ts";
 
 const { inspect, logs, demuxStream, fetchArchive, info } = vi.hoisted(() => ({
 	inspect: vi.fn(),
@@ -95,7 +99,9 @@ describe("SQL Server fixture diagnostics", () => {
 				})(),
 			);
 
-			await reportMssqlContainer("container-id", "fixture-password");
+			await expect(
+				reportMssqlContainer("container-id", "fixture-password"),
+			).resolves.toBe(true);
 
 			expect(logs).toHaveBeenCalledWith({
 				follow: false,
@@ -137,7 +143,50 @@ describe("SQL Server fixture diagnostics", () => {
 
 	it("does not fetch logs during teardown of a healthy container", async () => {
 		inspect.mockResolvedValue({ State: { Running: true } });
-		await reportMssqlContainer("container-id", "fixture-password", true);
+		await expect(
+			reportMssqlContainer("container-id", "fixture-password", true),
+		).resolves.toBe(false);
 		expect(logs).not.toHaveBeenCalled();
+	});
+});
+
+describe("SQL Server start retries", () => {
+	it("starts again after a crash and returns the next container", async () => {
+		const output = vi.spyOn(console, "error").mockImplementation(() => {});
+		try {
+			const start = vi
+				.fn()
+				.mockImplementationOnce(async (markCrashed: () => void) => {
+					markCrashed();
+					throw new Error("crashed");
+				})
+				.mockResolvedValueOnce("container");
+
+			await expect(startWithRetries(3, start)).resolves.toBe("container");
+			expect(start).toHaveBeenCalledTimes(2);
+		} finally {
+			output.mockRestore();
+		}
+	});
+
+	it("does not retry a failure that is not a crash", async () => {
+		const start = vi.fn().mockRejectedValue(new Error("seed failed"));
+		await expect(startWithRetries(3, start)).rejects.toThrow("seed failed");
+		expect(start).toHaveBeenCalledTimes(1);
+	});
+
+	it("gives up with the last error after the allowed attempts", async () => {
+		const output = vi.spyOn(console, "error").mockImplementation(() => {});
+		try {
+			const start = vi.fn(async (markCrashed: () => void) => {
+				markCrashed();
+				throw new Error("crashed again");
+			});
+
+			await expect(startWithRetries(2, start)).rejects.toThrow("crashed again");
+			expect(start).toHaveBeenCalledTimes(2);
+		} finally {
+			output.mockRestore();
+		}
 	});
 });

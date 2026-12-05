@@ -85,15 +85,18 @@ function print(title: string, lines: string[]): void {
 	for (const line of lines) console.error(`${title} | ${line}`);
 }
 
+/** Prints what is known about a SQL Server container; true when it has stopped. */
 export async function reportMssqlContainer(
 	id: string,
 	password: string,
 	onlyIfExited = false,
-): Promise<void> {
+): Promise<boolean> {
+	let stopped = false;
 	try {
 		const { container: docker } = await getContainerRuntimeClient();
 		const { State: state } = await docker.getById(id).inspect();
-		if (onlyIfExited && state.Running) return;
+		stopped = !state.Running;
+		if (onlyIfExited && state.Running) return false;
 		console.error(
 			`SQL Server container ${id}: Running=${state.Running} OOMKilled=${state.OOMKilled} ExitCode=${state.ExitCode} StartedAt=${state.StartedAt} FinishedAt=${state.FinishedAt}`,
 		);
@@ -119,5 +122,29 @@ export async function reportMssqlContainer(
 		}
 	} catch {
 		console.error(`SQL Server diagnostics unavailable for container ${id}`);
+	}
+	return stopped;
+}
+
+/**
+ * Runs `start` up to `attempts` times. An attempt that calls `markCrashed` before failing
+ * is retried; any other failure, and the last attempt, throws.
+ */
+export async function startWithRetries<T>(
+	attempts: number,
+	start: (markCrashed: () => void) => Promise<T>,
+): Promise<T> {
+	for (let attempt = 1; ; attempt++) {
+		let crashed = false;
+		try {
+			return await start(() => {
+				crashed = true;
+			});
+		} catch (error) {
+			if (!crashed || attempt >= attempts) throw error;
+			console.error(
+				`SQL Server crashed while starting (attempt ${attempt} of ${attempts}), starting a new container`,
+			);
+		}
 	}
 }
