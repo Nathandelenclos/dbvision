@@ -5,18 +5,33 @@ import type {
 import { cellText } from "../rows/index.ts";
 
 const formulaPrefixes = new Set("=+-@\t\r\n＝＋－＠");
+const negativeNumber = /^-(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 
-function csvField(text: string): string {
-	const value = formulaPrefixes.has(text.charAt(0)) ? `'${text}` : text;
+function csvField(text: string, neutralizeFormula = true): string {
+	const value =
+		neutralizeFormula && formulaPrefixes.has(text.charAt(0))
+			? `'${text}`
+			: text;
 	return value === "" || /[",;\r\n]/.test(value)
 		? `"${value.replaceAll('"', '""')}"`
 		: value;
 }
 
-/**
- * Export the grid's compact JSON, ISO dates and binary byte counts, with full
- * text even when the grid clips it. NULL is blank and empty text is quoted.
- */
+function binaryText(value: string): string {
+	try {
+		const bytes = atob(value);
+		if (btoa(bytes) === value) {
+			const hex = Array.from(bytes, (byte) =>
+				byte.charCodeAt(0).toString(16).padStart(2, "0"),
+			).join("");
+			return `\\x${hex}`;
+		}
+	} catch {
+		// SQLite can store text in a BLOB column.
+	}
+	return value;
+}
+
 export function toCsv(
 	columns: readonly Pick<ResultColumn, "name" | "kind">[],
 	rows: readonly (readonly Value[])[],
@@ -26,7 +41,15 @@ export function toCsv(
 		columns
 			.map(({ kind }, index) => {
 				const value = row[index];
-				return value == null ? "" : csvField(cellText(value, kind));
+				if (value == null) return "";
+				const text =
+					kind === "binary" && typeof value === "string"
+						? binaryText(value)
+						: cellText(value, kind);
+				return csvField(
+					text,
+					typeof value !== "number" && !negativeNumber.test(text),
+				);
 			})
 			.join(","),
 	);
