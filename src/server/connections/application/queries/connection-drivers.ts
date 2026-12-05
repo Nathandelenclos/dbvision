@@ -1,5 +1,9 @@
 import type { SealedSecret } from "../../../crypto/secret-box.ts";
 import type {
+	ExecutionOrigin,
+	ExecutionScope,
+} from "../../../query-log/application/index.ts";
+import type {
 	ConnectionSettings,
 	DatabaseDriver,
 	DriverFactory,
@@ -18,8 +22,8 @@ export interface DriverDeps {
 	createDriver: DriverFactory;
 }
 
-/** The feature a driver is opened for. Not used yet: DBV-26 logs it. */
-export type DriverOrigin = "explorer" | "sql-editor" | "mcp" | "assistant";
+/** The feature a driver is opened for. */
+export type DriverOrigin = ExecutionOrigin;
 
 /** What a driver needs to reach `target`. A SQLite file has no password. */
 export function driverSettings(
@@ -43,6 +47,7 @@ export function storedPassword(
  */
 export function createConnectionDrivers(
 	deps: DriverDeps,
+	decorate: (driver: DatabaseDriver, scope: ExecutionScope) => DatabaseDriver,
 	onEvict?: (userId: string, connectionId: string) => void,
 ) {
 	// ponytail: one entry per connection used since startup, never trimmed. Its pool closes
@@ -56,15 +61,8 @@ export function createConnectionDrivers(
 
 	return {
 		/** The driver of a connection the user owns, or undefined when the user has no such connection. */
-		async open({
-			userId,
-			connectionId,
-		}: {
-			readonly userId: string;
-			readonly connectionId: string;
-			readonly origin: DriverOrigin;
-			readonly clientId?: string;
-		}): Promise<DatabaseDriver | undefined> {
+		async open(scope: ExecutionScope): Promise<DatabaseDriver | undefined> {
+			const { userId, connectionId } = scope;
 			for (;;) {
 				const before = evictions;
 				// Read on every call, cached driver or not, so ownership is always checked.
@@ -83,7 +81,7 @@ export function createConnectionDrivers(
 					);
 					drivers.set(key, driver);
 				}
-				return driver;
+				return decorate(driver, scope);
 			}
 		},
 

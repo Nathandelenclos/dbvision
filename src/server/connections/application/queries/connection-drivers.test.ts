@@ -22,7 +22,9 @@ const password = randomBytes(8).toString("hex");
 const secretBox = createSecretBox(randomBytes(32));
 
 /** Ada's saved connections in memory, passwords sealed as the metadata database holds them. */
-function start() {
+function start(
+	decorate: Parameters<typeof createConnectionDrivers>[1] = (driver) => driver,
+) {
 	const saved = new Map<string, StoredConnection>();
 	const connections: StoredConnections = {
 		find: vi.fn(async (userId, id) => {
@@ -44,7 +46,10 @@ function start() {
 		openSecret,
 		createDriver,
 		created: drivers,
-		drivers: createConnectionDrivers({ connections, openSecret, createDriver }),
+		drivers: createConnectionDrivers(
+			{ connections, openSecret, createDriver },
+			decorate,
+		),
 	};
 }
 
@@ -95,6 +100,29 @@ describe("opening the driver of a saved connection", () => {
 		expect(second).toBe(first);
 		expect(createDriver).toHaveBeenCalledOnce();
 		expect(openSecret).toHaveBeenCalledOnce();
+	});
+
+	it("binds each wrapper's origin to the current call while reusing one underlying driver", async () => {
+		const decorate = vi.fn<Parameters<typeof createConnectionDrivers>[1]>(
+			(driver) => ({ ...driver }),
+		);
+		const { save, drivers, created } = start(decorate);
+		save("shop", shop, null);
+		const explorer = shopOf("ada");
+		const mcp = {
+			...explorer,
+			origin: "mcp",
+			clientId: "data-client",
+		} as const;
+
+		const first = await drivers.open(explorer);
+		const second = await drivers.open(mcp);
+
+		expect(second).not.toBe(first);
+		expect(decorate.mock.calls).toEqual([
+			[created[0], explorer],
+			[created[0], mcp],
+		]);
 	});
 
 	it("shares one driver between requests that arrive together", async () => {
