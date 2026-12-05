@@ -136,6 +136,7 @@ describe("metadata database", () => {
 		expect(tableNames(db)).toEqual([
 			"account",
 			"connection",
+			"execution",
 			"session",
 			"user",
 			"verification",

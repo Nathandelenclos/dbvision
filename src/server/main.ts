@@ -8,16 +8,26 @@ import { resealSecrets } from "./crypto/reseal.ts";
 import { createSecretBox } from "./crypto/secret-box.ts";
 import { openDatabase } from "./db/index.ts";
 import { withSpa } from "./http/spa.ts";
+import { createDrizzleExecutionLog } from "./query-log/infrastructure/drizzle-execution-log.ts";
+import {
+	executionLogDays,
+	startExecutionRetention,
+} from "./query-log/infrastructure/retention.ts";
 import {
 	dataDirectory,
 	validateSqliteConfiguration,
 } from "./target-databases/infrastructure/registry.ts";
 
 validateSqliteConfiguration();
+const retentionDays = executionLogDays(process.env.DBVISION_EXECUTION_LOG_DAYS);
 // `/data` in the image; `./data` in development.
 const dataDir = dataDirectory();
 // Runs pending migrations before the server listens; a failed migration stops startup.
 const db = openDatabase(dataDir);
+startExecutionRetention(
+	createDrizzleExecutionLog(db).purgeBatchBefore,
+	retentionDays,
+);
 const allowSignUp = process.env.DBVISION_ALLOW_SIGNUP === "true";
 const auth = createAuth(db, {
 	secret: loadAuthSecret(dataDir, process.env.BETTER_AUTH_SECRET),
