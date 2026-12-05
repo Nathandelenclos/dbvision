@@ -26,8 +26,12 @@ const detail = {
 	foreignKeys: [],
 };
 
-function fixture() {
+function fixture(assistant = false) {
 	const connections = {
+		aiDataMode: vi.fn<ToolConnections["aiDataMode"]>(
+			async ({ userId, connectionId }) =>
+				userId === "owner" && connectionId === "db" ? "results" : undefined,
+		),
 		list: vi.fn<ToolConnections["list"]>(async ({ userId }) =>
 			userId === "owner" ? [{ ...connection, hasPassword: true }] : [],
 		),
@@ -48,9 +52,10 @@ function fixture() {
 	};
 	const context: ToolContext = {
 		userId: "owner",
-		origin: "mcp",
-		clientId: "client",
 		connections,
+		...(assistant
+			? { origin: "assistant" }
+			: { origin: "mcp", clientId: "client" }),
 	};
 	const run = (name: string, input: unknown, userId = context.userId) =>
 		runTool(name, input, { ...context, userId });
@@ -200,7 +205,7 @@ it.each(dataTools)(
 it.each(dataTools)(
 	"$name returns at most 100 rows",
 	async ({ name, input, read, limit }) => {
-		const { connections, run } = fixture();
+		const { connections, run } = fixture(true);
 		const rows = Array.from({ length: 101 }, (_, index) => [index]);
 		connections[read].mockResolvedValueOnce({ ...result, rows });
 		expect(await run(name, { ...input, [limit]: 100 })).toEqual({
@@ -209,6 +214,47 @@ it.each(dataTools)(
 		});
 	},
 );
+
+it.each([false, true])(
+	"refuses sampling in schema mode (assistant: %s)",
+	async (assistant) => {
+		const { connections, run } = fixture(assistant);
+		connections.aiDataMode.mockResolvedValueOnce("schema");
+		expect(await run("sample_rows", tableRef)).toMatchObject({
+			ok: false,
+			error: { code: "data-mode-forbids-rows" },
+		});
+		expect(connections.sampleRows).not.toHaveBeenCalled();
+	},
+);
+
+it("returns query metadata directly from the catalog to MCP in schema mode", async () => {
+	const { connections, context } = fixture();
+	connections.aiDataMode.mockResolvedValueOnce("schema");
+	const tool = toolCatalog.find(({ name }) => name === "run_query");
+	expect(await tool?.execute(query, context)).toEqual({
+		ok: true,
+		value: { columns: result.columns, rowCount: 1, truncated: false },
+	});
+});
+
+it("keeps full results for the assistant UI in schema mode", async () => {
+	const { connections, run } = fixture(true);
+	connections.aiDataMode.mockResolvedValueOnce("schema");
+	expect(await run("run_query", query)).toEqual({ ok: true, value: result });
+});
+
+it("applies a stricter MCP sampling policy when it changes during the read", async () => {
+	const { connections, run } = fixture();
+	connections.aiDataMode
+		.mockResolvedValueOnce("results")
+		.mockResolvedValueOnce("schema");
+	expect(await run("sample_rows", tableRef)).toMatchObject({
+		ok: false,
+		error: { code: "data-mode-forbids-rows" },
+	});
+	expect(connections.sampleRows).toHaveBeenCalledOnce();
+});
 
 it.each(dataTools)(
 	"$name stops at exactly 64 KiB of serialized rows",

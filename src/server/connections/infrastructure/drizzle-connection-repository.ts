@@ -17,6 +17,7 @@ type SecretSealer = Pick<ReturnType<typeof createSecretBox>, "seal">;
 /** The columns a `Connection` is rebuilt from. */
 const saved = {
 	name: table.name,
+	aiDataMode: table.aiDataMode,
 	engine: table.engine,
 	host: table.host,
 	port: table.port,
@@ -32,8 +33,9 @@ export function createDrizzleConnectionRepository(
 	secretBox: SecretSealer,
 ): ConnectionRepository & StoredConnections {
 	// Every engine column is written, so a change of engine clears the fields of the previous one.
-	const columns = ({ name, target }: Connection) => ({
+	const columns = ({ name, aiDataMode, target }: Connection) => ({
 		name,
+		aiDataMode,
 		engine: target.engine,
 		host: null,
 		port: null,
@@ -81,6 +83,7 @@ export function createDrizzleConnectionRepository(
 						id,
 						userId,
 						name: row.name,
+						aiDataMode: row.aiDataMode,
 						target: toTarget(row),
 					});
 					unlessNameTaken(connection.name, () =>
@@ -105,9 +108,9 @@ export function createDrizzleConnectionRepository(
 				.where(ownedConnection(userId, id))
 				.get();
 			if (!row) return undefined;
-			const { name, password, ...fields } = row;
+			const { name, aiDataMode, password, ...fields } = row;
 			return {
-				connection: { id, userId, name, target: toTarget(fields) },
+				connection: { id, userId, name, aiDataMode, target: toTarget(fields) },
 				password,
 			};
 		},

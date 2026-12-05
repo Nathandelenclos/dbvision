@@ -37,7 +37,13 @@ function start(
 	return {
 		save(id: string, target: ConnectionTarget, plaintext: string | null) {
 			saved.set(id, {
-				connection: { id, userId: "ada", name: id, target },
+				connection: {
+					id,
+					userId: "ada",
+					name: id,
+					aiDataMode: "schema",
+					target,
+				},
 				password: plaintext === null ? null : secretBox.seal(plaintext),
 			});
 		},

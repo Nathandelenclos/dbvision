@@ -7,6 +7,10 @@ import {
 	text,
 	uniqueIndex,
 } from "drizzle-orm/sqlite-core";
+import {
+	type AiDataMode,
+	defaultAiDataMode,
+} from "../connections/domain/ai-data-mode.ts";
 import type { Engine, SslMode } from "../connections/domain/connection.ts";
 import type { SealedSecret } from "../crypto/secret-box.ts";
 import type { LlmProvider } from "../llm/domain/settings.ts";
@@ -113,6 +117,10 @@ export const connection = sqliteTable(
 			.references(() => user.id, { onDelete: "cascade" }),
 		name: text("name").notNull(),
 		engine: text("engine").$type<Engine>().notNull(),
+		aiDataMode: text("ai_data_mode")
+			.$type<AiDataMode>()
+			.notNull()
+			.default(defaultAiDataMode),
 		host: text("host"),
 		port: integer("port"),
 		database: text("database"),
@@ -131,6 +139,10 @@ export const connection = sqliteTable(
 	},
 	(table) => [
 		uniqueIndex("connection_userId_name_unique").on(table.userId, table.name),
+		check(
+			"connection_ai_data_mode_check",
+			sql`${table.aiDataMode} in ('schema', 'samples', 'results')`,
+		),
 	],
 );
 

@@ -107,10 +107,66 @@ describe("connections API", () => {
 			expect(await response.json()).toEqual({
 				...shop,
 				id: expect.any(String),
+				aiDataMode: "schema",
 				file: null,
 				hasPassword: true,
 				createdAt: expect.any(String),
 				updatedAt: expect.any(String),
+			});
+		});
+
+		it.each([shop, notes])(
+			"saves and updates the AI data mode for $engine",
+			async (target) => {
+				const { app } = start();
+				const cookie = await signedIn(app);
+				const created = await create(app, cookie, {
+					...target,
+					aiDataMode: "samples",
+				});
+				expect(created).toMatchObject({ aiDataMode: "samples" });
+
+				const path = `${api}/${created.id}`;
+				const updated = await send(
+					app,
+					"PATCH",
+					path,
+					{ aiDataMode: "results" },
+					cookie,
+				);
+				expect(updated.status).toBe(200);
+				expect(await updated.json()).toMatchObject({ aiDataMode: "results" });
+				const renamed = await send(
+					app,
+					"PATCH",
+					path,
+					{ name: "Renamed" },
+					cookie,
+				);
+				expect(renamed.status).toBe(200);
+				expect(await get(app, cookie, created.id)).toMatchObject({
+					aiDataMode: "results",
+				});
+				const list = await send(app, "GET", api, undefined, cookie);
+				expect(await list.json()).toMatchObject([
+					{ id: created.id, aiDataMode: "results" },
+				]);
+			},
+		);
+
+		it("rejects unknown AI data modes when creating or updating a connection", async () => {
+			const { app } = start();
+			const cookie = await signedIn(app);
+			const invalid = { aiDataMode: "everything" };
+			expect(
+				(await send(app, "POST", api, { ...shop, ...invalid }, cookie)).status,
+			).toBe(400);
+			const { id } = await create(app, cookie);
+			expect(
+				(await send(app, "PATCH", `${api}/${id}`, invalid, cookie)).status,
+			).toBe(400);
+			expect(await get(app, cookie, id)).toMatchObject({
+				aiDataMode: "schema",
 			});
 		});
 

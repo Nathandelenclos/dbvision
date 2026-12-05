@@ -32,7 +32,13 @@ function start(
 	plaintext: string | null = password,
 ) {
 	const stored: StoredConnection = {
-		connection: { id: "shop", userId: "ada", name: "Shop", target },
+		connection: {
+			id: "shop",
+			userId: "ada",
+			name: "Shop",
+			aiDataMode: "schema",
+			target,
+		},
 		password: plaintext === null ? null : secretBox.seal(plaintext),
 	};
 	const { createDriver, drivers } = stubDriverFactory(test);

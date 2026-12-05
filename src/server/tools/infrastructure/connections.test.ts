@@ -1,5 +1,8 @@
 import { expect, it, vi } from "vitest";
-import type { OpenDriver } from "../../connections/application/index.ts";
+import type {
+	AiDataMode,
+	OpenDriver,
+} from "../../connections/application/index.ts";
 import {
 	auditedDriver,
 	recordExecution,
@@ -9,23 +12,24 @@ import { stubDriver } from "../../testing/stub-driver.ts";
 import { runTool } from "../application/catalog.ts";
 import { createToolConnections } from "./connections.ts";
 
+const connectionView = {
+	id: "db",
+	name: "Sales",
+	engine: "postgres" as const,
+	host: "private-host",
+	port: 5432,
+	database: "sales",
+	user: "database-user",
+	ssl: "require" as const,
+	file: null,
+	hasPassword: true,
+	createdAt: new Date(0),
+	updatedAt: new Date(0),
+	aiDataMode: "results" as const,
+};
+
 it("reuses the caller-scoped connection list and structure reader", async () => {
-	const list = vi.fn(async () => [
-		{
-			id: "db",
-			name: "Sales",
-			engine: "postgres" as const,
-			host: "private-host",
-			port: 5432,
-			database: "sales",
-			user: "database-user",
-			ssl: "require" as const,
-			file: null,
-			hasPassword: true,
-			createdAt: new Date(0),
-			updatedAt: new Date(0),
-		},
-	]);
+	const list = vi.fn(async () => [connectionView]);
 	const getStructure = vi.fn<StructureQueries["getStructure"]>(async () => ({
 		schemas: [
 			{
@@ -45,7 +49,7 @@ it("reuses the caller-scoped connection list and structure reader", async () => 
 		],
 	}));
 	const connections = createToolConnections(
-		{ list },
+		{ list, get: vi.fn() },
 		{ getStructure },
 		vi.fn<OpenDriver>(),
 	);
@@ -111,7 +115,7 @@ it("reuses the caller-scoped connection list and structure reader", async () => 
 const query = { connectionId: "db", sql: "SELECT id FROM orders" };
 const table = { connectionId: "db", schema: "sales", table: "orders" };
 
-function dataConnections() {
+function dataConnections(aiDataMode: AiDataMode = "results") {
 	const result = { columns: [], rows: [[1]], truncated: false };
 	const execute = vi.fn(async () => result);
 	const readPage = vi.fn(async () => result);
@@ -126,13 +130,37 @@ function dataConnections() {
 			),
 		);
 	});
+	const get = vi.fn(async (userId: string, id: string) =>
+		userId === "owner" && id === "db"
+			? { ...connectionView, aiDataMode }
+			: undefined,
+	);
 	const connections = createToolConnections(
-		{ list: vi.fn() },
+		{ list: vi.fn(), get },
 		{ getStructure: vi.fn() },
 		open,
 	);
-	return { connections, execute, insert, open, readPage, result };
+	return { connections, execute, get, insert, open, readPage, result };
 }
+
+it("refuses MCP samples in schema mode before opening or auditing a driver", async () => {
+	const { connections, get, insert, open, readPage } =
+		dataConnections("schema");
+	expect(
+		await runTool("sample_rows", table, {
+			userId: "owner",
+			origin: "mcp",
+			connections,
+		}),
+	).toMatchObject({
+		ok: false,
+		error: { code: "data-mode-forbids-rows" },
+	});
+	expect(get).toHaveBeenCalledExactlyOnceWith("owner", "db");
+	expect(open).not.toHaveBeenCalled();
+	expect(readPage).not.toHaveBeenCalled();
+	expect(insert).not.toHaveBeenCalled();
+});
 
 it("records MCP samples and assistant queries before returning the rows", async () => {
 	const { connections, execute, insert, readPage, result } = dataConnections();
@@ -207,7 +235,8 @@ it.each([
 ] as const)(
 	"%s refuses another user's connection without executing or auditing",
 	async (name, input) => {
-		const { connections, execute, insert, open, readPage } = dataConnections();
+		const { connections, execute, get, insert, open, readPage } =
+			dataConnections();
 		const actor = {
 			userId: "other",
 			origin: "mcp",
@@ -217,10 +246,15 @@ it.each([
 			ok: false,
 			error: { code: "connection-not-found", message: "Connection not found" },
 		});
-		expect(open).toHaveBeenCalledExactlyOnceWith({
-			...actor,
-			connectionId: "db",
-		});
+		if (name === "sample_rows") {
+			expect(get).toHaveBeenCalledExactlyOnceWith(actor.userId, "db");
+			expect(open).not.toHaveBeenCalled();
+		} else {
+			expect(open).toHaveBeenCalledExactlyOnceWith({
+				...actor,
+				connectionId: "db",
+			});
+		}
 		expect(readPage).not.toHaveBeenCalled();
 		expect(execute).not.toHaveBeenCalled();
 		expect(insert).not.toHaveBeenCalled();

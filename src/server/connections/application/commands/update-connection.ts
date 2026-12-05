@@ -1,3 +1,4 @@
+import type { AiDataMode } from "../../domain/ai-data-mode.ts";
 import { changedTarget, type TargetFields } from "../../domain/connection.ts";
 import type { ConnectionCommandDeps } from "./create-connection.ts";
 
@@ -5,6 +6,7 @@ export interface UpdateConnection extends Partial<TargetFields> {
 	readonly userId: string;
 	readonly id: string;
 	readonly name?: string;
+	readonly aiDataMode?: AiDataMode;
 	/** Plaintext. Absent keeps the stored password, null removes it, a string replaces it. */
 	readonly password?: string | null;
 }
@@ -19,7 +21,7 @@ export async function updateConnection(
 		ConnectionCommandDeps,
 		"repository" | "supportedEngines" | "drivers"
 	>,
-	{ userId, id, name, password, ...changes }: UpdateConnection,
+	{ userId, id, name, aiDataMode, password, ...changes }: UpdateConnection,
 ): Promise<boolean> {
 	const updated = await deps.repository.update(userId, id, (current) => {
 		const target = changedTarget(
@@ -29,7 +31,12 @@ export async function updateConnection(
 			deps.supportedEngines(),
 		);
 		return {
-			connection: { ...current, name: name ?? current.name, target },
+			connection: {
+				...current,
+				name: name ?? current.name,
+				aiDataMode: aiDataMode ?? current.aiDataMode,
+				target,
+			},
 			password: target.engine === "sqlite" ? null : password,
 		};
 	});

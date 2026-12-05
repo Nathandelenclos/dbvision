@@ -1,4 +1,8 @@
 import {
+	type AiDataMode,
+	defaultAiDataMode,
+} from "../../domain/ai-data-mode.ts";
+import {
 	type Engine,
 	supportedTarget,
 	type TargetFields,
@@ -9,6 +13,7 @@ import type { ConnectionDrivers } from "../queries/connection-drivers.ts";
 export interface CreateConnection extends TargetFields {
 	readonly userId: string;
 	readonly name: string;
+	readonly aiDataMode?: AiDataMode;
 	/** Plaintext. Absent or null saves the connection without a password. */
 	readonly password?: string | null;
 }
@@ -25,12 +30,18 @@ export interface ConnectionCommandDeps {
 /** Saves a new connection for the user and returns its id. */
 export async function createConnection(
 	deps: ConnectionCommandDeps,
-	{ userId, name, password = null, ...fields }: CreateConnection,
+	{
+		userId,
+		name,
+		aiDataMode = defaultAiDataMode,
+		password = null,
+		...fields
+	}: CreateConnection,
 ): Promise<string> {
 	const target = supportedTarget(fields, deps.supportedEngines());
 	const id = deps.createId();
 	await deps.repository.add(
-		{ id, userId, name, target },
+		{ id, userId, name, aiDataMode, target },
 		// A SQLite file has no password.
 		target.engine === "sqlite" ? null : password,
 	);

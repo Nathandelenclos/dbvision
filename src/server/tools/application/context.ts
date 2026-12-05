@@ -1,4 +1,7 @@
-import type { DriverOrigin } from "../../connections/application/index.ts";
+import type {
+	AiDataMode,
+	DriverOrigin,
+} from "../../connections/application/index.ts";
 import type { ResultSet } from "../../target-databases/domain/port.ts";
 import type {
 	ConnectionSummary,
@@ -24,6 +27,7 @@ type TableScope = ConnectionScope & { schema: string; table: string };
 /** For a connection-scoped read, undefined means the connection is unavailable to the actor. */
 export interface ToolConnections {
 	list(actor: ToolActor): Promise<ConnectionSummary[]>;
+	aiDataMode(scope: ConnectionScope): Promise<AiDataMode | undefined>;
 	listTables(scope: ConnectionScope): Promise<TableSummary[] | undefined>;
 	/** Null means an accessible connection with no such table. */
 	describeTable(

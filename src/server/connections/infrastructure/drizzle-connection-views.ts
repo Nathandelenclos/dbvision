@@ -8,6 +8,7 @@ import { ownedConnection } from "./owned-connection.ts";
 const view = {
 	id: table.id,
 	name: table.name,
+	aiDataMode: table.aiDataMode,
 	engine: table.engine,
 	host: table.host,
 	port: table.port,

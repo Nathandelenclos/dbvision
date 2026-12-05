@@ -1,3 +1,5 @@
+import type { AiDataMode } from "./ai-data-mode.ts";
+
 /** `require` encrypts the connection. `verify-full` also verifies the certificate and host. */
 export type SslMode = "disable" | "require" | "verify-full";
 
@@ -22,6 +24,7 @@ export interface Connection {
 	readonly id: string;
 	readonly userId: string;
 	readonly name: string;
+	readonly aiDataMode: AiDataMode;
 	readonly target: ConnectionTarget;
 }
 
