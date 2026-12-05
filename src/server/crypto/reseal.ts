@@ -1,14 +1,14 @@
-import type { MetadataDatabase } from "../db/index.ts";
+import type Database from "better-sqlite3";
 import type { createSecretBox, SealedSecret } from "./secret-box.ts";
 
-const sealedColumns = [{ table: "connection", column: "password" }];
+/** Every column holding a `SealedSecret`. A test checks it against the schema. */
+export const sealedColumns = [{ table: "connection", column: "password" }];
 
 /** Re-encrypts all sealed metadata with the current key in one write transaction. */
 export function resealSecrets(
-	db: MetadataDatabase,
+	sqlite: Database.Database,
 	box: ReturnType<typeof createSecretBox>,
 ): number {
-	const sqlite = db.$client;
 	return sqlite
 		.transaction(() => {
 			let count = 0;

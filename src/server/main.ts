@@ -27,7 +27,7 @@ const auth = createAuth(db, {
 const { current, previous } = loadMasterKeys(dataDir, process.env);
 const secretBox = createSecretBox(current, previous);
 if (previous) {
-	const count = resealSecrets(db, secretBox);
+	const count = resealSecrets(db.$client, secretBox);
 	console.log(
 		`Re-sealed ${count} secrets with the current master key. Remove DBVISION_PREVIOUS_MASTER_KEY and restart.`,
 	);
