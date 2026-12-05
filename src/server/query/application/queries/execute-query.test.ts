@@ -11,12 +11,13 @@ it("opens the user's connection with the server-assigned SQL editor origin", asy
 	const openDriver = vi.fn(async () => ({ ...stubDriver(), execute }));
 	const scope = { userId: "owner", connectionId: "target" };
 
-	await executeQuery(openDriver, {
-		...scope,
-		sql: "SELECT 1",
-		maxRows: 20,
-		timeoutMs: 1500,
-	});
+	const clock = vi.fn().mockReturnValueOnce(100).mockReturnValueOnce(112.4);
+
+	const result = await executeQuery(
+		openDriver,
+		{ ...scope, sql: "SELECT 1", maxRows: 20, timeoutMs: 1500 },
+		clock,
+	);
 
 	expect(openDriver).toHaveBeenCalledExactlyOnceWith({
 		...scope,
@@ -26,4 +27,5 @@ it("opens the user's connection with the server-assigned SQL editor origin", asy
 		maxRows: 20,
 		timeoutMs: 1500,
 	});
+	expect(result).toMatchObject({ truncated: false, durationMs: 12 });
 });

@@ -1,7 +1,7 @@
 import pg from "pg";
 import { describe, expect, it } from "vitest";
 import { DriverError } from "../../domain/errors.ts";
-import { isDatabaseFailure, toDriverError } from "./errors.ts";
+import { isDatabaseFailure, statementError, toDriverError } from "./errors.ts";
 
 /** Shape of the errors `pg` rejects with: a message and the SQLSTATE in `code`. */
 function postgresError(code: string | undefined, message = "engine message") {
@@ -93,5 +93,47 @@ describe("isDatabaseFailure", () => {
 		expect(isDatabaseFailure(new TypeError("x is undefined"))).toBe(false);
 		expect(isDatabaseFailure(new RangeError("bad limit"))).toBe(false);
 		expect(isDatabaseFailure("boom")).toBe(false);
+	});
+});
+
+describe("statementError", () => {
+	function databaseError(position: string | undefined) {
+		const error = new pg.DatabaseError("engine message", 0, "error");
+		error.code = "42703";
+		error.position = position;
+		return error;
+	}
+
+	it.each([
+		["a CRLF line break", "SELECT 1,\r\n  nope", 0, "14", [2, 3]],
+		["an astral character", "SELECT '😀', nope", 0, "13", [1, 14]],
+		["a cursor prefix", "SELECT\n  nope", 5, "15", [2, 3]],
+		["the end of the statement", "SELECT", 0, "7", [1, 7]],
+	])(
+		"maps the position across %s",
+		(_name, sql, prefix, at, [line, column]) => {
+			const error = databaseError(at);
+			expect(statementError(error, sql, prefix)).toMatchObject({
+				code: "syntax",
+				position: { line, column },
+				cause: error,
+			});
+		},
+	);
+
+	it.each([
+		["before the statement", "7", 10],
+		["past the statement", "99", 0],
+		["missing", undefined, 0],
+		["not a number", "later", 0],
+	])("gives no position when it is %s", (_name, position, prefix) => {
+		const error = statementError(databaseError(position), "SELECT 1", prefix);
+		expect(error).toBeInstanceOf(DriverError);
+		expect((error as DriverError).position).toBeUndefined();
+	});
+
+	it("leaves an error that is not the database's untouched", () => {
+		const error = new TypeError("bug");
+		expect(statementError(error, "SELECT 1")).toBe(error);
 	});
 });

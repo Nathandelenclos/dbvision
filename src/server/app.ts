@@ -85,7 +85,10 @@ export function createApp({
 			)
 			.route("/api/connections", rowsRoutes(structure))
 			.route("/api/connections", diagramRoutes(structure))
-			.route("/api/connections", queryRoutes(drivers.open, structure))
+			.route(
+				"/api/connections",
+				queryRoutes(drivers.open, structure, () => performance.now()),
+			)
 	);
 }
 

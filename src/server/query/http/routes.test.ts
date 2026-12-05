@@ -112,6 +112,20 @@ it("validates SQL and limit bounds before executing", async () => {
 	}
 });
 
+it("rejects an oversized body before executing", async () => {
+	const { app, cookie, path, execute } = await setup();
+	const body = JSON.stringify({ sql: `SELECT '${"x".repeat(1024 * 1024)}'` });
+	const response = await app.request(`${path}/query`, {
+		method: "POST",
+		headers: { "content-type": "application/json", cookie },
+		body,
+	});
+
+	expect(response.status).toBe(413);
+	expect(await response.json()).toEqual({ error: "Request body too large" });
+	expect(execute).not.toHaveBeenCalled();
+});
+
 it("requires a session and hides missing and foreign connections on both routes", async () => {
 	const { app, path, execute, introspect } = await setup();
 	const other = cookieFrom(await signUp(app, credentials("other")));

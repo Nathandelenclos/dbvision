@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { validator } from "hono/validator";
 import { z } from "zod";
@@ -9,7 +10,7 @@ import { queryLimits } from "../application/limits.ts";
 import { executeQuery } from "../application/queries/execute-query.ts";
 import { getCompletions } from "../application/queries/get-completions.ts";
 
-const { maxRows, timeoutMs } = queryLimits;
+const { maxRows, timeoutMs, bodyBytes } = queryLimits;
 const querySchema = z.object({
 	sql: z.string().refine((sql) => sql.trim().length > 0),
 	maxRows: z
@@ -30,6 +31,7 @@ const querySchema = z.object({
 export function queryRoutes(
 	openDriver: Parameters<typeof executeQuery>[0],
 	structure: Parameters<typeof getCompletions>[0],
+	now: () => number,
 ) {
 	return new Hono<{ Variables: SessionVariables }>()
 		.onError((error, c) => {
@@ -41,6 +43,10 @@ export function queryRoutes(
 		})
 		.post(
 			"/:id/query",
+			bodyLimit({
+				maxSize: bodyBytes,
+				onError: (c) => c.json({ error: "Request body too large" }, 413),
+			}),
 			validator("json", (value, c) => {
 				const result = querySchema.safeParse(value);
 				return result.success
@@ -48,11 +54,15 @@ export function queryRoutes(
 					: c.json({ error: "Invalid query request" }, 400);
 			}),
 			async (c) => {
-				const result = await executeQuery(openDriver, {
-					...c.req.valid("json"),
-					userId: c.get("user").id,
-					connectionId: c.req.param("id"),
-				});
+				const result = await executeQuery(
+					openDriver,
+					{
+						...c.req.valid("json"),
+						userId: c.get("user").id,
+						connectionId: c.req.param("id"),
+					},
+					now,
+				);
 				if (!result) return c.json({ error: "Connection not found" }, 404);
 				return c.json(result);
 			},
