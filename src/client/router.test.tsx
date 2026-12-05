@@ -231,6 +231,8 @@ describe("MCP consent", () => {
 					});
 				case "/api/connections":
 					return Response.json([{ id: "reports", name: "Reports" }]);
+				case "/api/mcp/access":
+					return new Response(null, { status: 204 });
 				case "/api/auth/oauth2/consent":
 					return (
 						consentResponse ??
@@ -296,6 +298,8 @@ describe("MCP consent", () => {
 			const search = authorizationSearch();
 			visitConsent(search);
 
+			// Accepting needs a connection; denying needs nothing.
+			if (accept) fireEvent.click(await screen.findByLabelText("Reports"));
 			fireEvent.click(await screen.findByRole("button", { name: label }));
 
 			await waitFor(() => expect(window.location.hash).toBe("#decided"));
@@ -310,7 +314,8 @@ describe("MCP consent", () => {
 		serveConsent("https://client.example/about");
 		visitConsent();
 
-		fireEvent.click(await screen.findByRole("button", { name: "Accept" }));
+		fireEvent.click(await screen.findByLabelText("Reports"));
+		fireEvent.click(screen.getByRole("button", { name: "Accept" }));
 		await waitFor(() => expect(window.location.hash).toBe("#decided"));
 
 		const accept = screen.getByRole<HTMLButtonElement>("button", {

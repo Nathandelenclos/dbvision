@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { Link } from "@tanstack/react-router";
+import { useEffect, useId, useRef } from "react";
 import { Button } from "../../components/ui/button.tsx";
 import type { useConsent } from "./consent.ts";
 
@@ -6,11 +7,14 @@ export function ConsentPage({
 	request,
 	details,
 	decision,
+	chosen,
+	toggle,
 }: ReturnType<typeof useConsent>) {
 	const heading = useRef<HTMLHeadingElement>(null);
 	useEffect(() => heading.current?.focus(), []);
 	// A success keeps the buttons off while the browser follows the redirect.
 	const submitted = decision.isPending || decision.isSuccess;
+	const missingChoice = useId();
 
 	return (
 		<main className="mx-auto grid max-w-lg gap-4 p-6">
@@ -92,27 +96,55 @@ export function ConsentPage({
 					<section>
 						<h2 className="font-semibold">Connections</h2>
 						{details.data.connections.length ? (
-							<>
+							<fieldset
+								className="grid gap-2"
+								aria-describedby={chosen.size ? undefined : missingChoice}
+							>
+								<legend className="text-sm">
+									Connections this client may use
+								</legend>
 								<p className="text-sm">
-									This client will be able to read these connections according
-									to their AI data settings.
+									Check the connections to share. The client can read them
+									according to their AI data settings, and nothing else.
 								</p>
-								<ul className="list-disc ps-5 text-sm">
-									{details.data.connections.map(({ id, name }) => (
-										<li key={id}>
-											<bdi>{name}</bdi>
-										</li>
-									))}
-								</ul>
-							</>
+								{details.data.connections.map(({ id, name }) => (
+									<label key={id} className="flex items-center gap-2 text-sm">
+										<input
+											type="checkbox"
+											checked={chosen.has(id)}
+											disabled={submitted}
+											onChange={() => toggle(id)}
+										/>
+										<bdi className="wrap-anywhere">{name}</bdi>
+									</label>
+								))}
+								<p
+									id={missingChoice}
+									aria-live="polite"
+									className="text-sm text-destructive"
+								>
+									{chosen.size
+										? ""
+										: "Select at least one connection to accept."}
+								</p>
+							</fieldset>
 						) : (
-							<p className="text-sm">You have no saved connections.</p>
+							<p className="text-sm">
+								You have no saved connections, so there is nothing to share.{" "}
+								<Link
+									to="/connections/new"
+									className="underline underline-offset-4"
+								>
+									Create a connection
+								</Link>
+								, then start again from your MCP client.
+							</p>
 						)}
 					</section>
 					{decision.isError && (
 						<p role="alert">
-							Could not submit your decision. Try again or restart authorization
-							from your MCP client.
+							{decision.error.message} Try again or restart authorization from
+							your MCP client.
 						</p>
 					)}
 					{submitted && (
@@ -133,7 +165,7 @@ export function ConsentPage({
 						</Button>
 						<Button
 							type="button"
-							disabled={submitted}
+							disabled={submitted || chosen.size === 0}
 							onClick={() => decision.mutate(true)}
 						>
 							Accept

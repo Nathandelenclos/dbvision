@@ -1,4 +1,6 @@
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { api } from "../../api.ts";
 import { listConnections } from "../connections/index.ts";
 import { authClient } from "./client.ts";
 
@@ -46,6 +48,36 @@ function readConsentRequest(search: string) {
 	};
 }
 
+/**
+ * The query the authorization server signed, without the parameters it did not sign.
+ * Better Auth attaches the same string to its own requests.
+ */
+function signedQuery(search: string) {
+	const params = new URLSearchParams(search);
+	const signedNames = new Set(params.getAll("ba_param"));
+	const signed = new URLSearchParams();
+	for (const [name, value] of params) {
+		if (name === "sig" || signedNames.has(name)) signed.append(name, value);
+	}
+	return signed.toString();
+}
+
+/**
+ * Stores the connections the client may use, replacing the earlier list.
+ * Better Auth skips this page while a consent covers the request, and grant and
+ * consent are written and deleted together, so the page shows only for a first
+ * authorization, after a revoke, or when the client asks for more scopes. Each
+ * of those writes a fresh list.
+ */
+async function grantConnections(search: string, connectionIds: string[]) {
+	const response = await api.api.mcp.access
+		.$post({ json: { oauthQuery: signedQuery(search), connectionIds } })
+		.catch(() => null);
+	if (!response?.ok) {
+		throw new Error("Could not save the connections. Nothing was authorized.");
+	}
+}
+
 export function useConsent(search: string, userId: string) {
 	const request = readConsentRequest(search);
 	const details = useQuery({
@@ -55,8 +87,17 @@ export function useConsent(search: string, userId: string) {
 			? ({ signal }) => consentDetails(request.clientId, signal)
 			: skipToken,
 	});
+	const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
+	const toggle = (id: string) =>
+		setChosen((current) => {
+			const next = new Set(current);
+			if (!next.delete(id)) next.add(id);
+			return next;
+		});
 	const decision = useMutation({
 		mutationFn: async (accept: boolean) => {
+			// Deny writes nothing. A failed grant stops here, before the consent.
+			if (accept) await grantConnections(search, [...chosen]);
 			// The client plugin attaches the signed query and follows the server's redirect.
 			const { data, error } = await authClient.oauth2.consent({ accept });
 			if (error || !data?.redirect || !data.url) {
@@ -64,7 +105,7 @@ export function useConsent(search: string, userId: string) {
 			}
 		},
 	});
-	return { request, details, decision };
+	return { request, details, decision, chosen, toggle };
 }
 
 async function consentDetails(clientId: string, signal: AbortSignal) {
