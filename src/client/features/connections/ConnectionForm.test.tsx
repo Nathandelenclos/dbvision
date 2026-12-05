@@ -5,6 +5,7 @@ import {
 	render,
 	screen,
 	waitFor,
+	within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConnectionFormPage } from "./index.ts";
@@ -12,6 +13,7 @@ import { ConnectionFormPage } from "./index.ts";
 const saved = {
 	id: "saved-id",
 	name: "Reporting",
+	aiDataMode: "samples",
 	engine: "postgres",
 	host: "db.example",
 	port: 5432,
@@ -57,6 +59,35 @@ afterEach(() => {
 });
 
 describe("connection form", () => {
+	it("defaults to Schema only and describes each choice", async () => {
+		showForm();
+		const group = within(
+			await screen.findByRole("group", { name: "AI data mode" }),
+		);
+		expect(
+			group.getByRole<HTMLInputElement>("radio", { name: "Schema only" })
+				.checked,
+		).toBe(true);
+		expect(
+			group.getByRole("radio", {
+				name: "Schema only",
+				description: /without sharing row values/,
+			}),
+		).toBeDefined();
+		expect(
+			group.getByRole("radio", {
+				name: "Sample rows",
+				description: /up to 20 rows/,
+			}),
+		).toBeDefined();
+		expect(
+			group.getByRole("radio", {
+				name: "Query results",
+				description: /all returned query rows/,
+			}),
+		).toBeDefined();
+	});
+
 	it("describes SQL Server read permissions when that engine is selected", async () => {
 		showForm(false, ["postgres", "mssql"]);
 		const engine = await screen.findByRole("combobox", { name: "Engine *" });
@@ -107,6 +138,7 @@ describe("connection form", () => {
 			user: "reader",
 			ssl: "require",
 			password,
+			aiDataMode: "schema",
 		});
 	});
 
@@ -132,6 +164,7 @@ describe("connection form", () => {
 		expect(requests).toHaveBeenCalledTimes(1);
 		fill("File name *", "archive.db");
 		fill("Name *", "Archive");
+		fireEvent.click(screen.getByRole("radio", { name: "Sample rows" }));
 		requests.mockResolvedValueOnce(
 			Response.json({ ...saved, engine: "sqlite" }, { status: 201 }),
 		);
@@ -141,6 +174,7 @@ describe("connection form", () => {
 			name: "Archive",
 			engine: "sqlite",
 			file: "archive.db",
+			aiDataMode: "samples",
 		});
 	});
 
@@ -197,6 +231,11 @@ describe("connection form", () => {
 		expect(
 			screen.getByText("Leave empty to keep the saved password."),
 		).toBeDefined();
+		expect(
+			screen.getByRole<HTMLInputElement>("radio", { name: "Sample rows" })
+				.checked,
+		).toBe(true);
+		fireEvent.click(screen.getByRole("radio", { name: "Query results" }));
 		fill("Name *", "Monthly reporting");
 		requests.mockResolvedValueOnce(Response.json(saved));
 		fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
@@ -205,9 +244,9 @@ describe("connection form", () => {
 			"/api/connections/saved-id",
 			expect.objectContaining({ method: "PATCH" }),
 		);
-		expect(JSON.parse(requests.mock.calls.at(-1)?.[1].body)).not.toHaveProperty(
-			"password",
-		);
+		const body = JSON.parse(requests.mock.calls.at(-1)?.[1].body);
+		expect(body).not.toHaveProperty("password");
+		expect(body.aiDataMode).toBe("results");
 	});
 
 	it("sends null only when removing a stored password or switching to SQLite", async () => {
@@ -232,6 +271,7 @@ describe("connection form", () => {
 			engine: "sqlite",
 			file: "archive.db",
 			password: null,
+			aiDataMode: "samples",
 		});
 	});
 
@@ -282,6 +322,7 @@ describe("connection form", () => {
 		const body = JSON.parse(requests.mock.calls.at(-1)?.[1].body);
 		expect(body).not.toHaveProperty("password");
 		expect(body).not.toHaveProperty("name");
+		expect(body).not.toHaveProperty("aiDataMode");
 	});
 
 	it("tests an unsaved connection without its name and rejects URLs for unavailable engines", async () => {

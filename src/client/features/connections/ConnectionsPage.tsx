@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Button } from "../../components/ui/button.tsx";
 import { deleteConnection, listConnections } from "./api.ts";
+import { DataModeBadge } from "./DataModeBadge.tsx";
 
 export function ConnectionsPage({ userId }: { userId: string }) {
 	const queryClient = useQueryClient();
@@ -39,7 +40,8 @@ export function ConnectionsPage({ userId }: { userId: string }) {
 			)}
 			{connections.isSuccess && connections.data.length > 0 && (
 				<ul className="divide-y rounded-lg border">
-					{connections.data.map(({ id, name, engine, host, file }) => {
+					{connections.data.map((connection) => {
+						const { id, name, engine, host, file, aiDataMode } = connection;
 						const confirming = confirmId === id;
 						return (
 							<li
@@ -64,9 +66,10 @@ export function ConnectionsPage({ userId }: { userId: string }) {
 											{name}
 										</Link>
 									</h2>
-									<p className="flex flex-wrap gap-x-2 text-sm text-muted-foreground">
+									<p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
 										<span>{engine}</span>
 										<span>{file ?? host}</span>
+										<DataModeBadge mode={aiDataMode} />
 									</p>
 								</div>
 								<div className="flex flex-wrap gap-2">

@@ -12,6 +12,7 @@ const postgres = {
 	id: "postgres-id",
 	name: "Reporting",
 	engine: "postgres",
+	aiDataMode: "schema",
 	host: "reports.example.com",
 	file: null,
 };
@@ -19,6 +20,7 @@ const sqlite = {
 	id: "sqlite-id",
 	name: "Archive",
 	engine: "sqlite",
+	aiDataMode: "results",
 	host: null,
 	file: "/data/archive.sqlite",
 };
@@ -60,9 +62,11 @@ describe("connections", () => {
 		for (const text of [
 			"postgres",
 			"reports.example.com",
+			"AI sees: schema only",
 			"Archive",
 			"sqlite",
 			"/data/archive.sqlite",
+			"AI sees: query results",
 		]) {
 			expect(screen.getByText(text)).toBeDefined();
 		}

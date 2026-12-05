@@ -1,5 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+	createMemoryHistory,
+	RouterContextProvider,
+} from "@tanstack/react-router";
+import {
 	cleanup,
 	fireEvent,
 	render,
@@ -7,6 +11,7 @@ import {
 	waitFor,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { createAppRouter } from "../../router.tsx";
 import { type Session, sessionQuery } from "../auth/index.ts";
 import {
 	AiSettingsPage,
@@ -30,22 +35,30 @@ const empty = {
 };
 
 function AiEntryPoint() {
-	return useLlmConfigured() ? <p>AI is available</p> : <AiSettingsRequired />;
+	const { configured, isPending } = useLlmConfigured();
+	if (isPending || configured === undefined) return null;
+	return configured ? <p>AI is available</p> : <AiSettingsRequired />;
 }
 
-function visit(settings: object = saved) {
+function visit(
+	settings: object | Promise<object> = saved,
+	history = createMemoryHistory({ initialEntries: ["/settings/ai"] }),
+) {
 	const requests = vi.fn(async (_url: string, _init?: RequestInit) =>
-		Response.json(settings),
+		Response.json(await settings),
 	);
 	vi.stubGlobal("fetch", requests);
 	const queryClient = new QueryClient();
 	queryClient.setQueryData(sessionQuery.queryKey, {
 		user: { id: "ada" },
 	} as Session);
+	const router = createAppRouter(queryClient, history);
 	render(
 		<QueryClientProvider client={queryClient}>
-			<AiSettingsPage userId="ada" />
-			<AiEntryPoint />
+			<RouterContextProvider router={router}>
+				<AiSettingsPage userId="ada" />
+				<AiEntryPoint />
+			</RouterContextProvider>
 		</QueryClientProvider>,
 	);
 	return requests;
@@ -77,21 +90,22 @@ it("shows a saved key as an empty password field and omits it from a model updat
 	});
 });
 
-it("sends a new key once and keeps it out of the field and the query cache", async () => {
+it("trims a new key before sending it and clears the field", async () => {
 	const requests = visit(empty);
 	const key = await screen.findByLabelText<HTMLInputElement>("API key");
 	requests.mockResolvedValueOnce(Response.json({ ok: true }));
 	fireEvent.change(screen.getByLabelText("Model"), {
 		target: { value: "test-model" },
 	});
-	fireEvent.change(key, { target: { value: "sk-secret-value" } });
+	const apiKey = crypto.randomUUID();
+	fireEvent.change(key, { target: { value: `  ${apiKey}  ` } });
 	fireEvent.click(screen.getByRole("button", { name: "Save" }));
 	await screen.findByText("AI settings saved.");
 	expect(JSON.parse(String(requests.mock.calls[1]?.[1]?.body)).apiKey).toBe(
-		"sk-secret-value",
+		apiKey,
 	);
 	expect(key.value).toBe("");
-	expect(document.body.innerHTML).not.toContain("sk-secret-value");
+	expect(document.body.innerHTML).not.toContain(apiKey);
 	expect(screen.getByText("A key is saved")).toBeDefined();
 });
 
@@ -180,10 +194,25 @@ it("removes the saved settings only after confirmation and disables the AI entry
 });
 
 it("links to settings when the user has not configured AI", async () => {
-	visit(empty);
+	const { promise, resolve } = Promise.withResolvers<typeof empty>();
+	visit(promise);
+	expect(screen.getByRole("status").textContent).toBe("Loading AI settings…");
+	expect(screen.queryByRole("link", { name: "Configure AI" })).toBeNull();
+	expect(screen.queryByText("AI is available")).toBeNull();
+	resolve(empty);
 	expect(
 		await screen.findByRole("link", { name: "Configure AI" }),
 	).toBeDefined();
 	expect(await screen.findByLabelText("API key")).toBeDefined();
 	expect(screen.queryByText("A key is saved")).toBeNull();
+});
+
+it.each([
+	["/settings/ai", "Back to home", "/"],
+	["/", "Configure AI", "/settings/ai"],
+])("navigates from %s through the router", async (from, label, to) => {
+	const history = createMemoryHistory({ initialEntries: [from] });
+	visit(empty, history);
+	fireEvent.click(await screen.findByRole("link", { name: label }));
+	await waitFor(() => expect(history.location.pathname).toBe(to));
 });
