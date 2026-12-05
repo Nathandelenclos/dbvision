@@ -301,6 +301,51 @@ describe("metadata database", () => {
 		}
 	});
 
+	it.each([
+		[
+			"connection",
+			1,
+			(db: MetadataDatabase, connectionId: string) =>
+				db.delete(connection).where(eq(connection.id, connectionId)).run(),
+		],
+		[
+			"OAuth client",
+			0,
+			(db: MetadataDatabase) =>
+				db.delete(oauthClient).where(eq(oauthClient.clientId, "client")).run(),
+		],
+		["user", 0, (db: MetadataDatabase) => deleteUser(db, "ada")],
+	] as const)(
+		"cleans MCP grants when their %s is deleted",
+		async (_name, remainingGrants, remove) => {
+			const db = openDatabase(tempDir());
+			try {
+				addUser(db, "ada");
+				addConnection(db, "ada");
+				const [saved] = connectionsOf(db, "ada");
+				if (!saved) throw new Error("Missing connection fixture");
+				db.insert(oauthClient)
+					.values({ id: "client-row", clientId: "client", redirectUris: [] })
+					.run();
+				const scope = { userId: "ada", clientId: "client" };
+				db.insert(mcpGrant)
+					.values({ ...scope, createdAt: new Date(0) })
+					.run();
+				db.insert(mcpGrantConnection)
+					.values({ ...scope, connectionId: saved.id })
+					.run();
+
+				remove(db, saved.id);
+
+				expect(await db.$count(mcpGrantConnection)).toBe(0);
+				// A deleted connection leaves an empty grant that stays revocable.
+				expect(await db.$count(mcpGrant)).toBe(remainingGrants);
+			} finally {
+				db.$client.close();
+			}
+		},
+	);
+
 	it("keeps a new data directory private to the server's user", () => {
 		const dataDir = join(tempDir(), "data");
 
