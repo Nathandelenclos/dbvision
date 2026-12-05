@@ -2,6 +2,8 @@
 
 # DBVision
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Nathandelenclos/dbvision/badge)](https://scorecard.dev/viewer/?uri=github.com/Nathandelenclos/dbvision)
+
 Explore any database from your browser: schema, data and SQL. Let AI clients connect through an MCP server with OAuth, and use built-in AI features (chat with your data, natural language to SQL, generated charts) with your own LLM key.
 
 Status: early development, nothing released yet.
