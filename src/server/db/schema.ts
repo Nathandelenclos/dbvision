@@ -1,8 +1,10 @@
 import { relations, sql } from "drizzle-orm";
 import {
 	check,
+	foreignKey,
 	index,
 	integer,
+	primaryKey,
 	sqliteTable,
 	text,
 	uniqueIndex,
@@ -314,6 +316,40 @@ export const oauthClient = sqliteTable(
 		metadata: text("metadata", { mode: "json" }),
 	},
 	(table) => [index("oauthClient_userId_idx").on(table.userId)],
+);
+
+export const mcpGrant = sqliteTable(
+	"mcp_grant",
+	{
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		clientId: text("client_id")
+			.notNull()
+			.references(() => oauthClient.clientId, { onDelete: "cascade" }),
+		createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+		lastUsedAt: integer("last_used_at", { mode: "timestamp_ms" }),
+	},
+	(table) => [primaryKey({ columns: [table.userId, table.clientId] })],
+);
+
+export const mcpGrantConnection = sqliteTable(
+	"mcp_grant_connection",
+	{
+		userId: text("user_id").notNull(),
+		clientId: text("client_id").notNull(),
+		connectionId: text("connection_id")
+			.notNull()
+			.references(() => connection.id, { onDelete: "cascade" }),
+	},
+	(table) => [
+		primaryKey({ columns: [table.userId, table.clientId, table.connectionId] }),
+		foreignKey({
+			columns: [table.userId, table.clientId],
+			foreignColumns: [mcpGrant.userId, mcpGrant.clientId],
+		}).onDelete("cascade"),
+		index("mcp_grant_connection_connection_id_idx").on(table.connectionId),
+	],
 );
 
 export const oauthResource = sqliteTable("oauth_resource", {
