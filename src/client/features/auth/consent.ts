@@ -37,8 +37,16 @@ function readConsentRequest(search: string) {
 	const callback = parseUrl(redirectUri);
 	if (!callback) return null;
 	const clientUrl = parseUrl(clientId);
+	// Match the Better Auth client's filter while keeping the request shown by this page.
+	const signed = new URLSearchParams();
+	for (const [name, value] of params) {
+		if (name === "sig" || name === "ba_param" || signedNames.has(name)) {
+			signed.append(name, value);
+		}
+	}
 	return {
 		clientId,
+		oauthQuery: signed.toString(),
 		clientHost: clientUrl?.protocol === "https:" ? clientUrl.host : null,
 		redirectHost: callback.host,
 		redirectScheme: callback.protocol.slice(0, -1),
@@ -48,30 +56,9 @@ function readConsentRequest(search: string) {
 	};
 }
 
-/**
- * The query the authorization server signed, without the parameters it did not sign.
- * Better Auth attaches the same string to its own requests.
- */
-function signedQuery(search: string) {
-	const params = new URLSearchParams(search);
-	const signedNames = new Set(params.getAll("ba_param"));
-	const signed = new URLSearchParams();
-	for (const [name, value] of params) {
-		if (name === "sig" || signedNames.has(name)) signed.append(name, value);
-	}
-	return signed.toString();
-}
-
-/**
- * Stores the connections the client may use, replacing the earlier list.
- * Better Auth skips this page while a consent covers the request, and grant and
- * consent are written and deleted together, so the page shows only for a first
- * authorization, after a revoke, or when the client asks for more scopes. Each
- * of those writes a fresh list.
- */
-async function grantConnections(search: string, connectionIds: string[]) {
+async function grantConnections(oauthQuery: string, connectionIds: string[]) {
 	const response = await api.api.mcp.access
-		.$post({ json: { oauthQuery: signedQuery(search), connectionIds } })
+		.$post({ json: { oauthQuery, connectionIds } })
 		.catch(() => null);
 	if (!response?.ok) {
 		throw new Error("Could not save the connections. Nothing was authorized.");
@@ -87,19 +74,27 @@ export function useConsent(search: string, userId: string) {
 			? ({ signal }) => consentDetails(request.clientId, signal)
 			: skipToken,
 	});
-	const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
+	const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
+	const chosen = new Set(
+		details.data?.connections
+			.filter(({ id }) => selection.has(id))
+			.map(({ id }) => id),
+	);
 	const toggle = (id: string) =>
-		setChosen((current) => {
+		setSelection((current) => {
 			const next = new Set(current);
 			if (!next.delete(id)) next.add(id);
 			return next;
 		});
 	const decision = useMutation({
 		mutationFn: async (accept: boolean) => {
-			// Deny writes nothing. A failed grant stops here, before the consent.
-			if (accept) await grantConnections(search, [...chosen]);
-			// The client plugin attaches the signed query and follows the server's redirect.
-			const { data, error } = await authClient.oauth2.consent({ accept });
+			if (!request) throw new Error("No pending authorization request.");
+			const { oauthQuery } = request;
+			if (accept) await grantConnections(oauthQuery, [...chosen]);
+			const { data, error } = await authClient.oauth2.consent({
+				accept,
+				oauth_query: oauthQuery,
+			});
 			if (error || !data?.redirect || !data.url) {
 				throw new Error("Could not submit your decision.");
 			}

@@ -97,6 +97,7 @@ it("replaces a grant using the signed client and owned connections, preserving i
 
 	expect((await grant([])).status).toBe(400);
 	expect((await grant([first, foreign])).status).toBe(404);
+	expect((await grant([first, randomUUID()])).status).toBe(404);
 	expect(
 		(
 			await post(

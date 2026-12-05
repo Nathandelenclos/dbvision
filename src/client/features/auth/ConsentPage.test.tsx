@@ -44,7 +44,7 @@ function serve({
 	access = new Response(null, { status: 204 }),
 }: {
 	connections?: object[];
-	access?: Response;
+	access?: Response | Promise<Response>;
 } = {}) {
 	fetchMock.mockImplementation(async (input: string) => {
 		const { pathname } = new URL(input, window.location.origin);
@@ -73,7 +73,7 @@ function renderConsent(search = signedQuery()) {
 		defaultOptions: { queries: { retry: false } },
 	});
 	const router = createAppRouter(queryClient, createMemoryHistory());
-	return render(<Consent />, {
+	render(<Consent />, {
 		wrapper: ({ children }) => (
 			<QueryClientProvider client={queryClient}>
 				<RouterContextProvider router={router}>
@@ -82,6 +82,7 @@ function renderConsent(search = signedQuery()) {
 			</QueryClientProvider>
 		),
 	});
+	return queryClient;
 }
 
 function requestsTo(path: string) {
@@ -180,6 +181,27 @@ describe("choosing the connections an MCP client may use", () => {
 		expect(accept().disabled).toBe(false);
 	});
 
+	it("consents to the same signed request even if the URL changes while saving", async () => {
+		const access = Promise.withResolvers<Response>();
+		serve({ access: access.promise });
+		const search = signedQuery();
+		renderConsent(search);
+
+		fireEvent.click(await checkbox("Reports"));
+		fireEvent.click(accept());
+		await waitFor(() => expect(requestsTo("/api/mcp/access")).toHaveLength(1));
+		const next = new URLSearchParams(search);
+		next.set("sig", "different-request");
+		window.history.replaceState(null, "", `/consent?${next}`);
+		access.resolve(new Response(null, { status: 204 }));
+
+		await waitFor(() => expect(window.location.hash).toBe("#decided"));
+		expect(bodyOf(requestsTo("/api/auth/oauth2/consent")[0] ?? [])).toEqual({
+			accept: true,
+			oauth_query: search,
+		});
+	});
+
 	it("writes no grant when the user denies", async () => {
 		serve();
 		renderConsent();
@@ -228,5 +250,20 @@ describe("choosing the connections an MCP client may use", () => {
 		expect(
 			screen.getByRole<HTMLButtonElement>("button", { name: "Deny" }).disabled,
 		).toBe(false);
+	});
+
+	it("disables Accept when the last checked connection disappears", async () => {
+		serve({ connections: [reports] });
+		const queryClient = renderConsent();
+		fireEvent.click(await checkbox("Reports"));
+		expect(accept().disabled).toBe(false);
+
+		serve({ connections: [] });
+		await queryClient.invalidateQueries();
+
+		expect(
+			await screen.findByText(/You have no saved connections/),
+		).toBeDefined();
+		expect(accept().disabled).toBe(true);
 	});
 });

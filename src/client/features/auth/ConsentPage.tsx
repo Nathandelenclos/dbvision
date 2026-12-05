@@ -14,7 +14,8 @@ export function ConsentPage({
 	useEffect(() => heading.current?.focus(), []);
 	// A success keeps the buttons off while the browser follows the redirect.
 	const submitted = decision.isPending || decision.isSuccess;
-	const missingChoice = useId();
+	const connectionGroup = useId();
+	const missingChoice = `${connectionGroup}-required`;
 
 	return (
 		<main className="mx-auto grid max-w-lg gap-4 p-6">
@@ -108,8 +109,13 @@ export function ConsentPage({
 									according to their AI data settings, and nothing else.
 								</p>
 								{details.data.connections.map(({ id, name }) => (
-									<label key={id} className="flex items-center gap-2 text-sm">
+									<label
+										key={id}
+										htmlFor={`${connectionGroup}-${id}`}
+										className="flex items-center gap-2 text-sm"
+									>
 										<input
+											id={`${connectionGroup}-${id}`}
 											type="checkbox"
 											checked={chosen.has(id)}
 											disabled={submitted}
