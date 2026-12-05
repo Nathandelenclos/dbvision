@@ -21,7 +21,7 @@ function setup(rows?: number[][], globalGrant = "USAGE") {
 		Promise.resolve(
 			typeof sql === "object"
 				? [[[`GRANT ${globalGrant} ON *.* TO \`dbvision\`@\`%\``]]]
-				: [[{ loginRoles: "default" }]],
+				: [[{ Variable_name: "activate_all_roles_on_login", Value: "OFF" }]],
 		),
 	);
 	const rollback = vi.fn().mockResolvedValue(undefined);
@@ -102,7 +102,7 @@ it("runs a single user query in a read-only transaction and caps its stream", as
 	);
 	expect(sessionQuery.mock.calls).toEqual([
 		[
-			"SELECT IF(@@GLOBAL.activate_all_roles_on_login, 'all', 'default') AS loginRoles",
+			"SHOW GLOBAL VARIABLES WHERE Variable_name IN ('activate_all_roles_on_login', 'partial_revokes')",
 		],
 		["SET ROLE ALL"],
 		[{ sql: "SHOW GRANTS", rowsAsArray: true }],

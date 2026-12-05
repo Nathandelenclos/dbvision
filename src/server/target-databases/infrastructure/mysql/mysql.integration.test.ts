@@ -10,67 +10,73 @@ import { createMysqlDriver } from "./driver.ts";
 
 describeDriverContract("mysql", createMysqlDriver, "SELECT SLEEP(2)");
 
-it("refuses direct FILE and FILE held through a default or mandatory role", async () => {
-	const container = await new MySqlContainer("mysql:8.4.13")
-		.withUsername("dbvision_reader")
-		.start();
-	try {
-		const expectFileRefused = async () => {
-			const driver = createMysqlDriver({
-				engine: "mysql",
-				host: container.getHost(),
-				port: container.getPort(),
-				database: container.getDatabase(),
-				user: container.getUsername(),
-				password: container.getUserPassword(),
-				ssl: "require",
-			});
-			const refusal = {
-				code: "permission",
-				message: expect.stringContaining("FILE"),
+it.each([
+	{ privilege: "FILE", scope: "*.*" },
+	{ privilege: "INSERT", scope: "`mysql`.*" },
+])(
+	"refuses $privilege on $scope, including via roles",
+	async ({ privilege, scope }) => {
+		const container = await new MySqlContainer("mysql:8.4.13")
+			.withUsername("dbvision_reader")
+			.start();
+		try {
+			const expectGrantRefused = async () => {
+				const driver = createMysqlDriver({
+					engine: "mysql",
+					host: container.getHost(),
+					port: container.getPort(),
+					database: container.getDatabase(),
+					user: container.getUsername(),
+					password: container.getUserPassword(),
+					ssl: "require",
+				});
+				const refusal = {
+					code: "permission",
+					message: expect.stringContaining(privilege),
+				};
+				try {
+					await expect(driver.test()).rejects.toMatchObject(refusal);
+					await expect(
+						driver.execute("SELECT 1", { maxRows: 1, timeoutMs: 1_000 }),
+					).rejects.toMatchObject(refusal);
+				} finally {
+					await driver.close();
+				}
 			};
-			try {
-				await expect(driver.test()).rejects.toMatchObject(refusal);
-				await expect(
-					driver.execute("SELECT 1", { maxRows: 1, timeoutMs: 1_000 }),
-				).rejects.toMatchObject(refusal);
-			} finally {
-				await driver.close();
-			}
-		};
 
-		await container.executeQuery(
-			"GRANT FILE ON *.* TO 'dbvision_reader'@'%'",
-			[],
-			true,
-		);
-		await expectFileRefused();
-		await container.executeQuery(
-			`
-			REVOKE FILE ON *.* FROM 'dbvision_reader'@'%';
-			CREATE ROLE 'dbvision_file', 'dbvision_default';
-			GRANT FILE ON *.* TO 'dbvision_file';
-			GRANT 'dbvision_file' TO 'dbvision_default';
+			await container.executeQuery(
+				`GRANT ${privilege} ON ${scope} TO 'dbvision_reader'@'%'`,
+				[],
+				true,
+			);
+			await expectGrantRefused();
+			await container.executeQuery(
+				`
+			REVOKE ${privilege} ON ${scope} FROM 'dbvision_reader'@'%';
+			CREATE ROLE 'dbvision_unsafe', 'dbvision_default';
+			GRANT ${privilege} ON ${scope} TO 'dbvision_unsafe';
+			GRANT 'dbvision_unsafe' TO 'dbvision_default';
 			GRANT 'dbvision_default' TO 'dbvision_reader'@'%';
 			SET DEFAULT ROLE 'dbvision_default' TO 'dbvision_reader'@'%'
 		`,
-			[],
-			true,
-		);
-		await expectFileRefused();
-		await container.executeQuery(
-			`
+				[],
+				true,
+			);
+			await expectGrantRefused();
+			await container.executeQuery(
+				`
 			REVOKE 'dbvision_default' FROM 'dbvision_reader'@'%';
 			SET GLOBAL mandatory_roles = 'dbvision_default'
 		`,
-			[],
-			true,
-		);
-		await expectFileRefused();
-	} finally {
-		await container.stop();
-	}
-});
+				[],
+				true,
+			);
+			await expectGrantRefused();
+		} finally {
+			await container.stop();
+		}
+	},
+);
 
 describe("MySQL read-only DDL", () => {
 	const limits = { maxRows: 100, timeoutMs: 10_000 };
