@@ -3,8 +3,10 @@ import { openDatabase } from "../../db/index.ts";
 import {
 	oauthAccessToken,
 	oauthClient,
+	oauthClientResource,
 	oauthConsent,
 	oauthRefreshToken,
+	oauthResource,
 	user,
 } from "../../db/schema.ts";
 import { newDataDir } from "../../testing/app.ts";
@@ -123,6 +125,33 @@ it("keeps an old client that has a consent, an access token or a refresh token",
 	expect(db.select().from(oauthRefreshToken).all()).toHaveLength(1);
 });
 
+it("removes a purged client's resource link and preserves the shared resource", () => {
+	const { db, addClient, purge } = store();
+	const resource = {
+		id: "mcp-resource",
+		identifier: "https://dbvision.example.test/mcp",
+		name: "MCP",
+	};
+	addClient("unused");
+	addClient("recent", { createdAt: now });
+	db.insert(oauthResource).values(resource).run();
+	db.insert(oauthClientResource)
+		.values(
+			["unused", "recent"].map((clientId) => ({
+				id: clientId,
+				clientId,
+				resourceId: resource.identifier,
+			})),
+		)
+		.run();
+
+	expect(purge(cutoff, 500)).toBe(1);
+	expect(db.select().from(oauthResource).all()).toMatchObject([resource]);
+	expect(db.select().from(oauthClientResource).all()).toMatchObject([
+		{ clientId: "recent", resourceId: resource.identifier },
+	]);
+});
+
 it("keeps a client used by another user's consent even when its owner has none", () => {
 	const { db, addClient, clientIds, purge } = store();
 	db.insert(user)
@@ -144,11 +173,11 @@ it("keeps a client used by another user's consent even when its owner has none",
 	expect(clientIds()).toEqual(["shared"]);
 });
 
-it("deletes the oldest clients first and at most the batch size", () => {
+it("deletes at most the batch size in client row ID order", () => {
 	const { addClient, clientIds, purge } = store();
 	for (let index = 0; index < 3; index++)
 		addClient(`client-${index}`, {
-			createdAt: new Date(old.getTime() - (3 - index) * hour),
+			createdAt: new Date(old.getTime() - index * hour),
 		});
 
 	expect(purge(cutoff, 2)).toBe(2);

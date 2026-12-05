@@ -21,7 +21,7 @@ const tablesThatKeepAClient = [
 /**
  * Anonymous dynamic registration and `/oauth2/authorize` with an arbitrary https `client_id` (CIMD, resolved before the
  * session check) both write `oauth_client` rows. The one predicate below covers them: older than the cutoff and unused.
- * Deleting a client cascades to its resources, which an unused client does not have.
+ * Deleting a client cascades to its resource links. The shared resources are preserved.
  */
 export function createUnusedClientPurge(
 	db: MetadataDatabase,
@@ -43,7 +43,8 @@ export function createUnusedClientPurge(
 					),
 				),
 			)
-			.orderBy(oauthClient.createdAt, oauthClient.id)
+			// Use the primary-key index so SQLite can stop at the batch limit without sorting.
+			.orderBy(oauthClient.id)
 			.limit(limit);
 		return db.delete(oauthClient).where(inArray(oauthClient.id, unused)).run()
 			.changes;
