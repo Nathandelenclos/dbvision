@@ -7,9 +7,9 @@ import {
 import { init, use } from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { toEChartsOption } from "../../charts/echarts-option.ts";
 import { Button } from "../../components/ui/button.tsx";
 import type { ChartProps } from "./Chart.tsx";
+import { toEChartsOption } from "./echarts-option.ts";
 
 use([
 	BarChart,

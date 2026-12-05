@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import type { toEChartsOption } from "../../charts/echarts-option.ts";
+import type { toEChartsOption } from "./echarts-option.ts";
 
 const ChartView = lazy(() => import("./ChartView.tsx"));
 

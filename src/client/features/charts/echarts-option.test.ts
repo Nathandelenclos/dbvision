@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { ResultSet } from "../../server/target-databases/domain/port.ts";
-import type { ChartSpec } from "../../shared/charts/spec.ts";
+import type { ResultSet } from "../../../server/target-databases/domain/port.ts";
+import type { ChartSpec } from "../../../shared/charts/spec.ts";
 import { toEChartsOption } from "./echarts-option.ts";
 
 const common = { title: "Sales", sql: "select * from sales" };
