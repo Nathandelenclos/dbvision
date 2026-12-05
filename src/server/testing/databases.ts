@@ -12,7 +12,7 @@ import type {
 	ServerConnectionSettings,
 	ServerEngine,
 } from "../target-databases/domain/port.ts";
-import { reportMssqlContainer } from "./mssql-diagnostics.ts";
+import { reportMssqlContainer, startWithRetries } from "./mssql-diagnostics.ts";
 
 export const engines: readonly ServerEngine[] = ["postgres", "mysql", "mssql"];
 
@@ -41,6 +41,7 @@ const images: Record<ServerEngine, string> = {
 
 const mssqlReadinessTimeoutMs = 120_000;
 const mssqlReadinessRetryIntervalMs = 1_000;
+const mssqlStartAttempts = 3;
 
 /** Starts a throwaway container of the engine and loads the sample shop seed from dev/seed. */
 export async function startSampleDatabase<E extends ServerEngine>(
@@ -112,50 +113,60 @@ async function startContainer(engine: ServerEngine): Promise<{
 				},
 			};
 		}
-		case "mssql": {
-			const password = `Aa1!${randomBytes(24).toString("base64url")}`;
-			const portWait = Wait.forListeningPorts();
-			const waitForPorts = portWait.waitUntilReady.bind(portWait);
-			portWait.waitUntilReady = async (container, ports) => {
-				try {
-					await waitForPorts(container, ports);
-				} catch (error) {
-					// Testcontainers removes the container after the wait strategy throws.
-					await reportMssqlContainer(container.id, password);
-					throw error;
-				}
-			};
-			const container = await new MSSQLServerContainer(images.mssql)
-				.acceptLicense()
-				.withPassword(password)
-				// The sample and adapter suites can share a runner.
-				.withEnvironment({ MSSQL_MEMORY_LIMIT_MB: "3072" })
-				.withStartupTimeout(mssqlReadinessTimeoutMs)
-				.withWaitStrategy(portWait)
-				.start();
-			const settings = {
-				host: container.getHost(),
-				port: container.getPort(),
-				// Created by the seed.
-				database: "shop",
-				user: container.getUsername(),
-				password: container.getPassword(),
-			};
+		case "mssql":
+			return startMssqlContainer();
+	}
+}
+
+/**
+ * sqlservr sometimes crashes during startup on the CI runners, before it accepts logins
+ * (DBV-52). Each crash is reported, then a new container replaces the dead one.
+ */
+function startMssqlContainer(): ReturnType<typeof startContainer> {
+	return startWithRetries(mssqlStartAttempts, async (markCrashed) => {
+		const password = `Aa1!${randomBytes(24).toString("base64url")}`;
+		const portWait = Wait.forListeningPorts();
+		const waitForPorts = portWait.waitUntilReady.bind(portWait);
+		portWait.waitUntilReady = async (container, ports) => {
 			try {
-				await waitForMssqlReadiness({
-					...settings,
-					database: "master",
-					engine: "mssql",
-					ssl: "disable",
-				});
-				return { container, settings };
+				await waitForPorts(container, ports);
 			} catch (error) {
-				await reportMssqlContainer(container.getId(), password);
-				await container.stop();
+				// Testcontainers removes the container after the wait strategy throws.
+				if (await reportMssqlContainer(container.id, password)) markCrashed();
 				throw error;
 			}
+		};
+		const container = await new MSSQLServerContainer(images.mssql)
+			.acceptLicense()
+			.withPassword(password)
+			// The sample and adapter suites can share a runner.
+			.withEnvironment({ MSSQL_MEMORY_LIMIT_MB: "3072" })
+			.withStartupTimeout(mssqlReadinessTimeoutMs)
+			.withWaitStrategy(portWait)
+			.start();
+		const settings = {
+			host: container.getHost(),
+			port: container.getPort(),
+			// Created by the seed.
+			database: "shop",
+			user: container.getUsername(),
+			password: container.getPassword(),
+		};
+		try {
+			await waitForMssqlReadiness({
+				...settings,
+				database: "master",
+				engine: "mssql",
+				ssl: "disable",
+			});
+			return { container, settings };
+		} catch (error) {
+			if (await reportMssqlContainer(container.getId(), password))
+				markCrashed();
+			await container.stop();
+			throw error;
 		}
-	}
+	});
 }
 
 async function waitForMssqlReadiness(
