@@ -45,7 +45,7 @@ Write an ADR only for a durable decision that is costly to undo. One decision pe
 - Branch from `main` in a dedicated git worktree. Branch name: `<type>/<short-slug>`, for example `feat/mysql-adapter`. Branches live less than two days.
 - Tests come with the code, first when possible. Locally, run targeted tests only; integration and end-to-end suites run in CI.
 - Git hooks run with lefthook: Biome and gitleaks on pre-commit, commitlint (`@commitlint/config-conventional`) on commit messages.
-- Before opening the PR: run the Grace review, record the validation, and check that the diff matches the approved plan.
+- A draft PR may be opened before the Grace review; record Grace validation before marking it ready, and check that the diff matches the approved plan.
 
 ### Pull request
 
