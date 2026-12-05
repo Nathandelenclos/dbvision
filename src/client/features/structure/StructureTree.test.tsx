@@ -1,5 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+	createMemoryHistory,
+	createRootRoute,
+	createRoute,
+	createRouter,
+	RouterProvider,
+} from "@tanstack/react-router";
+import {
 	cleanup,
 	fireEvent,
 	render,
@@ -29,15 +36,27 @@ const driverError = () =>
 		{ status: 504 },
 	);
 
-function renderTree() {
+async function renderTree() {
 	const client = new QueryClient({
 		defaultOptions: { queries: { retry: false } },
 	});
-	render(
-		<QueryClientProvider client={client}>
-			<StructureTree userId="ada" connectionId="reporting" />
-		</QueryClientProvider>,
-	);
+	const rootRoute = createRootRoute({
+		component: () => (
+			<QueryClientProvider client={client}>
+				<StructureTree userId="ada" connectionId="reporting" />
+			</QueryClientProvider>
+		),
+	});
+	const tableRoute = createRoute({
+		getParentRoute: () => rootRoute,
+		path: "/connections/$connectionId/tables/$schema/$table",
+	});
+	const router = createRouter({
+		routeTree: rootRoute.addChildren([tableRoute]),
+		history: createMemoryHistory(),
+	});
+	await router.load();
+	render(<RouterProvider router={router} />);
 }
 
 function item(name: string) {
@@ -62,7 +81,7 @@ it("uses the tree keys to traverse levels and fetches columns on expansion", asy
 		.mockResolvedValueOnce(Response.json(summary))
 		.mockResolvedValueOnce(Response.json(columns));
 	vi.stubGlobal("fetch", fetch);
-	renderTree();
+	await renderTree();
 
 	await screen.findByRole("tree");
 	const schema = item("sales data");
@@ -135,7 +154,7 @@ it("uses the tree keys to traverse levels and fetches columns on expansion", asy
 it("filters by schema or table name, retaining matching tables' parents, and clears on Escape", async () => {
 	const fetch = vi.fn().mockResolvedValue(Response.json(summary));
 	vi.stubGlobal("fetch", fetch);
-	renderTree();
+	await renderTree();
 	await screen.findByRole("tree");
 
 	const search = screen.getByRole("searchbox", { name: "Search structure" });
@@ -171,7 +190,7 @@ it("refreshes the catalog and any open table after posting the refresh", async (
 			),
 		);
 	vi.stubGlobal("fetch", fetch);
-	renderTree();
+	await renderTree();
 	await screen.findByRole("tree");
 	fireEvent.click(within(item("sales data")).getByText("sales data"));
 	const table = item("items/2026");
@@ -209,7 +228,7 @@ it("announces loading and shows only a public driver error code", async () => {
 			}),
 		),
 	);
-	renderTree();
+	await renderTree();
 
 	expect(screen.getByRole("status").textContent).toBe("Loading structure…");
 	respond(driverError());
@@ -226,7 +245,7 @@ it("reports a table error locally and retries after reopening the table", async 
 		.mockResolvedValueOnce(driverError())
 		.mockResolvedValueOnce(Response.json(columns));
 	vi.stubGlobal("fetch", fetch);
-	renderTree();
+	await renderTree();
 	await screen.findByRole("tree");
 	item("sales data").focus();
 	press("Enter");
@@ -257,7 +276,7 @@ it("keeps the catalog visible if refresh fails and ignores unrecognized codes", 
 				),
 			),
 	);
-	renderTree();
+	await renderTree();
 	await screen.findByRole("tree");
 	fireEvent.click(screen.getByRole("button", { name: "Refresh structure" }));
 	expect((await screen.findByRole("alert")).textContent).toBe(
@@ -271,7 +290,7 @@ it("announces an empty catalog", async () => {
 		"fetch",
 		vi.fn().mockResolvedValue(Response.json({ schemas: [] })),
 	);
-	renderTree();
+	await renderTree();
 
 	expect(await screen.findByText("No schemas found.")).toBeDefined();
 	expect(screen.queryByRole("tree")).toBeNull();

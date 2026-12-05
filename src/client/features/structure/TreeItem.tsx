@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { type KeyboardEvent, type ReactNode, useId } from "react";
 
 type TreeItemProps = {
@@ -7,7 +8,7 @@ type TreeItemProps = {
 	onFocus: () => void;
 	expanded?: boolean;
 	toggle?: () => void;
-	href?: string;
+	tableParams?: { connectionId: string; schema: string; table: string };
 	description?: string;
 	children?: ReactNode;
 };
@@ -19,7 +20,7 @@ export function TreeItem({
 	onFocus,
 	expanded,
 	toggle,
-	href,
+	tableParams,
 	description,
 	children,
 }: TreeItemProps) {
@@ -58,7 +59,7 @@ export function TreeItem({
 				else next = item.parentElement?.closest('[role="treeitem"]');
 				break;
 			case "Enter":
-				if (href) item.querySelector("a")?.click();
+				if (tableParams) item.querySelector("a")?.click();
 				else toggle?.();
 				break;
 			default:
@@ -101,15 +102,16 @@ export function TreeItem({
 				<span aria-hidden="true" className="w-3 shrink-0 text-muted-foreground">
 					{expanded === undefined ? "" : expanded ? "▾" : "▸"}
 				</span>
-				{href ? (
-					<a
+				{tableParams ? (
+					<Link
 						id={label}
-						href={href}
+						to="/connections/$connectionId/tables/$schema/$table"
+						params={tableParams}
 						tabIndex={-1}
 						className="py-1 wrap-anywhere hover:underline"
 					>
 						{name}
-					</a>
+					</Link>
 				) : (
 					<span id={label} className="wrap-anywhere">
 						{name}

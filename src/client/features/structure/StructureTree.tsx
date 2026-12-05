@@ -5,9 +5,9 @@ import { Input } from "../../components/ui/input.tsx";
 import { Label } from "../../components/ui/label.tsx";
 import {
 	getStructure,
-	getTable,
 	refreshStructure,
 	structureError,
+	tableQuery,
 } from "./api.ts";
 import { TreeItem } from "./TreeItem.tsx";
 
@@ -136,21 +136,20 @@ export function StructureTree({ userId, connectionId }: Scope) {
 									<ul role="group" className="ml-3 border-l pl-1">
 										{tables.map(({ name: table, kind }) => {
 											const tableBranch = branch([schema, table]);
-											const href = `/connections/${encodeURIComponent(connectionId)}/tables/${encodeURIComponent(schema)}/${encodeURIComponent(table)}`;
 											return (
 												<TreeItem
 													key={table}
 													name={table}
 													level={2}
-													href={href}
+													tableParams={{ connectionId, schema, table }}
 													description={kind === "view" ? "View" : undefined}
 													{...focus([schema, table])}
 													{...tableBranch}
 												>
 													{tableBranch.expanded && (
 														<TableColumns
+															userId={userId}
 															connectionId={connectionId}
-															queryKey={queryKey}
 															schema={schema}
 															table={table}
 															focus={focus}
@@ -171,23 +170,17 @@ export function StructureTree({ userId, connectionId }: Scope) {
 }
 
 function TableColumns({
+	userId,
 	connectionId,
-	queryKey,
 	schema,
 	table,
 	focus,
-}: {
-	connectionId: string;
-	queryKey: readonly ["structure", string, string];
+}: Scope & {
 	schema: string;
 	table: string;
 	focus: (path: string[]) => { active: boolean; onFocus: () => void };
 }) {
-	const detail = useQuery({
-		queryKey: [...queryKey, "tables", schema, table],
-		queryFn: ({ signal }) => getTable(connectionId, schema, table, signal),
-		staleTime: Infinity,
-	});
+	const detail = useQuery(tableQuery(userId, connectionId, schema, table));
 
 	if (detail.isPending)
 		return (

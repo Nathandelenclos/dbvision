@@ -1,31 +1,45 @@
+import { queryOptions } from "@tanstack/react-query";
 import type { DriverErrorCode } from "../../../server/target-databases/domain/port.ts";
 import { api } from "../../api.ts";
 import { RequestError } from "../../lib/request-error.ts";
 
 const connections = api.api.connections[":id"];
-const driverCodes: ReadonlySet<string> = new Set<DriverErrorCode>([
-	"connection",
-	"auth",
-	"timeout",
-	"syntax",
-	"permission",
-	"read-only",
-	"other",
-]);
+const driverCodes: Record<DriverErrorCode, true> = {
+	connection: true,
+	auth: true,
+	timeout: true,
+	syntax: true,
+	permission: true,
+	"read-only": true,
+	other: true,
+};
 
-async function structureFailure(response: Response, message: string) {
+class StructureRequestError extends RequestError {
+	readonly code: string | undefined;
+
+	constructor(status: number, code: string | undefined) {
+		super("Structure request failed.", status);
+		this.code = code;
+	}
+}
+
+async function structureFailure(response: Response) {
 	const body: { error?: { code?: unknown } } | null = await response
 		.json()
 		.catch(() => null);
 	const code = body?.error?.code;
-	if (typeof code === "string" && driverCodes.has(code)) {
-		message += ` (${code})`;
-	}
-	return new RequestError(message, response.status);
+	return new StructureRequestError(
+		response.status,
+		typeof code === "string" && Object.hasOwn(driverCodes, code)
+			? code
+			: undefined,
+	);
 }
 
 export function structureError(error: Error, fallback: string) {
-	return error instanceof RequestError ? error.message : fallback;
+	return error instanceof StructureRequestError && error.code
+		? `${fallback} (${error.code})`
+		: fallback;
 }
 
 export async function getStructure(id: string, signal: AbortSignal) {
@@ -34,10 +48,10 @@ export async function getStructure(id: string, signal: AbortSignal) {
 		{ init: { signal } },
 	);
 	if (response.ok) return response.json();
-	throw await structureFailure(response, "Could not load structure.");
+	throw await structureFailure(response);
 }
 
-export async function getTable(
+async function getTable(
 	id: string,
 	schema: string,
 	table: string,
@@ -54,7 +68,20 @@ export async function getTable(
 		{ init: { signal } },
 	);
 	if (response.ok) return response.json();
-	throw await structureFailure(response, "Could not load columns.");
+	throw await structureFailure(response);
+}
+
+export function tableQuery(
+	userId: string,
+	connectionId: string,
+	schema: string,
+	table: string,
+) {
+	return queryOptions({
+		queryKey: ["structure", userId, connectionId, "tables", schema, table],
+		queryFn: ({ signal }) => getTable(connectionId, schema, table, signal),
+		staleTime: Infinity,
+	});
 }
 
 export async function refreshStructure(id: string) {
@@ -62,6 +89,6 @@ export async function refreshStructure(id: string) {
 		param: { id: encodeURIComponent(id) },
 	});
 	if (!response.ok) {
-		throw await structureFailure(response, "Could not refresh structure.");
+		throw await structureFailure(response);
 	}
 }
