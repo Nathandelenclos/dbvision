@@ -27,6 +27,7 @@ const fetchMock = vi.hoisted(() => {
 afterEach(() => {
 	cleanup();
 	fetchMock.mockReset();
+	vi.restoreAllMocks();
 });
 
 const ada = { user: { id: "ada", email: "ada@example.com" } } as Session;
@@ -180,6 +181,257 @@ describe("table detail", () => {
 	} satisfies Table;
 	const path = "/connections/reporting/tables/sales%20data/items%2F2026";
 	const referencedPath = "/connections/reporting/tables/account%20data/owners";
+
+	const resultColumns = [
+		{ name: "id", type: "integer", kind: "number" },
+		{ name: "owner_id", type: "bigint", kind: "bigint" },
+	];
+
+	function serveData(
+		rowsResponse: () => Response | Promise<Response>,
+		table: Table = detail,
+	) {
+		fetchMock.mockImplementation(async (url: string) => {
+			if (url.endsWith("/structure")) return Response.json({ schemas: [] });
+			return url.endsWith("/rows") ? rowsResponse() : Response.json(table);
+		});
+	}
+
+	function rowsRequests() {
+		return fetchMock.mock.calls
+			.filter(([url]) => url.endsWith("/rows"))
+			.map(([, options]) => JSON.parse(options.body));
+	}
+
+	it("opens the Data tab and defaults to the full primary key in key order", async () => {
+		serveData(
+			() =>
+				Response.json({
+					columns: resultColumns,
+					rows: [[1, "10"]],
+					hasMore: false,
+				}),
+			{ ...detail, primaryKey: ["owner_id", "id"] },
+		);
+		const router = visit(path, { session: ada });
+		fireEvent.click(await screen.findByRole("link", { name: "Data" }));
+
+		expect(await screen.findByRole("grid")).toBeDefined();
+		expect(router.state.location.pathname).toBe(`${decodeURI(path)}/data`);
+		expect(
+			screen.getByRole("link", { name: "Data" }).getAttribute("aria-current"),
+		).toBe("page");
+		expect(screen.getByText("1 row loaded · About 1,200 rows")).toBeDefined();
+		expect(rowsRequests()).toEqual([
+			{
+				schema: "sales data",
+				table: "items/2026",
+				limit: 100,
+				offset: 0,
+				orderBy: [
+					{ column: "owner_id", direction: "asc" },
+					{ column: "id", direction: "asc" },
+				],
+				filters: [],
+			},
+		]);
+	});
+
+	it("loads the next offset once, reports a failed page, and retries that offset", async () => {
+		vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(160);
+		let finishPage!: (response: Response) => void;
+		const pending = new Promise<Response>((resolve) => {
+			finishPage = resolve;
+		});
+		const rowsResponse = vi
+			.fn()
+			.mockReturnValueOnce(
+				Response.json({
+					columns: resultColumns,
+					rows: Array.from({ length: 100 }, (_, index) => [index + 1, null]),
+					hasMore: true,
+				}),
+			)
+			.mockReturnValueOnce(pending)
+			.mockReturnValueOnce(
+				Response.json({
+					columns: resultColumns,
+					rows: [[101, null]],
+					hasMore: false,
+				}),
+			);
+		serveData(rowsResponse);
+		visit(`${path}/data`, { session: ada });
+		const grid = await screen.findByRole("grid");
+		const viewport = grid.parentElement;
+		if (!viewport) throw new Error("Missing scroll viewport");
+		fireEvent.scroll(viewport, { target: { scrollTop: 3072 } });
+		await waitFor(() =>
+			expect(rowsRequests().map(({ offset }) => offset)).toEqual([0, 100]),
+		);
+		fireEvent.scroll(viewport, { target: { scrollTop: 0 } });
+		fireEvent.scroll(viewport, { target: { scrollTop: 3072 } });
+		expect(rowsResponse).toHaveBeenCalledTimes(2);
+		finishPage(
+			Response.json(
+				{ error: { code: "timeout", message: "private engine message" } },
+				{ status: 504 },
+			),
+		);
+
+		expect((await screen.findByRole("alert")).textContent).toContain(
+			"Could not load more rows. (timeout)",
+		);
+		expect(screen.queryByText("private engine message")).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+		expect(
+			await screen.findByText("101 rows loaded · About 1,200 rows"),
+		).toBeDefined();
+		expect(rowsRequests().map(({ offset }) => offset)).toEqual([0, 100, 100]);
+	});
+
+	it("applies filter values as data and resets the grid and offset when filters or sort change", async () => {
+		vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(160);
+		serveData(() =>
+			Response.json({
+				columns: resultColumns,
+				rows: [[1, "10"]],
+				hasMore: false,
+			}),
+		);
+		visit(`${path}/data`, { session: ada });
+		const originalGrid = await screen.findByRole("grid");
+		fireEvent.click(screen.getByRole("button", { name: "10" }));
+		expect(screen.getByText("owner_id · Row 1")).toBeDefined();
+		fireEvent.click(screen.getByRole("button", { name: "Add filter" }));
+		fireEvent.change(screen.getByLabelText("Column"), {
+			target: { value: "owner_id" },
+		});
+		fireEvent.change(screen.getByLabelText("Operator"), {
+			target: { value: "like" },
+		});
+		const value = "literal % ' value";
+		fireEvent.change(screen.getByLabelText("Value"), { target: { value } });
+		fireEvent.click(screen.getByRole("button", { name: "Add filter" }));
+		fireEvent.change(
+			within(screen.getByRole("group", { name: "Filter 2" })).getByLabelText(
+				"Operator",
+			),
+			{
+				target: { value: "is-not-null" },
+			},
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+		await waitFor(() => expect(rowsRequests()).toHaveLength(2));
+		expect(rowsRequests()[1]).toMatchObject({
+			offset: 0,
+			filters: [
+				{ column: "owner_id", operator: "like", value },
+				{ column: "id", operator: "is-not-null" },
+			],
+		});
+		expect(await screen.findByRole("grid")).not.toBe(originalGrid);
+		expect(screen.queryByText("owner_id · Row 1")).toBeNull();
+
+		const sortHeader = screen.getByRole("button", { name: "Sort by owner_id" });
+		for (const direction of ["asc", "desc"]) {
+			fireEvent.click(screen.getByRole("button", { name: "Sort by owner_id" }));
+			await screen.findByRole("grid");
+			// The header stays mounted, so keyboard focus survives a sort.
+			expect(screen.getByRole("button", { name: "Sort by owner_id" })).toBe(
+				sortHeader,
+			);
+			expect(rowsRequests().at(-1)).toMatchObject({
+				offset: 0,
+				orderBy: [
+					{ column: "owner_id", direction },
+					{ column: "id", direction: "asc" },
+				],
+			});
+		}
+		fireEvent.click(screen.getByRole("button", { name: "Sort by owner_id" }));
+		const defaultSort = await screen.findByRole("button", {
+			name: "Sort by owner_id",
+		});
+		expect(defaultSort.closest("th")?.getAttribute("aria-sort")).toBeNull();
+		expect(rowsRequests().at(-1)).toMatchObject({
+			offset: 0,
+			orderBy: [{ column: "id", direction: "asc" }],
+		});
+	});
+
+	it("warns when there is no primary key and renders the empty state", async () => {
+		serveData(
+			() => Response.json({ columns: resultColumns, rows: [], hasMore: false }),
+			{ ...detail, primaryKey: [], estimatedRows: null },
+		);
+		visit(`${path}/data`, { session: ada });
+		expect(await screen.findByText("No rows found.")).toBeDefined();
+		expect(screen.getByText(/No primary key/)).toBeDefined();
+		expect(rowsRequests()[0].orderBy).toEqual([]);
+	});
+
+	it("caps sort and filter entries at the API limit", async () => {
+		const primaryKey = Array.from({ length: 17 }, (_, index) => `id${index}`);
+		serveData(
+			() => Response.json({ columns: resultColumns, rows: [], hasMore: false }),
+			{
+				...detail,
+				primaryKey,
+				columns: primaryKey.map((name) => ({
+					name,
+					type: "integer",
+					nullable: false,
+					default: null,
+				})),
+			},
+		);
+		visit(`${path}/data`, { session: ada });
+		const addFilter = await screen.findByRole("button", { name: "Add filter" });
+		for (let index = 0; index < 16; index++) fireEvent.click(addFilter);
+		expect((addFilter as HTMLButtonElement).disabled).toBe(true);
+		fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+		await waitFor(() => expect(rowsRequests().at(-1).filters).toHaveLength(16));
+		expect(
+			rowsRequests()
+				.at(-1)
+				.orderBy.map(({ column }: { column: string }) => column),
+		).toEqual(primaryKey.slice(0, 16));
+		expect(
+			screen.getByText(/This sort exceeds the column limit/),
+		).toBeDefined();
+	});
+
+	it("shows a local first-page error and ignores unrecognized driver codes", async () => {
+		let finishPage!: (response: Response) => void;
+		const pending = new Promise<Response>((resolve) => {
+			finishPage = resolve;
+		});
+		serveData(
+			vi
+				.fn()
+				.mockReturnValueOnce(pending)
+				.mockReturnValueOnce(
+					Response.json({ columns: resultColumns, rows: [], hasMore: false }),
+				),
+		);
+		visit(`${path}/data`, { session: ada });
+		expect(await screen.findByText("Loading rows…")).toBeDefined();
+		finishPage(
+			Response.json(
+				{
+					error: { code: "constructor", message: "private engine message" },
+				},
+				{ status: 502 },
+			),
+		);
+		expect((await screen.findByRole("alert")).textContent).toBe(
+			"Could not load rows.",
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+		expect(await screen.findByText("No rows found.")).toBeDefined();
+		expect(rowsRequests().map(({ offset }) => offset)).toEqual([0, 0]);
+	});
 
 	it("opens the table from the keyboard, reuses loaded columns, and follows a cross-schema FK", async () => {
 		fetchMock

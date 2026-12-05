@@ -1,8 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
-import { RequestError } from "../../lib/request-error.ts";
-import { structureError, tableQuery } from "./api.ts";
+import { tableQuery } from "./api.ts";
+import { TableDetailStatus } from "./TableDetailStatus.tsx";
 
 const rowCount = new Intl.NumberFormat("en");
 const tableClass =
@@ -21,35 +20,9 @@ export function TableDetailPage({
 	table: string;
 }) {
 	const detail = useQuery(tableQuery(userId, connectionId, schema, table));
-	const heading = useRef<HTMLHeadingElement>(null);
-	useEffect(() => {
-		// Return keyboard focus to the content when the selected table changes.
-		heading.current?.focus();
-	}, []);
-
 	return (
 		<div className="grid gap-4 wrap-anywhere">
-			<h2 ref={heading} tabIndex={-1} className="text-xl font-semibold">
-				{schema}.{table}
-			</h2>
-			<nav aria-label="Table views" className="border-b">
-				<Link
-					to="/connections/$connectionId/tables/$schema/$table"
-					params={{ connectionId, schema, table }}
-					activeOptions={{ exact: true }}
-					className="inline-block border-b-2 border-current px-3 py-2 text-sm font-medium"
-				>
-					Structure
-				</Link>
-			</nav>
-			{detail.isPending && <p role="status">Loading table…</p>}
-			{detail.isError && (
-				<p role="alert" className="text-destructive">
-					{detail.error instanceof RequestError && detail.error.status === 404
-						? "Table not found. Refresh the structure if it was dropped."
-						: structureError(detail.error, "Could not load table.")}
-				</p>
-			)}
+			<TableDetailStatus pending={detail.isPending} error={detail.error} />
 			{detail.isSuccess && (
 				<>
 					<p role="status" className="text-sm text-muted-foreground">
