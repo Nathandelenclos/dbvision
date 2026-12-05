@@ -77,6 +77,8 @@ jobs:
 
   publish-image:
     needs: [plan, image]
+    # Checked again: turning the switch off stops a run in progress and a rerun.
+    if: vars.RELEASES_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -140,6 +142,7 @@ jobs:
 
   publish-release:
     needs: [plan, image, publish-image]
+    if: vars.RELEASES_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

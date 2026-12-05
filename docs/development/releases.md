@@ -23,7 +23,7 @@ Every step uses standard tooling, with no homemade versioning or publishing scri
 
 There is no committed `CHANGELOG.md`: the history lives in GitHub Releases, so no bot commits on `main`.
 
-The maintainer enables publishing by setting the repository variable `RELEASES_ENABLED` to `true`. GitHub creates the GHCR package as private on the first push. Set its visibility to Public, then rerun the failed jobs so the workflow can confirm anonymous access before creating the first GitHub Release. [GitHub package visibility](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility#configuring-visibility-of-packages-for-your-personal-account)
+The maintainer enables publishing by setting the repository variable `RELEASES_ENABLED` to `true`. Setting it to anything else stops a run in progress before it pushes the image or creates the release. GitHub creates the GHCR package as private on the first push. Set its visibility to Public, then rerun the failed jobs so the workflow can confirm anonymous access before creating the first GitHub Release. [GitHub package visibility](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility#configuring-visibility-of-packages-for-your-personal-account)
 
 ## AI release notes
 
