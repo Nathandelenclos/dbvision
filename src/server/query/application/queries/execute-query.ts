@@ -15,7 +15,7 @@ export async function executeQuery(
 		connectionId,
 		origin: "sql-editor",
 	});
-	if (!driver) return undefined;
+	if (!driver) return { error: "connection-not-found" } as const;
 
 	const started = now();
 	const result = await driver.execute(sql, { maxRows, timeoutMs });

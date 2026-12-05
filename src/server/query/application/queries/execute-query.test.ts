@@ -29,3 +29,21 @@ it("opens the user's connection with the server-assigned SQL editor origin", asy
 	});
 	expect(result).toMatchObject({ truncated: false, durationMs: 12 });
 });
+
+it("returns a discriminated error when the connection is missing", async () => {
+	const openDriver = vi.fn(async () => undefined);
+
+	const result = await executeQuery(
+		openDriver,
+		{
+			userId: "owner",
+			connectionId: "missing",
+			sql: "SELECT 1",
+			maxRows: 20,
+			timeoutMs: 1500,
+		},
+		() => 0,
+	);
+
+	expect(result).toEqual({ error: "connection-not-found" });
+});

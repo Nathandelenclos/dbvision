@@ -93,6 +93,7 @@ it("validates SQL and limit bounds before executing", async () => {
 	for (const request of [
 		{},
 		{ sql: " \r\n" },
+		{ sql: "SELECT 1\0" },
 		{ sql, maxRows: 0 },
 		{ sql, maxRows: 10_001 },
 		{ sql, maxRows: 1.5 },
