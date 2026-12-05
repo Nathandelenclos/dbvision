@@ -4,9 +4,9 @@ import { Button } from "../../components/ui/button.tsx";
 import { Input } from "../../components/ui/input.tsx";
 import { Label } from "../../components/ui/label.tsx";
 import {
-	getStructure,
 	refreshStructure,
 	structureError,
+	structureQuery,
 	tableQuery,
 } from "./api.ts";
 import { TreeItem } from "./TreeItem.tsx";
@@ -15,12 +15,9 @@ type Scope = { userId: string; connectionId: string };
 
 export function StructureTree({ userId, connectionId }: Scope) {
 	const queryClient = useQueryClient();
-	const queryKey = ["structure", userId, connectionId] as const;
-	const structure = useQuery({
-		queryKey,
-		queryFn: ({ signal }) => getStructure(connectionId, signal),
-		staleTime: Infinity,
-	});
+	const options = structureQuery(userId, connectionId);
+	const { queryKey } = options;
+	const structure = useQuery(options);
 	const refresh = useMutation({
 		mutationFn: () => refreshStructure(connectionId),
 		onSuccess: async () => {

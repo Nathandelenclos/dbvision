@@ -21,6 +21,15 @@ export function ConnectionWorkspace({
 					Connections
 				</Link>
 				<h1 className="text-2xl font-semibold">Connection workspace</h1>
+				<nav aria-label="Connection views">
+					<Link
+						to="/connections/$connectionId/diagram"
+						params={{ connectionId }}
+						className="inline-block px-3 py-2 text-sm underline underline-offset-4 aria-[current=page]:font-semibold"
+					>
+						Diagram
+					</Link>
+				</nav>
 			</header>
 			<div className="grid gap-6 md:grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)]">
 				<aside className="min-w-0 self-start rounded-lg border p-4 md:max-h-[calc(100dvh-8rem)] md:overflow-y-auto">
