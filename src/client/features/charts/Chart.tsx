@@ -10,17 +10,25 @@ export type ChartProps = {
 
 export function Chart(props: ChartProps) {
 	return (
-		<Suspense
-			fallback={
-				<p
-					role="status"
-					className="h-72 rounded bg-muted p-3 text-muted-foreground"
-				>
-					Loading chart…
-				</p>
-			}
-		>
-			<ChartView {...props} />
-		</Suspense>
+		<figure className="min-w-0 space-y-2">
+			<figcaption className="wrap-anywhere font-semibold">
+				{props.spec.title}
+			</figcaption>
+			<Suspense
+				fallback={
+					<div className="space-y-2">
+						<p
+							role="status"
+							className="h-64 rounded bg-muted p-3 text-muted-foreground"
+						>
+							Loading chart…
+						</p>
+						{props.spec.type !== "kpi" && <div className="h-8" />}
+					</div>
+				}
+			>
+				<ChartView {...props} />
+			</Suspense>
+		</figure>
 	);
 }

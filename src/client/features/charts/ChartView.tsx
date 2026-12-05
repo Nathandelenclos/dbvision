@@ -96,10 +96,7 @@ export default function ChartView({ spec, data }: ChartProps) {
 	}, [spec, data, dark]);
 
 	return (
-		<figure className="min-w-0 space-y-2">
-			<figcaption className="wrap-anywhere font-semibold">
-				{spec.title}
-			</figcaption>
+		<div className="space-y-2">
 			{chart.kind === "kpi" ? (
 				<p className="grid h-64 content-center gap-1 px-3">
 					<span className="text-3xl font-semibold tabular-nums">
@@ -167,6 +164,6 @@ export default function ChartView({ spec, data }: ChartProps) {
 					</dialog>
 				</>
 			)}
-		</figure>
+		</div>
 	);
 }
