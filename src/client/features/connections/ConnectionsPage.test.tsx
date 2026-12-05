@@ -1,6 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+	createMemoryHistory,
+	RouterContextProvider,
+} from "@tanstack/react-router";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createAppRouter } from "../../router.tsx";
 import { ConnectionsPage } from "./index.ts";
 
 const postgres = {
@@ -20,13 +25,18 @@ const sqlite = {
 
 function renderConnections() {
 	const queryClient = new QueryClient({
-		defaultOptions: { queries: { retry: false } },
+		defaultOptions: { queries: { staleTime: Infinity, retry: false } },
 	});
-	render(
-		<QueryClientProvider client={queryClient}>
-			<ConnectionsPage userId="ada" />
-		</QueryClientProvider>,
-	);
+	const router = createAppRouter(queryClient, createMemoryHistory());
+	return render(<ConnectionsPage userId="ada" />, {
+		wrapper: ({ children }) => (
+			<QueryClientProvider client={queryClient}>
+				<RouterContextProvider router={router}>
+					{children}
+				</RouterContextProvider>
+			</QueryClientProvider>
+		),
+	});
 }
 
 afterEach(() => {
@@ -40,7 +50,11 @@ describe("connections", () => {
 		vi.stubGlobal("fetch", fetch);
 		renderConnections();
 
-		expect(await screen.findByText("Reporting")).toBeDefined();
+		expect(
+			(await screen.findByRole("link", { name: "Reporting" })).getAttribute(
+				"href",
+			),
+		).toBe("/connections/postgres-id");
 		for (const text of [
 			"postgres",
 			"reports.example.com",
@@ -72,16 +86,7 @@ describe("connections", () => {
 			.mockResolvedValueOnce(Response.json([postgres]))
 			.mockResolvedValueOnce(Response.json([]));
 		vi.stubGlobal("fetch", fetch);
-		const queryClient = new QueryClient({
-			defaultOptions: { queries: { staleTime: Infinity, retry: false } },
-		});
-		const { rerender } = render(<ConnectionsPage userId="ada" />, {
-			wrapper: ({ children }) => (
-				<QueryClientProvider client={queryClient}>
-					{children}
-				</QueryClientProvider>
-			),
-		});
+		const { rerender } = renderConnections();
 		expect(await screen.findByText("Reporting")).toBeDefined();
 
 		rerender(<ConnectionsPage userId="grace" />);
