@@ -37,10 +37,14 @@ const auth = createAuth(db, {
 const { current, previous } = loadMasterKeys(dataDir, process.env);
 const secretBox = createSecretBox(current, previous);
 if (previous) {
-	const count = resealSecrets(db.$client, secretBox);
+	const { resealed, skipped } = resealSecrets(db.$client, secretBox);
 	console.log(
-		`Re-sealed ${count} secrets with the current master key. Remove DBVISION_PREVIOUS_MASTER_KEY and restart.`,
+		`Re-sealed ${resealed} secrets with the current master key. Remove DBVISION_PREVIOUS_MASTER_KEY and restart.`,
 	);
+	if (skipped > 0)
+		console.log(
+			`Left ${skipped} unreadable history values untouched. They stay unreadable until the retention sweep deletes them.`,
+		);
 }
 const app = createApp({
 	auth,
