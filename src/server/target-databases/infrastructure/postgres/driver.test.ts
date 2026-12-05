@@ -160,3 +160,41 @@ describe("createPostgresDriver", () => {
 		await driver.close();
 	});
 });
+
+it.each(["cursor", "direct"] as const)(
+	"maps a %s statement position to the original multiline SQL",
+	async (mode) => {
+		const sql = "SELECT\n  '😀' + missing";
+		const error = new pg.DatabaseError("private diagnostic", 0, "error");
+		error.code = mode === "direct" ? "42601" : "42703";
+		const query = vi.fn(async (statement: string | { text: string }) => {
+			if (typeof statement === "string") return;
+			const cursor = statement.text.startsWith("DECLARE ");
+			if (cursor && mode === "direct") {
+				const unsupported = new pg.DatabaseError("cannot declare", 0, "error");
+				unsupported.code = "42601";
+				throw unsupported;
+			}
+			const before = statement.text.slice(0, statement.text.indexOf("missing"));
+			error.position = String(Array.from(before).length + 1);
+			throw error;
+		});
+		const client = { query, release: vi.fn() };
+		using _connect = vi
+			.spyOn(pg.Pool.prototype, "connect")
+			.mockImplementation(() => Promise.resolve(client));
+		const driver = createPostgresDriver(unreachable);
+
+		try {
+			await expect(
+				driver.execute(sql, { maxRows: 10, timeoutMs: 1000 }),
+			).rejects.toMatchObject({
+				code: "syntax",
+				position: { line: 2, column: 10 },
+				cause: error,
+			});
+		} finally {
+			await driver.close();
+		}
+	},
+);

@@ -1,0 +1,68 @@
+import { Hono } from "hono";
+import { HTTPException } from "hono/http-exception";
+import { validator } from "hono/validator";
+import { z } from "zod";
+import type { SessionVariables } from "../../auth.ts";
+import { driverErrorResponse } from "../../http/driver-errors.ts";
+import { DriverError } from "../../target-databases/domain/port.ts";
+import { queryLimits } from "../application/limits.ts";
+import { executeQuery } from "../application/queries/execute-query.ts";
+import { getCompletions } from "../application/queries/get-completions.ts";
+
+const { maxRows, timeoutMs } = queryLimits;
+const querySchema = z.object({
+	sql: z.string().refine((sql) => sql.trim().length > 0),
+	maxRows: z
+		.number()
+		.int()
+		.min(maxRows.min)
+		.max(maxRows.max)
+		.default(maxRows.default),
+	timeoutMs: z
+		.number()
+		.int()
+		.min(timeoutMs.min)
+		.max(timeoutMs.max)
+		.default(timeoutMs.default),
+});
+
+/** Mounted behind requireSession. */
+export function queryRoutes(
+	openDriver: Parameters<typeof executeQuery>[0],
+	structure: Parameters<typeof getCompletions>[0],
+) {
+	return new Hono<{ Variables: SessionVariables }>()
+		.onError((error, c) => {
+			if (error instanceof DriverError) return driverErrorResponse(c, error);
+			if (error instanceof HTTPException && error.status === 400)
+				return c.json({ error: "Malformed JSON in request body" }, 400);
+			console.error("Query request failed");
+			return c.json({ error: "Internal Server Error" }, 500);
+		})
+		.post(
+			"/:id/query",
+			validator("json", (value, c) => {
+				const result = querySchema.safeParse(value);
+				return result.success
+					? result.data
+					: c.json({ error: "Invalid query request" }, 400);
+			}),
+			async (c) => {
+				const result = await executeQuery(openDriver, {
+					...c.req.valid("json"),
+					userId: c.get("user").id,
+					connectionId: c.req.param("id"),
+				});
+				if (!result) return c.json({ error: "Connection not found" }, 404);
+				return c.json(result);
+			},
+		)
+		.get("/:id/completions", async (c) => {
+			const completions = await getCompletions(structure, {
+				userId: c.get("user").id,
+				connectionId: c.req.param("id"),
+			});
+			if (!completions) return c.json({ error: "Connection not found" }, 404);
+			return c.json(completions);
+		});
+}
