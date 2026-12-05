@@ -111,6 +111,37 @@ For narrower access, grant `SELECT` on the required schemas or tables in place o
 
 The SQL editor accepts one `SELECT` per request. Server cursors reject `FOR XML`, `FOR JSON`, and stored procedure calls. In the SQL editor, if the driver rejects a decimal outside its exact range, cast the value to `varchar` in the query. The table browser does this itself.
 
+## Backup and restore
+
+Stop DBVision before copying the entire data volume. For Docker Compose, run `docker compose stop dbvision`. For `docker run`, use `docker stop dbvision`. This example archives the named volume mounted at `/data` and checks that the archive can be listed. Substitute your volume name if it differs.
+
+```sh
+backup_dir=$(mktemp -d)
+docker run --rm --mount type=volume,source=dbvision-data,target=/data,readonly \
+  alpine tar -C /data -cpf - . > "$backup_dir/dbvision-data.tar" &&
+  tar -tf "$backup_dir/dbvision-data.tar"
+```
+
+Keep the archive in private storage off the data volume. For a full restore, stop DBVision and preserve the current volume. Choose a new volume name and extract the archive into it with ownership and permissions preserved.
+
+```sh
+docker volume create dbvision-restored
+docker run --rm -i --mount type=volume,source=dbvision-restored,target=/data \
+  alpine tar -C /data -xpf - < "$backup_dir/dbvision-data.tar"
+```
+
+Mount the restored volume at `/data` and start the image version that created the backup with the original master key and auth secret.
+
+Before applying pending migrations at startup, DBVision copies the existing SQLite metadata database into `<DBVISION_DATA_DIR>/backups/`. The filename `dbvision-<schema-tag>-<UTC-timestamp>.sqlite` identifies the last applied migration and the backup time. DBVision keeps the new backup and up to four previous backups. If backup preparation fails, startup stops before migrating. Check write permissions and free space in the `backups` folder before retrying.
+
+To roll back an upgrade with an automatic backup:
+
+1. Stop DBVision. Move `dbvision.db` and its `dbvision.db-wal` and `dbvision.db-shm` files, if present, out of the data directory. Keep them together so you can recover metadata written after the upgrade.
+2. Copy the pre-upgrade backup to `<DBVISION_DATA_DIR>/dbvision.db`. Set mode `0600` and give the container's user ownership of the file.
+3. Start the previous image tag using the key that sealed the backup's secrets. Sign in and open a saved connection to verify the restore.
+
+Backups contain sealed secrets and need the same protection as the data volume. An automatic backup contains the metadata database only. Restore the original generated `master-key` file if needed, or supply the original `DBVISION_MASTER_KEY` through your secret store.
+
 ## Documentation
 
 - [Contributing](CONTRIBUTING.md)

@@ -6,7 +6,7 @@ import { createAuth, isSignUpOpen, loadAuthSecret } from "./auth/auth.ts";
 import { loadMasterKeys } from "./crypto/master-key.ts";
 import { resealSecrets } from "./crypto/reseal.ts";
 import { createSecretBox } from "./crypto/secret-box.ts";
-import { openDatabase } from "./db/index.ts";
+import { openDatabaseForStartup } from "./db/index.ts";
 import { withSpa } from "./http/spa.ts";
 import { createDrizzleExecutionLog } from "./query-log/infrastructure/drizzle-execution-log.ts";
 import {
@@ -23,8 +23,7 @@ validateSqliteConfiguration();
 const retentionDays = executionLogDays(process.env.DBVISION_EXECUTION_LOG_DAYS);
 // `/data` in the image; `./data` in development.
 const dataDir = dataDirectory();
-// Runs pending migrations before the server listens; a failed migration stops startup.
-const db = openDatabase(dataDir);
+const db = await openDatabaseForStartup(dataDir);
 startExecutionRetention(
 	createDrizzleExecutionLog(db).purgeBatchBefore,
 	retentionDays,

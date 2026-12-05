@@ -18,6 +18,13 @@ vi.mock("./db/index.ts", async (importOriginal) => {
 			opened.push(database);
 			return database;
 		},
+		async openDatabaseForStartup(
+			...args: Parameters<typeof db.openDatabaseForStartup>
+		) {
+			const database = await db.openDatabaseForStartup(...args);
+			opened.push(database);
+			return database;
+		},
 	};
 });
 
