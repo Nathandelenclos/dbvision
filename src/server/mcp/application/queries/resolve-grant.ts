@@ -11,9 +11,12 @@ export function resolveGrant(
 	if (!connectionIds) return undefined;
 	try {
 		grants.recordUse(scope, now);
-	} catch {
+	} catch (error) {
 		// Last use is informative: it must not fail a call the grant allows.
-		console.error("MCP last use not recorded");
+		console.error("MCP last use not recorded", {
+			errorClass:
+				error instanceof Error ? error.constructor.name : typeof error,
+		});
 	}
 	return connectionIds;
 }

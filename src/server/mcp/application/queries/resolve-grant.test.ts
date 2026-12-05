@@ -20,6 +20,8 @@ it("returns the granted connections even when last use fails", () => {
 	};
 	expect(resolveGrant(grants, scope, now)).toEqual(["a"]);
 	expect(grants.recordUse).toHaveBeenCalledWith(scope, now);
-	expect(error).toHaveBeenCalledWith("MCP last use not recorded");
+	expect(error).toHaveBeenCalledWith("MCP last use not recorded", {
+		errorClass: "Error",
+	});
 	error.mockRestore();
 });
