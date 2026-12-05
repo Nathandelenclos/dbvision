@@ -2,6 +2,9 @@ import { randomUUID } from "node:crypto";
 import { oauthProviderAuthServerMetadata } from "@better-auth/oauth-provider";
 import { Hono } from "hono";
 import { type Auth, protectMcp, requireSession } from "./auth/auth.ts";
+import { chartRoutes } from "./charts/http/routes.ts";
+import { proposeChartsWithAiSdk } from "./charts/infrastructure/ai-sdk-propose-charts.ts";
+import { selectTable } from "./charts/infrastructure/table-select.ts";
 import { chatRoutes } from "./chat/http/routes.ts";
 import { streamChatWithAiSdk } from "./chat/infrastructure/ai-sdk-chat.ts";
 import { createDrizzleConversationRepository } from "./chat/infrastructure/drizzle-conversation-repository.ts";
@@ -186,6 +189,19 @@ export function createApp({
 			)
 			.route("/api/connections", rowsRoutes(structure))
 			.route("/api/connections", diagramRoutes(structure))
+			.route(
+				"/api/connections",
+				chartRoutes({
+					findConnection: views.get,
+					openDriver: drivers.open,
+					getStructureWithDriver: structure.getStructureWithDriver,
+					selectTable,
+					getProposer: (userId) => {
+						const model = modelFor(userId);
+						return model && ((input) => proposeChartsWithAiSdk(model(), input));
+					},
+				}),
+			)
 			.route(
 				"/api/connections",
 				sqlAssistantRoutes({
