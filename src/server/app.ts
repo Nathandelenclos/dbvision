@@ -10,8 +10,10 @@ import { probeDriver } from "./connections/infrastructure/probe-driver.ts";
 import type { createSecretBox } from "./crypto/secret-box.ts";
 import type { MetadataDatabase } from "./db/index.ts";
 import { diagramRoutes } from "./diagram/http/routes.ts";
+import { requireLlm } from "./llm/application/index.ts";
 import { llmSettingsRoutes } from "./llm/http/routes.ts";
 import { createCompatibleEndpoint } from "./llm/infrastructure/compatible-endpoint.ts";
+import { createConfiguredLanguageModel } from "./llm/infrastructure/configured-model.ts";
 import { createDrizzleLlmSettings } from "./llm/infrastructure/drizzle-llm-settings.ts";
 import { testProvider } from "./llm/infrastructure/test-provider.ts";
 import { queryRoutes } from "./query/http/routes.ts";
@@ -23,6 +25,8 @@ import { executionRoutes } from "./query-log/http/routes.ts";
 import { createDrizzleExecutionLog } from "./query-log/infrastructure/drizzle-execution-log.ts";
 import { executionLogCutoff } from "./query-log/infrastructure/retention.ts";
 import { rowsRoutes } from "./rows/http/routes.ts";
+import { sqlAssistantRoutes } from "./sql-assistant/http/routes.ts";
+import { generateSqlWithAiSdk } from "./sql-assistant/infrastructure/ai-sdk-generate-sql.ts";
 import { structureRoutes } from "./structure/http/routes.ts";
 import { createStructureCache } from "./structure/infrastructure/structure-cache.ts";
 import type { DriverFactory } from "./target-databases/domain/port.ts";
@@ -75,6 +79,7 @@ export function createApp({
 	);
 	const structure = createStructureCache(drivers.open);
 	const compatibleEndpoint = createCompatibleEndpoint(allowPrivateLlmUrls);
+	const llmSettings = createDrizzleLlmSettings(db);
 	return (
 		new Hono()
 			.get("/api/health", (c) => c.json({ status: "ok" }))
@@ -93,7 +98,7 @@ export function createApp({
 			.route(
 				"/api/llm-settings",
 				llmSettingsRoutes({
-					repository: createDrizzleLlmSettings(db),
+					repository: llmSettings,
 					seal: secretBox.seal,
 					validateCompatibleUrl: compatibleEndpoint.validate,
 					testProvider: (settings) =>
@@ -123,6 +128,27 @@ export function createApp({
 			)
 			.route("/api/connections", rowsRoutes(structure))
 			.route("/api/connections", diagramRoutes(structure))
+			.route(
+				"/api/connections",
+				sqlAssistantRoutes({
+					getStructure: structure.getStructure,
+					findConnectionEngine: async ({ userId, connectionId }) =>
+						(await views.get(userId, connectionId))?.engine,
+					getGenerator: (userId) => {
+						const llm = requireLlm(llmSettings, userId);
+						if (!llm.ok) return undefined;
+						return (input) =>
+							generateSqlWithAiSdk(
+								createConfiguredLanguageModel(
+									secretBox,
+									compatibleEndpoint.fetch,
+									llm.settings,
+								),
+								input,
+							);
+					},
+				}),
+			)
 			.route(
 				"/api/connections",
 				queryRoutes(drivers.open, structure, () => performance.now()),
