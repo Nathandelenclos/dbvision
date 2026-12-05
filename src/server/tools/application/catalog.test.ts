@@ -1,10 +1,20 @@
 import { expect, it, vi } from "vitest";
 import { DriverError } from "../../target-databases/domain/port.ts";
-import type { ToolConnections, ToolContext } from "../domain/tool.ts";
 import { runTool, toolCatalog } from "./catalog.ts";
+import type { ToolConnections, ToolContext } from "./context.ts";
 
 const connection = { id: "db", name: "Sales", engine: "postgres" };
 const tableRef = { connectionId: "db", schema: "sales", table: "orders" };
+const query = { connectionId: "db", sql: "SELECT id FROM orders" };
+const result = {
+	columns: [{ name: "id", type: "integer", kind: "number" as const }],
+	rows: [[1]],
+	truncated: false,
+};
+const dataTools = [
+	{ name: "sample_rows", input: tableRef, read: "sampleRows", limit: "limit" },
+	{ name: "run_query", input: query, read: "runQuery", limit: "maxRows" },
+] as const;
 const tables = [
 	{ schema: "sales", name: "orders", kind: "base table" },
 	{ schema: "analytics", name: "daily", kind: "view" },
@@ -33,6 +43,8 @@ function fixture() {
 				? detail
 				: null;
 		}),
+		sampleRows: vi.fn<ToolConnections["sampleRows"]>(async () => result),
+		runQuery: vi.fn<ToolConnections["runQuery"]>(async () => result),
 	};
 	const context: ToolContext = {
 		userId: "owner",
@@ -45,11 +57,13 @@ function fixture() {
 	return { connections, context, run };
 }
 
-it("exposes exactly the schema tools", () => {
+it("exposes the schema and data tools", () => {
 	expect(toolCatalog.map(({ name }) => name)).toEqual([
 		"list_connections",
 		"list_tables",
 		"describe_table",
+		"sample_rows",
+		"run_query",
 	]);
 });
 
@@ -110,6 +124,16 @@ it.each([
 	["list_tables", { connectionId: "db", schema: "" }],
 	["describe_table", { connectionId: "db", schema: "sales" }],
 	["describe_table", { ...tableRef, origin: "explorer" }],
+	["sample_rows", { ...tableRef, schema: "" }],
+	["sample_rows", { ...tableRef, limit: 0 }],
+	["sample_rows", { ...tableRef, limit: 101 }],
+	["sample_rows", { ...tableRef, userId: "other" }],
+	["run_query", { ...query, sql: "  " }],
+	["run_query", { ...query, sql: "SELECT 1\0" }],
+	["run_query", { ...query, maxRows: 0 }],
+	["run_query", { ...query, maxRows: 101 }],
+	["run_query", { ...query, maxRows: 1.5 }],
+	["run_query", { ...query, clientId: "unverified" }],
 	["unknown_tool", {}],
 ])(
 	"%s rejects invalid input before opening a connection",
@@ -162,3 +186,82 @@ it("lets unexpected errors propagate", async () => {
 	connections.describeTable.mockRejectedValueOnce(failure);
 	await expect(run("describe_table", tableRef)).rejects.toBe(failure);
 });
+
+it.each(dataTools)(
+	"$name returns columns and rows",
+	async ({ name, input }) => {
+		expect(await fixture().run(name, input)).toEqual({
+			ok: true,
+			value: result,
+		});
+	},
+);
+
+it.each(dataTools)(
+	"$name returns at most 100 rows",
+	async ({ name, input, read, limit }) => {
+		const { connections, run } = fixture();
+		const rows = Array.from({ length: 101 }, (_, index) => [index]);
+		connections[read].mockResolvedValueOnce({ ...result, rows });
+		expect(await run(name, { ...input, [limit]: 100 })).toEqual({
+			ok: true,
+			value: { ...result, rows: rows.slice(0, 100), truncated: true },
+		});
+	},
+);
+
+it.each(dataTools)(
+	"$name stops at exactly 64 KiB of serialized rows",
+	async ({ name, input, read }) => {
+		const rows = [["€".repeat(21_841)], ['"'], [3]];
+		const expectedRows = rows.slice(0, 2);
+		expect(Buffer.byteLength(JSON.stringify(expectedRows))).toBe(64 * 1024);
+		const { connections, run } = fixture();
+		connections[read].mockResolvedValueOnce({ ...result, rows });
+		expect(await run(name, input)).toEqual({
+			ok: true,
+			value: { ...result, rows: expectedRows, truncated: true },
+		});
+	},
+);
+
+it.each(dataTools)(
+	"$name omits a first row that exceeds the byte limit",
+	async ({ name, input, read }) => {
+		const { connections, run } = fixture();
+		connections[read].mockResolvedValueOnce({
+			...result,
+			rows: [["x".repeat(64 * 1024)], [2]],
+		});
+		expect(await run(name, input)).toEqual({
+			ok: true,
+			value: { ...result, rows: [], truncated: true },
+		});
+	},
+);
+
+it.each(dataTools)(
+	"$name preserves driver truncation",
+	async ({ name, input, read }) => {
+		const { connections, run } = fixture();
+		connections[read].mockResolvedValueOnce({ ...result, truncated: true });
+		expect(await run(name, input)).toEqual({
+			ok: true,
+			value: { ...result, truncated: true },
+		});
+	},
+);
+
+it.each(dataTools)(
+	"$name sanitizes driver errors",
+	async ({ name, input, read }) => {
+		const { connections, run } = fixture();
+		connections[read].mockRejectedValueOnce(
+			new DriverError("permission", "private driver detail"),
+		);
+		expect(await run(name, input)).toEqual({
+			ok: false,
+			error: { code: "permission", message: "The database denied permission." },
+		});
+	},
+);

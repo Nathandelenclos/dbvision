@@ -1,14 +1,19 @@
-import type { ConnectionViews } from "../../connections/application/index.ts";
+import type {
+	ConnectionViews,
+	OpenDriver,
+} from "../../connections/application/index.ts";
+import { executeQuery, queryLimits } from "../../query/application/index.ts";
 import {
 	getStructureSummary,
 	getTableDetail,
 	type StructureQueries,
 } from "../../structure/application/index.ts";
-import type { ToolConnections } from "../domain/tool.ts";
+import type { ToolConnections } from "../application/context.ts";
 
 export function createToolConnections(
 	views: Pick<ConnectionViews, "list">,
 	structure: StructureQueries,
+	openDriver: OpenDriver,
 ): ToolConnections {
 	return {
 		// Project here too, so a port consumer never sees host, user or ssl.
@@ -30,6 +35,18 @@ export function createToolConnections(
 			if (!table) return table;
 			const { columns, primaryKey, indexes, foreignKeys } = table;
 			return { columns, primaryKey, indexes, foreignKeys };
+		},
+		async sampleRows({ schema, table, limit, ...scope }) {
+			const driver = await openDriver(scope);
+			return driver?.readPage({ schema, name: table }, { limit, offset: 0 });
+		},
+		async runQuery(input) {
+			const result = await executeQuery(
+				openDriver,
+				{ ...input, timeoutMs: queryLimits.timeoutMs.default },
+				() => performance.now(),
+			);
+			return "error" in result ? undefined : result;
 		},
 	};
 }

@@ -1,5 +1,11 @@
 import { expect, it, vi } from "vitest";
+import type { OpenDriver } from "../../connections/application/index.ts";
+import {
+	auditedDriver,
+	recordExecution,
+} from "../../query-log/application/index.ts";
 import type { StructureQueries } from "../../structure/application/index.ts";
+import { stubDriver } from "../../testing/stub-driver.ts";
 import { runTool } from "../application/catalog.ts";
 import { createToolConnections } from "./connections.ts";
 
@@ -38,7 +44,11 @@ it("reuses the caller-scoped connection list and structure reader", async () => 
 			},
 		],
 	}));
-	const connections = createToolConnections({ list }, { getStructure });
+	const connections = createToolConnections(
+		{ list },
+		{ getStructure },
+		vi.fn<OpenDriver>(),
+	);
 
 	const chat = { userId: "owner", origin: "assistant", connections } as const;
 	expect(await runTool("list_connections", {}, chat)).toEqual({
@@ -97,3 +107,122 @@ it("reuses the caller-scoped connection list and structure reader", async () => 
 		expect.objectContaining({ userId: "other" }),
 	);
 });
+
+const query = { connectionId: "db", sql: "SELECT id FROM orders" };
+const table = { connectionId: "db", schema: "sales", table: "orders" };
+
+function dataConnections() {
+	const result = { columns: [], rows: [[1]], truncated: false };
+	const execute = vi.fn(async () => result);
+	const readPage = vi.fn(async () => result);
+	const driver = { ...stubDriver(), execute, readPage };
+	const insert = vi.fn<Parameters<typeof recordExecution>[0]["insert"]>();
+	const open = vi.fn<OpenDriver>(async (scope) => {
+		if (scope.userId !== "owner" || scope.connectionId !== "db") return;
+		return auditedDriver(driver, scope, (entry) =>
+			recordExecution(
+				{ insert, createId: () => "execution", seal: vi.fn() },
+				entry,
+			),
+		);
+	});
+	const connections = createToolConnections(
+		{ list: vi.fn() },
+		{ getStructure: vi.fn() },
+		open,
+	);
+	return { connections, execute, insert, open, readPage, result };
+}
+
+it("records MCP samples and assistant queries before returning the rows", async () => {
+	const { connections, execute, insert, readPage, result } = dataConnections();
+	const createdAt = new Date("2026-12-05T00:00:00Z");
+	vi.useFakeTimers({ now: createdAt, toFake: ["Date", "performance"] });
+	try {
+		const mcp = {
+			userId: "owner",
+			origin: "mcp",
+			clientId: "verified-client",
+			connections,
+		} as const;
+		const assistant = {
+			userId: "owner",
+			origin: "assistant",
+			connections,
+		} as const;
+		expect(await runTool("sample_rows", table, mcp)).toEqual({
+			ok: true,
+			value: result,
+		});
+		expect(readPage).toHaveBeenCalledExactlyOnceWith(
+			{ schema: "sales", name: "orders" },
+			{ limit: 20, offset: 0 },
+		);
+		expect(insert).toHaveBeenNthCalledWith(
+			1,
+			expect.objectContaining({
+				createdAt,
+				userId: "owner",
+				connectionId: "db",
+				origin: "mcp",
+				mcpClientId: "verified-client",
+				operation: "readPage",
+				status: "ok",
+				rowCount: 1,
+				durationMs: 0,
+			}),
+		);
+		expect(await runTool("run_query", query, assistant)).toEqual({
+			ok: true,
+			value: result,
+		});
+		expect(execute).toHaveBeenCalledExactlyOnceWith(query.sql, {
+			maxRows: 100,
+			timeoutMs: 30_000,
+		});
+		expect(insert).toHaveBeenNthCalledWith(
+			2,
+			expect.objectContaining({
+				createdAt,
+				userId: "owner",
+				connectionId: "db",
+				origin: "assistant",
+				mcpClientId: null,
+				operation: "execute",
+				status: "ok",
+				rowCount: 1,
+				durationMs: 0,
+				statement: null,
+			}),
+		);
+		expect(insert).toHaveBeenCalledTimes(2);
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+it.each([
+	["sample_rows", table],
+	["run_query", query],
+] as const)(
+	"%s refuses another user's connection without executing or auditing",
+	async (name, input) => {
+		const { connections, execute, insert, open, readPage } = dataConnections();
+		const actor = {
+			userId: "other",
+			origin: "mcp",
+			clientId: "verified-client",
+		} as const;
+		expect(await runTool(name, input, { ...actor, connections })).toEqual({
+			ok: false,
+			error: { code: "connection-not-found", message: "Connection not found" },
+		});
+		expect(open).toHaveBeenCalledExactlyOnceWith({
+			...actor,
+			connectionId: "db",
+		});
+		expect(readPage).not.toHaveBeenCalled();
+		expect(execute).not.toHaveBeenCalled();
+		expect(insert).not.toHaveBeenCalled();
+	},
+);

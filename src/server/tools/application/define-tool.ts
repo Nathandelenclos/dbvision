@@ -4,12 +4,18 @@ import {
 	type DriverErrorCode,
 	driverErrorMessages,
 } from "../../target-databases/domain/port.ts";
-import type {
-	Tool,
-	ToolContext,
-	ToolFailure,
-	ToolResult,
-} from "../domain/tool.ts";
+import type { ToolFailure, ToolResult } from "../domain/tool.ts";
+import type { ToolContext } from "./context.ts";
+
+interface Tool<Schema, Value, Code extends string> {
+	readonly name: string;
+	readonly description: string;
+	readonly inputSchema: Schema;
+	execute(
+		input: unknown,
+		context: ToolContext,
+	): Promise<ToolResult<Value, Code>>;
+}
 
 export function toolFailure<Code extends string>(
 	code: Code,

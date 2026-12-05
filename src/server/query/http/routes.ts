@@ -60,6 +60,7 @@ export function queryRoutes(
 						...c.req.valid("json"),
 						userId: c.get("user").id,
 						connectionId: c.req.param("id"),
+						origin: "sql-editor",
 					},
 					now,
 				);
