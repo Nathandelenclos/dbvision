@@ -1,6 +1,12 @@
 import { getToolName, isToolUIPart, type UIMessage } from "ai";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 import { z } from "zod";
+import {
+	chartSpecSchema,
+	checkColumns,
+	MAX_CHART_ROWS,
+} from "../../../shared/charts/spec.ts";
+import { Chart } from "../charts/index.ts";
 import { ResultGrid } from "../rows/index.ts";
 import type { Conversation } from "./api.ts";
 
@@ -29,6 +35,12 @@ const tabularOutput = z.object({
 		truncated: z.boolean(),
 	}),
 });
+const chartOutput = z.object({
+	value: tabularOutput.shape.value.extend({
+		spec: chartSpecSchema,
+		rows: z.array(z.array(z.json())).max(MAX_CHART_ROWS),
+	}),
+});
 
 type StoredMessage = Conversation["messages"][number];
 type ToolSummary = Extract<StoredMessage["parts"][number], { type: "tool" }>;
@@ -41,14 +53,22 @@ function ToolCall({
 	errorCode,
 	rerun,
 	result,
+	children,
+	chartTitle,
 }: Omit<ToolSummary, "type"> & {
 	rerun?: ReactNode;
 	result?: ToolResult;
+	children?: ReactNode;
+	chartTitle?: string;
 }) {
 	return (
 		<div className="min-w-0 space-y-2 rounded-md border p-3 text-sm">
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-				<code>{name}</code>
+				{chartTitle ? (
+					<span className="font-medium">{chartTitle}</span>
+				) : (
+					<code>{name}</code>
+				)}
 				{rowCount !== undefined && (
 					<span>
 						{rowCount} {rowCount === 1 ? "row" : "rows"}
@@ -63,6 +83,7 @@ function ToolCall({
 				</pre>
 			)}
 			{result && <ResultGrid columns={result.columns} rows={result.rows} />}
+			{children}
 			{result?.truncated && (
 				<p>
 					Showing only the first {result.rows.length}{" "}
@@ -70,6 +91,34 @@ function ToolCall({
 				</p>
 			)}
 		</div>
+	);
+}
+
+function LiveChart({ output }: { output: unknown }) {
+	const result = useMemo(
+		() => chartOutput.safeParse(output).data?.value,
+		[output],
+	);
+	const problem = result
+		? checkColumns(result.spec, result.columns)
+		: "Could not display this chart.";
+	if (problem || !result)
+		return (
+			<p role="alert" className="text-destructive">
+				{problem}
+			</p>
+		);
+	return (
+		<ToolCall
+			name="render_chart"
+			sql={result.spec.sql}
+			rowCount={result.rows.length}
+		>
+			<Chart spec={result.spec} data={result} />
+			{result.truncated && (
+				<p>Showing only the first {result.rows.length} rows.</p>
+			)}
+		</ToolCall>
 	);
 }
 
@@ -82,6 +131,8 @@ function streamedPart(part: UIMessage["parts"][number], index: number) {
 		);
 	if (!isToolUIPart(part) || part.state === "input-streaming") return null;
 	const name = getToolName(part);
+	if (name === "render_chart" && part.state === "output-available")
+		return <LiveChart key={part.toolCallId} output={part.output} />;
 	const input = part.input;
 	const sql =
 		name === "run_query" &&
@@ -108,7 +159,13 @@ function streamedPart(part: UIMessage["parts"][number], index: number) {
 			rowCount={output?.rows.length}
 			errorCode={errorCode}
 			result={output}
-		/>
+		>
+			{name === "render_chart" && part.state === "output-error" && (
+				<p role="alert" className="text-destructive">
+					{part.errorText.replace(/^[a-z][a-z-]+:\s*/, "")}
+				</p>
+			)}
+		</ToolCall>
 	);
 }
 
@@ -144,8 +201,13 @@ export function ChatTranscript({
 								// biome-ignore lint/suspicious/noArrayIndexKey: Saved parts have no IDs and their order is immutable.
 								key={index}
 								{...part}
+								chartTitle={
+									part.name === "render_chart"
+										? chartSpecSchema.safeParse(part.chartSpec).data?.title
+										: undefined
+								}
 								rerun={
-									part.name === "run_query" &&
+									(part.name === "run_query" || part.name === "render_chart") &&
 									part.sql &&
 									part.rowCount !== undefined
 										? rerun(part.sql)

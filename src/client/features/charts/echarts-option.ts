@@ -1,6 +1,6 @@
 import type { EChartsOption, SeriesOption } from "echarts";
-import type { Value } from "../../server/target-databases/domain/port.ts";
-import { type ChartSpec, checkColumns } from "../../shared/charts/spec.ts";
+import type { Value } from "../../../server/target-databases/domain/port.ts";
+import { type ChartSpec, checkColumns } from "../../../shared/charts/spec.ts";
 
 type ChartResult = {
 	columns: readonly { name: string }[];

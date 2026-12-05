@@ -1,4 +1,5 @@
 import { getToolName, isToolUIPart, type UIMessage } from "ai";
+import { chartSpecSchema } from "../../../shared/charts/spec.ts";
 import type { ChatMessage, ChatPart } from "../domain/conversation.ts";
 
 function field(value: unknown, key: string): unknown {
@@ -24,11 +25,17 @@ export function storedAnswer(
 			continue;
 		const name = getToolName(part);
 		if (!Object.hasOwn(tools, name)) continue;
-		const sql = name === "run_query" ? field(part.input, "sql") : undefined;
+		const chartSpec =
+			name === "render_chart"
+				? chartSpecSchema.safeParse(field(part.input, "spec")).data
+				: undefined;
+		const sql =
+			name === "run_query" ? field(part.input, "sql") : chartSpec?.sql;
 		const stored = {
 			type: "tool" as const,
 			name,
 			...(typeof sql === "string" && { sql }),
+			...(chartSpec && { chartSpec }),
 		};
 		if (part.state === "output-error") {
 			const errorCode =
@@ -54,11 +61,19 @@ export function historyMessage(
 		role: message.role,
 		parts: message.parts.flatMap<UIMessage["parts"][number]>((part, index) => {
 			if (part.type === "text") return { type: "text", text: part.text };
+			const chartSpec =
+				part.name === "render_chart"
+					? chartSpecSchema.safeParse(part.chartSpec).data
+					: undefined;
 			const tool = {
 				type: "dynamic-tool" as const,
 				toolName: part.name,
 				toolCallId: `${message.id}-${index}`,
-				input: part.sql === undefined ? {} : { sql: part.sql, connectionId },
+				input: chartSpec
+					? { spec: chartSpec }
+					: part.sql === undefined
+						? {}
+						: { sql: part.sql, connectionId },
 			};
 			return [
 				part.errorCode === undefined

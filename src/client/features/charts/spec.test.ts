@@ -4,7 +4,7 @@ import {
 	chartSpecSchema,
 	checkColumns,
 	MAX_CHART_ROWS,
-} from "../../shared/charts/spec.ts";
+} from "../../../shared/charts/spec.ts";
 
 const common = { title: "Sales", sql: "select * from sales" };
 const specs = [

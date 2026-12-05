@@ -33,7 +33,10 @@ function streamedAnswer(id: string) {
 	};
 }
 
-function visit(configured = true) {
+function visit(
+	configured = true,
+	storedTool = { name: "run_query", sql, rowCount: 2 },
+) {
 	let conversations = [first, second, damaged];
 	const send = vi.fn<(request: RequestInit) => Response>();
 	const remove = vi.fn(() => {
@@ -57,7 +60,7 @@ function visit(configured = true) {
 						role: "assistant",
 						parts: [
 							{ type: "text", text: "Saved first answer" },
-							{ type: "tool", name: "run_query", sql, rowCount: 2 },
+							{ type: "tool", ...storedTool },
 							{
 								type: "tool",
 								name: "sample_rows",
@@ -289,20 +292,40 @@ it("deletes a conversation only after confirmation and returns focus to the comp
 	expect(document.activeElement).toBe(await messageField());
 });
 
-it("opens stored SQL in the SQL editor without executing it or putting it in the URL", async () => {
-	const { history, fetch } = visit();
-	await open(first.title);
-	const rerun = await screen.findByRole("link", { name: "Rerun" });
-	expect(rerun.getAttribute("href")).toBe("/connections/reporting/sql");
-	fireEvent.click(rerun);
-	await waitFor(() =>
-		expect(history.location.pathname).toBe("/connections/reporting/sql"),
-	);
-	expect(history.location.state).toMatchObject({
-		chatSql: { connectionId: "reporting", sql },
-	});
-	expect(fetch.mock.calls.some(([url]) => url.endsWith("/query"))).toBe(false);
-});
+it.each(["run_query", "render_chart"])(
+	"opens stored %s SQL in the editor without executing it or putting it in the URL",
+	async (name) => {
+		const chartSpec = {
+			type: "kpi",
+			title: "Orders",
+			sql,
+			value: "id",
+			aggregation: "count",
+		};
+		const part = {
+			name,
+			sql,
+			rowCount: 2,
+			...(name === "render_chart" && { chartSpec }),
+		};
+		const { history, fetch } = visit(true, part);
+		await open(first.title);
+		const rerun = await screen.findByRole("link", { name: "Rerun" });
+		if (name === "render_chart")
+			expect(screen.getByText(chartSpec.title)).toBeDefined();
+		expect(rerun.getAttribute("href")).toBe("/connections/reporting/sql");
+		fireEvent.click(rerun);
+		await waitFor(() =>
+			expect(history.location.pathname).toBe("/connections/reporting/sql"),
+		);
+		expect(history.location.state).toMatchObject({
+			chatSql: { connectionId: "reporting", sql },
+		});
+		expect(fetch.mock.calls.some(([url]) => url.endsWith("/query"))).toBe(
+			false,
+		);
+	},
+);
 
 it("links to AI settings when a key is missing", async () => {
 	visit(false);
