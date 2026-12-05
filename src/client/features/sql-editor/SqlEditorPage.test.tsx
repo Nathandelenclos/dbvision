@@ -41,6 +41,8 @@ beforeEach(() => {
 		if (url.endsWith("/completions"))
 			return Response.json({ "public.items": ["id"] });
 		if (url.endsWith("/query")) return runQuery(options);
+		if (url.startsWith("/api/executions?"))
+			return Response.json({ entries: [], nextCursor: null });
 		return new Response(null, { status: 404 });
 	});
 });
@@ -267,4 +269,65 @@ it("shows a local message when the request body is too large", async () => {
 		"The statement is too large to send.",
 	);
 	expect(run.disabled).toBe(false);
+});
+
+it("lists history and loads complete SQL into the editor without running it", async () => {
+	const fetch = fetchMock.getMockImplementation();
+	fetchMock.mockImplementation((url: string, options: RequestInit) => {
+		if (!url.startsWith("/api/executions?")) return fetch?.(url, options);
+		const params = new URLSearchParams(url.split("?")[1]);
+		expect(params.get("connectionId")).toBe("reporting");
+		expect(params.get("origin")).toBe("sql-editor");
+		const createdAt = "2026-12-05T12:00:00.000Z";
+		const entry = {
+			id: "c",
+			createdAt,
+			durationMs: 42,
+			status: "ok",
+			rowCount: 2,
+		};
+		if (params.has("beforeId")) {
+			expect(params.get("beforeId")).toBe("b");
+			expect(params.get("beforeCreatedAt")).toBe(createdAt);
+			return Response.json({
+				entries: [
+					{
+						...entry,
+						id: "a",
+						status: "error",
+						rowCount: null,
+						statement: { state: "unreadable" },
+					},
+				],
+				nextCursor: null,
+			});
+		}
+		return Response.json({
+			entries: [
+				{ ...entry, statement: { state: "complete", text: "SELECT '<id>'" } },
+				{
+					...entry,
+					id: "b",
+					statement: { state: "truncated", text: "SELECT " },
+				},
+			],
+			nextCursor: { id: "b", createdAt },
+		});
+	});
+
+	const { editor } = await openEditor();
+	const load = await screen.findByRole("button", { name: /SELECT '<id>'/ });
+	expect(screen.getAllByText(/Succeeded · 42 ms · 2 rows/)).toHaveLength(2);
+	expect(screen.getByText("Statement clipped to 8 KiB")).toBeDefined();
+	expect(
+		screen.getByText("Statement clipped to 8 KiB").closest("button"),
+	).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Load older queries" }));
+	expect(await screen.findByText("Statement unreadable")).toBeDefined();
+	expect(screen.getByText("Statement unreadable").closest("button")).toBeNull();
+	expect(screen.getByText(/Failed · 42 ms/)).toBeDefined();
+
+	fireEvent.click(load);
+	expect(editor.textContent).toBe("SELECT '<id>'");
+	expect(runQuery).not.toHaveBeenCalled();
 });

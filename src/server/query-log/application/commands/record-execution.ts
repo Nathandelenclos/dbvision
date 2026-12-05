@@ -10,6 +10,7 @@ import {
 	type ExecutionScope,
 	executionOrigin,
 	type PageDetails,
+	sqlEditorOrigin,
 } from "../../domain/execution.ts";
 
 const maxPayloadBytes = 8192;
@@ -36,7 +37,7 @@ export function recordExecution(
 	let sealed: SealedSecret | null = null;
 	let statementTruncated = false;
 	if (
-		origin === "sql-editor" &&
+		origin === sqlEditorOrigin &&
 		entry.operation === "execute" &&
 		statement !== undefined
 	) {

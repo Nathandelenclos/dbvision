@@ -1,4 +1,4 @@
-import { queryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import type { ResultSet } from "../../../server/target-databases/domain/port.ts";
 import { api } from "../../api.ts";
 import { driverRequestError } from "../../lib/driver-request-error.ts";
@@ -39,4 +39,36 @@ export async function executeSql(connectionId: string, input: QueryInput) {
 	const result = await response.json();
 	// Hono widens the recursive Value type during JSON serialization.
 	return { ...result, rows: result.rows as ResultSet["rows"] };
+}
+
+type HistoryCursor = { id: string; createdAt: string };
+
+export function sqlHistoryQuery(userId: string, connectionId: string) {
+	return infiniteQueryOptions({
+		queryKey: ["sql-history", userId, connectionId],
+		initialPageParam: null as HistoryCursor | null,
+		queryFn: async ({ pageParam, signal }) => {
+			const response = await api.api.executions.$get(
+				{
+					query: {
+						origin: "sql-editor",
+						connectionId,
+						...(pageParam && {
+							beforeId: pageParam.id,
+							beforeCreatedAt: pageParam.createdAt,
+						}),
+					},
+				},
+				{ init: { signal } },
+			);
+			if (!response.ok)
+				throw new RequestError(
+					"Could not load query history.",
+					response.status,
+				);
+			return response.json();
+		},
+		getNextPageParam: (page) => page.nextCursor,
+		gcTime: 0,
+	});
 }

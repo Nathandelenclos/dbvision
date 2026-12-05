@@ -32,6 +32,7 @@ export function SqlEditor({
 	database,
 	schema,
 	problem,
+	statement,
 	onChange,
 	onRun,
 }: {
@@ -39,6 +40,7 @@ export function SqlEditor({
 	database?: string | null;
 	schema?: Record<string, string[]>;
 	problem?: SqlProblem;
+	statement?: string;
 	onChange: (statement: string) => void;
 	onRun: () => void;
 }) {
@@ -89,6 +91,19 @@ export function SqlEditor({
 			),
 		});
 	}, [database, engine, language, schema]);
+
+	useEffect(() => {
+		const editor = view.current;
+		if (
+			!editor ||
+			statement === undefined ||
+			statement === editor.state.doc.toString()
+		)
+			return;
+		editor.dispatch({
+			changes: { from: 0, to: editor.state.doc.length, insert: statement },
+		});
+	}, [statement]);
 
 	useEffect(() => {
 		const editor = view.current;

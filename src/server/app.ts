@@ -15,7 +15,9 @@ import {
 	auditedDriver,
 	recordExecution,
 } from "./query-log/application/index.ts";
+import { executionRoutes } from "./query-log/http/routes.ts";
 import { createDrizzleExecutionLog } from "./query-log/infrastructure/drizzle-execution-log.ts";
+import { executionLogCutoff } from "./query-log/infrastructure/retention.ts";
 import { rowsRoutes } from "./rows/http/routes.ts";
 import { structureRoutes } from "./structure/http/routes.ts";
 import { createStructureCache } from "./structure/infrastructure/structure-cache.ts";
@@ -30,6 +32,7 @@ export interface AppDeps {
 	db: MetadataDatabase;
 	secretBox: ReturnType<typeof createSecretBox>;
 	isSignUpOpen: () => Promise<boolean>;
+	executionHistoryCutoff?: () => Date;
 	/** Engines a connection may use. Defaults to the engines that have a driver adapter. */
 	supportedEngines?: ConnectionCommandDeps["supportedEngines"];
 	/** Builds the driver of a target database. Defaults to the adapter of its engine. */
@@ -42,6 +45,7 @@ export function createApp({
 	db,
 	secretBox,
 	isSignUpOpen,
+	executionHistoryCutoff = executionLogCutoff,
 	supportedEngines = availableEngines,
 	createDriver = createEngineDriver,
 }: AppDeps) {
@@ -53,7 +57,7 @@ export function createApp({
 		openSecret: secretBox.open,
 		createDriver,
 	};
-	const { insert } = createDrizzleExecutionLog(db);
+	const { insert, readSqlHistory } = createDrizzleExecutionLog(db);
 	const recorder = { insert, createId: randomUUID, seal: secretBox.seal };
 	const drivers = createConnectionDrivers(
 		driverDeps,
@@ -71,6 +75,14 @@ export function createApp({
 			// Lets the sign-in page hide the sign-up link once sign-up is closed.
 			.get("/api/sign-up", async (c) => c.json({ open: await isSignUpOpen() }))
 			.use("/api/*", requireSession(auth))
+			.route(
+				"/api/executions",
+				executionRoutes({
+					readSqlHistory,
+					open: secretBox.open,
+					cutoff: executionHistoryCutoff,
+				}),
+			)
 			.route("/api/engines", engineRoutes({ supportedEngines }))
 			.route(
 				"/api/connections",
