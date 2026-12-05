@@ -1,0 +1,3 @@
+# A finding may be excluded only if no fix exists and it is not exploitable in DBVision.
+# For each ID, add a preceding comment with the review date (YYYY-MM-DD) and justification.
+# Put one ID per line and have the exemption reviewed in the pull request.
