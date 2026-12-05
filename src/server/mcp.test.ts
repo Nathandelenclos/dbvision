@@ -648,7 +648,7 @@ it("serves the call when its last use cannot be recorded", async () => {
 	`);
 	expect((await request(app, "tools/list", {}, bearer)).status).toBe(200);
 	expect(error).toHaveBeenCalledWith("MCP last use not recorded", {
-		errorClass: "Error",
+		errorClass: "SqliteError",
 	});
 	db.$client.exec("DROP TRIGGER fail_last_use");
 	db.delete(mcpGrant).run();
