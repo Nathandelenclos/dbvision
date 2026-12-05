@@ -10,6 +10,7 @@ import { openDatabase } from "./db/index.ts";
 import { withSpa } from "./http/spa.ts";
 import { createDrizzleExecutionLog } from "./query-log/infrastructure/drizzle-execution-log.ts";
 import {
+	executionLogCutoff,
 	executionLogDays,
 	startExecutionRetention,
 } from "./query-log/infrastructure/retention.ts";
@@ -50,6 +51,7 @@ const app = createApp({
 	auth,
 	db,
 	secretBox,
+	executionHistoryCutoff: () => executionLogCutoff(retentionDays),
 	isSignUpOpen: () => isSignUpOpen(db, allowSignUp),
 });
 

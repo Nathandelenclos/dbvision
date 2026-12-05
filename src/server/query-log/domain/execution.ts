@@ -1,6 +1,7 @@
 import type { SealedSecret } from "../../crypto/secret-box.ts";
 
-const origins = ["explorer", "sql-editor", "mcp", "assistant"] as const;
+export const sqlEditorOrigin = "sql-editor";
+const origins = ["explorer", sqlEditorOrigin, "mcp", "assistant"] as const;
 export type ExecutionOrigin = (typeof origins)[number];
 
 export function executionOrigin(value: string): ExecutionOrigin {

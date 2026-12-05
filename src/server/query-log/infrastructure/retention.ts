@@ -3,9 +3,10 @@ import { sweepExecutions } from "../application/commands/sweep-executions.ts";
 import type { ExecutionLog } from "../domain/execution.ts";
 
 const dayMs = 86_400_000;
+const defaultDays = 30;
 
 export function executionLogDays(input: string | undefined): number {
-	if (input === undefined) return 30;
+	if (input === undefined) return defaultDays;
 	const days = Number(input);
 	if (!/^\d+$/.test(input) || days < 1 || days > 3650) {
 		throw new Error(
@@ -13,6 +14,10 @@ export function executionLogDays(input: string | undefined): number {
 		);
 	}
 	return days;
+}
+
+export function executionLogCutoff(days = defaultDays): Date {
+	return new Date(Date.now() - days * dayMs);
 }
 
 export function startExecutionRetention(
@@ -26,7 +31,7 @@ export function startExecutionRetention(
 		try {
 			await sweepExecutions(
 				purgeBatchBefore,
-				new Date(Date.now() - days * dayMs),
+				executionLogCutoff(days),
 				setImmediate,
 			);
 		} catch {

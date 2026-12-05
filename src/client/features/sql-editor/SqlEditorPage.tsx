@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useMemo, useRef, useState } from "react";
 import { Button } from "../../components/ui/button.tsx";
 import { Input } from "../../components/ui/input.tsx";
@@ -15,9 +15,11 @@ import {
 	executeSql,
 	type QueryInput,
 	queryLimits,
+	sqlHistoryQuery,
 } from "./api.ts";
 import { toCsv } from "./csv.ts";
 import { SqlEditor } from "./SqlEditor.tsx";
+import { SqlHistoryPanel } from "./SqlHistoryPanel.tsx";
 
 export function SqlEditorPage({
 	userId,
@@ -27,6 +29,7 @@ export function SqlEditorPage({
 	connectionId: string;
 }) {
 	const id = useId();
+	const queryClient = useQueryClient();
 	const form = useRef<HTMLFormElement>(null);
 	const running = useRef(false);
 	const [statement, setStatement] = useState("");
@@ -38,6 +41,9 @@ export function SqlEditorPage({
 		gcTime: 0,
 		onSettled: () => {
 			running.current = false;
+			void queryClient.invalidateQueries({
+				queryKey: sqlHistoryQuery(userId, connectionId).queryKey,
+			});
 		},
 	});
 	const errorLabel =
@@ -83,6 +89,7 @@ export function SqlEditorPage({
 						database={connection.data.database}
 						schema={completions.data}
 						problem={problem}
+						statement={statement}
 						onChange={setStatement}
 						onRun={() => form.current?.requestSubmit()}
 					/>
@@ -94,6 +101,10 @@ export function SqlEditorPage({
 							)}
 						</p>
 					)}
+					<p className="text-sm text-muted-foreground">
+						SQL can contain sensitive text. The first 8 KiB are stored encrypted
+						in your query history for the configured retention period.
+					</p>
 					<div className="flex flex-wrap items-end gap-3">
 						{(
 							[
@@ -168,6 +179,13 @@ export function SqlEditorPage({
 				)}
 			</div>
 			{result && <ResultGrid columns={result.columns} rows={result.rows} />}
+			{connection.data && (
+				<SqlHistoryPanel
+					userId={userId}
+					connectionId={connectionId}
+					onLoad={setStatement}
+				/>
+			)}
 		</section>
 	);
 }
