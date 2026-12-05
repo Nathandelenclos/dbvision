@@ -4,6 +4,7 @@ import { layoutDiagram } from "./layout.ts";
 
 function fakeWorker() {
 	let onMessage: ((event: { data: ElkNode | null }) => void) | undefined;
+	let onError: (() => void) | undefined;
 	const postMessage = vi.fn();
 	const terminate = vi.fn();
 	vi.stubGlobal(
@@ -15,12 +16,17 @@ function fakeWorker() {
 			set onmessage(callback: typeof onMessage) {
 				onMessage = callback;
 			}
+
+			set onerror(callback: typeof onError) {
+				onError = callback;
+			}
 		},
 	);
 	return {
 		postMessage,
 		terminate,
-		reply: (data: ElkNode) => onMessage?.({ data }),
+		reply: (data: ElkNode | null) => onMessage?.({ data }),
+		fail: () => onError?.(),
 	};
 }
 
@@ -46,4 +52,20 @@ it("terminates a pending layout when the page changes scope", async () => {
 
 	await expect(promise).rejects.toMatchObject({ name: "AbortError" });
 	expect(worker.terminate).toHaveBeenCalledExactlyOnceWith();
+});
+
+it("rejects with a generic error and terminates the worker when the layout fails", async () => {
+	const worker = fakeWorker();
+	const empty = layoutDiagram({ id: "diagram" }, new AbortController().signal);
+	worker.reply(null);
+	await expect(empty).rejects.toThrow("Diagram layout failed.");
+	expect(worker.terminate).toHaveBeenCalledOnce();
+
+	const crashed = layoutDiagram(
+		{ id: "diagram" },
+		new AbortController().signal,
+	);
+	worker.fail();
+	await expect(crashed).rejects.toThrow("Diagram layout failed.");
+	expect(worker.terminate).toHaveBeenCalledTimes(2);
 });

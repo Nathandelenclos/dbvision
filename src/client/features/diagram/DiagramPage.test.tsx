@@ -230,3 +230,27 @@ it("keeps the relation list available when layout fails", async () => {
 	fireEvent.click(main.getByText("Foreign key relations"));
 	expect(main.getByText(/owner_fk/)).toBeDefined();
 });
+
+it("cancels the pending layout when the filter changes and when the page unmounts", async () => {
+	server(() => Response.json({ tables: [table], relations: [] }));
+	vi.mocked(layoutDiagram).mockReturnValue(new Promise(() => {}));
+	visit();
+	const main = await openDiagram();
+	await main.findByText("Arranging tables…");
+	const [, first] = vi.mocked(layoutDiagram).mock.calls[0] ?? [];
+	expect(first?.aborted).toBe(false);
+
+	fireEvent.change(main.getByRole("combobox", { name: "Schema" }), {
+		target: {
+			value: main.getByRole<HTMLOptionElement>("option", { name: "sales" })
+				.value,
+		},
+	});
+	await vi.waitFor(() => expect(first?.aborted).toBe(true));
+	await vi.waitFor(() => expect(layoutDiagram).toHaveBeenCalledTimes(2));
+	const [, second] = vi.mocked(layoutDiagram).mock.calls[1] ?? [];
+	expect(second?.aborted).toBe(false);
+
+	cleanup();
+	expect(second?.aborted).toBe(true);
+});
