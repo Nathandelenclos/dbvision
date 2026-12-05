@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
-import { type Auth, requireSession } from "./auth.ts";
+import { type Auth, requireSession } from "./auth/auth.ts";
 import type { ConnectionCommandDeps } from "./connections/application/commands/create-connection.ts";
 import { createConnectionDrivers } from "./connections/application/queries/connection-drivers.ts";
 import { connectionRoutes, engineRoutes } from "./connections/http/routes.ts";

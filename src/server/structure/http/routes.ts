@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import type { SessionVariables } from "../../auth.ts";
+import type { SessionVariables } from "../../auth/auth.ts";
 import { driverErrorResponse } from "../../http/driver-errors.ts";
 import { DriverError } from "../../target-databases/domain/port.ts";
 import {

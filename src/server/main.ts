@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
-import { createAuth, isSignUpOpen, loadAuthSecret } from "./auth.ts";
+import { createAuth, isSignUpOpen, loadAuthSecret } from "./auth/auth.ts";
 import { loadMasterKeys } from "./crypto/master-key.ts";
 import { resealSecrets } from "./crypto/reseal.ts";
 import { createSecretBox } from "./crypto/secret-box.ts";
