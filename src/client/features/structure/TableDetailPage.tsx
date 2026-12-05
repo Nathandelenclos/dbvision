@@ -126,9 +126,16 @@ export function TableDetailPage({
 							</thead>
 							<tbody>
 								{detail.data.foreignKeys.map(
-									({ name, columns, references }, position) => (
-										// Names are not unique on every engine (SQLite derives them).
-										<tr key={`${position}:${name}`}>
+									({ name, columns, references }) => (
+										// Names alone can repeat (SQLite derives them), so key on the whole link.
+										<tr
+											key={JSON.stringify([
+												name,
+												columns,
+												references.schema,
+												references.table,
+											])}
+										>
 											<th scope="row">{name}</th>
 											<td>{columns.join(", ")}</td>
 											<td>
