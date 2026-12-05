@@ -14,6 +14,7 @@ Read [docs/development/workflow.md](docs/development/workflow.md) before startin
 2. Write an ADR when the plan calls for one ([docs/adr/README.md](docs/adr/README.md)). Only the maintainer accepts it.
 3. Implement in your own git worktree, on a short-lived branch from `main`.
 4. Before the PR: tests green, Grace validation recorded, diff checked against the plan.
+   - A draft PR may be opened before the Grace review. Grace validation must be recorded before the PR is marked ready.
 5. Open the PR with a Conventional Commits title, then enable auto-merge (`gh pr merge --auto --squash`).
 
 Skills for these steps live in `.agents/skills/` (`.claude/skills` links to the same folder):
