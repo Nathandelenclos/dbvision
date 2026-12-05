@@ -9,7 +9,6 @@ import {
 import { MockLanguageModelV4 } from "ai/test";
 import { assert, beforeEach, expect, it, vi } from "vitest";
 import { createSecretBox } from "../../crypto/secret-box.ts";
-import { openDatabase } from "../../db/index.ts";
 import {
 	DriverError,
 	type ResultSet,
@@ -24,6 +23,7 @@ import {
 	send,
 	signUp,
 	startApp,
+	withTestDatabase,
 } from "../../testing/app.ts";
 import { stubDriver } from "../../testing/stub-driver.ts";
 
@@ -342,8 +342,7 @@ it("keeps conversation titles, message text, and query SQL encrypted in SQLite",
 		await post(app, path, { message: question }, cookie),
 	);
 
-	const db = openDatabase(dataDir).$client;
-	try {
+	withTestDatabase(dataDir, ({ $client: db }) => {
 		const conversation = db
 			.prepare<[string], { title: string }>(
 				"SELECT title FROM chat_conversation WHERE id = ?",
@@ -363,9 +362,7 @@ it("keeps conversation titles, message text, and query SQL encrypted in SQLite",
 			expect(parts).not.toContain("One row.");
 			expect(parts).not.toContain(sql);
 		}
-	} finally {
-		db.close();
-	}
+	});
 });
 
 it("keeps a conversation accessible when encrypted values are copied from other rows", async () => {
@@ -380,17 +377,14 @@ it("keeps a conversation accessible when encrypted values are copied from other 
 		await post(app, path, { message: "Second question" }, cookie),
 	);
 
-	const db = openDatabase(dataDir).$client;
-	try {
+	withTestDatabase(dataDir, ({ $client: db }) => {
 		db.prepare(
 			"UPDATE chat_conversation SET title = (SELECT title FROM chat_conversation WHERE id = ?) WHERE id = ?",
 		).run(otherId, conversationId);
 		db.prepare(
 			"UPDATE chat_message SET parts = (SELECT parts FROM chat_message WHERE conversation_id = ? AND role = 'assistant') WHERE conversation_id = ? AND role = 'assistant'",
 		).run(otherId, conversationId);
-	} finally {
-		db.close();
-	}
+	});
 
 	const list = await send(
 		app,
