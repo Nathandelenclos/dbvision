@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { DataModeBadge } from "../../ai/DataModeBadge.tsx";
 import { Button } from "../../components/ui/button.tsx";
 import { deleteConnection, listConnections } from "./api.ts";
+import { DataModeBadge } from "./DataModeBadge.tsx";
 
 export function ConnectionsPage({ userId }: { userId: string }) {
 	const queryClient = useQueryClient();

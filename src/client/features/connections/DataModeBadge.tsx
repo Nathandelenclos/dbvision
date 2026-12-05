@@ -1,4 +1,4 @@
-import type { SavedConnection } from "../features/connections/index.ts";
+import type { SavedConnection } from "./form-settings.ts";
 
 type DataMode = SavedConnection["aiDataMode"];
 
