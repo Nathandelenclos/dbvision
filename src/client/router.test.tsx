@@ -295,6 +295,61 @@ describe("MCP consent", () => {
 		},
 	);
 
+	it("locks both decisions once one was accepted by the server", async () => {
+		serveConsent("https://client.example/about");
+		visitConsent();
+
+		fireEvent.click(await screen.findByRole("button", { name: "Accept" }));
+		await waitFor(() => expect(window.location.hash).toBe("#decided"));
+
+		const accept = screen.getByRole<HTMLButtonElement>("button", {
+			name: "Accept",
+		});
+		const deny = screen.getByRole<HTMLButtonElement>("button", {
+			name: "Deny",
+		});
+		expect([accept.disabled, deny.disabled]).toEqual([true, true]);
+		fireEvent.click(deny);
+		expect(
+			fetchMock.mock.calls.filter(
+				([url]) =>
+					new URL(url, window.location.origin).pathname ===
+					"/api/auth/oauth2/consent",
+			),
+		).toHaveLength(1);
+	});
+
+	it.each([
+		["is unsigned", (p: URLSearchParams) => p.delete("sig")],
+		[
+			"has an unsigned redirect address",
+			(p: URLSearchParams) => {
+				const names = p.getAll("ba_param").filter((n) => n !== "redirect_uri");
+				p.delete("ba_param");
+				for (const name of names) p.append("ba_param", name);
+			},
+		],
+		["repeats the client", (p: URLSearchParams) => p.append("client_id", "x")],
+		[
+			"has no usable redirect address",
+			(p: URLSearchParams) => p.set("redirect_uri", "not a url"),
+		],
+	])("offers no decision when the request %s", async (_, tamper) => {
+		serveConsent("https://client.example/about");
+		const params = new URLSearchParams(authorizationSearch());
+		tamper(params);
+		visitConsent(params.toString());
+
+		expect((await screen.findByRole("alert")).textContent).toContain(
+			"Start again from your MCP client",
+		);
+		expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+		expect(fetchMock).not.toHaveBeenCalledWith(
+			expect.stringContaining("/oauth2/public-client"),
+			expect.anything(),
+		);
+	});
+
 	it("offers neither decision without a pending authorization request", async () => {
 		visitConsent("");
 

@@ -9,6 +9,8 @@ export function ConsentPage({
 }: ReturnType<typeof useConsent>) {
 	const heading = useRef<HTMLHeadingElement>(null);
 	useEffect(() => heading.current?.focus(), []);
+	// A success keeps the buttons off while the browser follows the redirect.
+	const submitted = decision.isPending || decision.isSuccess;
 
 	return (
 		<main className="mx-auto grid max-w-lg gap-4 p-6">
@@ -113,19 +115,25 @@ export function ConsentPage({
 							from your MCP client.
 						</p>
 					)}
-					{decision.isPending && <p role="status">Submitting your decision…</p>}
+					{submitted && (
+						<p role="status">
+							{decision.isSuccess
+								? "Returning to your MCP client…"
+								: "Submitting your decision…"}
+						</p>
+					)}
 					<div className="flex flex-wrap gap-2">
 						<Button
 							type="button"
 							variant="outline"
-							disabled={decision.isPending}
+							disabled={submitted}
 							onClick={() => decision.mutate(false)}
 						>
 							Deny
 						</Button>
 						<Button
 							type="button"
-							disabled={decision.isPending}
+							disabled={submitted}
 							onClick={() => decision.mutate(true)}
 						>
 							Accept
