@@ -41,7 +41,10 @@ export function storedPassword(
  * Keeps one driver per saved connection, built on first use (ADR-0010) and kept until the
  * connection is updated or deleted.
  */
-export function createConnectionDrivers(deps: DriverDeps) {
+export function createConnectionDrivers(
+	deps: DriverDeps,
+	onEvict?: (userId: string, connectionId: string) => void,
+) {
 	// ponytail: one entry per connection used since startup, never trimmed. Its pool closes
 	// idle connections by itself. Add an idle eviction if instances come to hold thousands.
 	const drivers = new Map<string, DatabaseDriver>();
@@ -89,6 +92,7 @@ export function createConnectionDrivers(deps: DriverDeps) {
 			const key = keyOf(userId, connectionId);
 			const driver = drivers.get(key);
 			drivers.delete(key);
+			onEvict?.(userId, connectionId);
 			// Not awaited: closing waits for the queries still running on the driver, and nothing
 			// can be done for one that fails to close.
 			driver?.close().catch(() => {});
