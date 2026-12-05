@@ -39,6 +39,9 @@ export function SignedInHome({ email }: { email: string }) {
 			<Button asChild className="justify-self-start">
 				<Link to="/connections">Connections</Link>
 			</Button>
+			<Button asChild variant="outline" className="justify-self-start">
+				<Link to="/settings/ai">AI settings</Link>
+			</Button>
 			<p className="text-sm text-muted-foreground">Signed in as {email}</p>
 		</main>
 	);
