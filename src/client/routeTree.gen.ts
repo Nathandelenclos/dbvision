@@ -14,6 +14,7 @@ import { Route as LoginRouteImport } from "./routes/login"
 import { Route as SignupRouteImport } from "./routes/signup"
 import { Route as AuthenticatedIndexRouteImport } from "./routes/_authenticated/index"
 import { Route as AuthenticatedConnectionsRouteImport } from "./routes/_authenticated/connections"
+import { Route as AuthenticatedConsentRouteImport } from "./routes/_authenticated/consent"
 import { Route as AuthenticatedConnectionsConnectionIdRouteImport } from "./routes/_authenticated/connections_.$connectionId"
 import { Route as AuthenticatedConnectionsNewRouteImport } from "./routes/_authenticated/connections_.new"
 import { Route as AuthenticatedSettingsAiRouteImport } from "./routes/_authenticated/settings/ai"
@@ -49,6 +50,11 @@ const AuthenticatedConnectionsRoute =
     path: "/connections",
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedConsentRoute = AuthenticatedConsentRouteImport.update({
+  id: "/consent",
+  path: "/consent",
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedConnectionsConnectionIdRoute =
   AuthenticatedConnectionsConnectionIdRouteImport.update({
     id: "/connections_/$connectionId",
@@ -110,6 +116,7 @@ export interface FileRoutesByFullPath {
   "/login": typeof LoginRoute
   "/signup": typeof SignupRoute
   "/connections": typeof AuthenticatedConnectionsRoute
+  "/consent": typeof AuthenticatedConsentRoute
   "/connections/$connectionId": typeof AuthenticatedConnectionsConnectionIdRouteWithChildren
   "/connections/new": typeof AuthenticatedConnectionsNewRoute
   "/settings/ai": typeof AuthenticatedSettingsAiRoute
@@ -124,6 +131,7 @@ export interface FileRoutesByTo {
   "/login": typeof LoginRoute
   "/signup": typeof SignupRoute
   "/connections": typeof AuthenticatedConnectionsRoute
+  "/consent": typeof AuthenticatedConsentRoute
   "/": typeof AuthenticatedIndexRoute
   "/connections/$connectionId": typeof AuthenticatedConnectionsConnectionIdRouteWithChildren
   "/connections/new": typeof AuthenticatedConnectionsNewRoute
@@ -140,6 +148,7 @@ export interface FileRoutesById {
   "/login": typeof LoginRoute
   "/signup": typeof SignupRoute
   "/_authenticated/connections": typeof AuthenticatedConnectionsRoute
+  "/_authenticated/consent": typeof AuthenticatedConsentRoute
   "/_authenticated/": typeof AuthenticatedIndexRoute
   "/_authenticated/connections_/$connectionId": typeof AuthenticatedConnectionsConnectionIdRouteWithChildren
   "/_authenticated/connections_/new": typeof AuthenticatedConnectionsNewRoute
@@ -158,6 +167,7 @@ export interface FileRouteTypes {
     | "/login"
     | "/signup"
     | "/connections"
+    | "/consent"
     | "/connections/$connectionId"
     | "/connections/new"
     | "/settings/ai"
@@ -172,6 +182,7 @@ export interface FileRouteTypes {
     | "/login"
     | "/signup"
     | "/connections"
+    | "/consent"
     | "/"
     | "/connections/$connectionId"
     | "/connections/new"
@@ -187,6 +198,7 @@ export interface FileRouteTypes {
     | "/login"
     | "/signup"
     | "/_authenticated/connections"
+    | "/_authenticated/consent"
     | "/_authenticated/"
     | "/_authenticated/connections_/$connectionId"
     | "/_authenticated/connections_/new"
@@ -240,6 +252,13 @@ declare module "@tanstack/react-router" {
       path: "/connections"
       fullPath: "/connections"
       preLoaderRoute: typeof AuthenticatedConnectionsRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    "/_authenticated/consent": {
+      id: "/_authenticated/consent"
+      path: "/consent"
+      fullPath: "/consent"
+      preLoaderRoute: typeof AuthenticatedConsentRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     "/_authenticated/connections_/$connectionId": {
@@ -352,6 +371,7 @@ const AuthenticatedConnectionsConnectionIdRouteWithChildren =
 
 interface AuthenticatedRouteChildren {
   AuthenticatedConnectionsRoute: typeof AuthenticatedConnectionsRoute
+  AuthenticatedConsentRoute: typeof AuthenticatedConsentRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
   AuthenticatedConnectionsConnectionIdRoute: typeof AuthenticatedConnectionsConnectionIdRouteWithChildren
   AuthenticatedConnectionsNewRoute: typeof AuthenticatedConnectionsNewRoute
@@ -360,6 +380,7 @@ interface AuthenticatedRouteChildren {
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedConnectionsRoute: AuthenticatedConnectionsRoute,
+  AuthenticatedConsentRoute: AuthenticatedConsentRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
   AuthenticatedConnectionsConnectionIdRoute:
     AuthenticatedConnectionsConnectionIdRouteWithChildren,

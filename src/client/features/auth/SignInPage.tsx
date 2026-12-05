@@ -12,13 +12,15 @@ export function SignInPage({ redirect }: { redirect: string | undefined }) {
 	const { data: signUpOpen = false } = useQuery(signUpOpenQuery);
 
 	async function signIn(credentials: Credentials) {
-		const { error } = await authClient.signIn.email(credentials);
+		const { data, error } = await authClient.signIn.email(credentials);
 		if (error) {
 			return error.status === 401
 				? "Wrong email or password."
 				: "Sign-in failed. Try again in a moment.";
 		}
 		queryClient.removeQueries({ queryKey: sessionQuery.queryKey });
+		// Better Auth follows the continuation returned for a signed authorization request.
+		if (data.redirect && data.url) return;
 		await router.navigate({ href: safeRedirect(redirect) });
 	}
 
