@@ -1,4 +1,5 @@
 import { useChat } from "@ai-sdk/react";
+import { CatchBoundary } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Button } from "../../components/ui/button.tsx";
 import { Label } from "../../components/ui/label.tsx";
@@ -103,7 +104,16 @@ export function ConversationThread({
 			>
 				{conversation?.title ?? "Conversation"}
 			</h3>
-			<ChatTranscript history={history} live={messages} rerun={rerun} />
+			<CatchBoundary
+				getResetKey={() => fieldId}
+				errorComponent={() => (
+					<p role="alert" className="text-destructive">
+						Could not display the conversation messages.
+					</p>
+				)}
+			>
+				<ChatTranscript history={history} live={messages} rerun={rerun} />
+			</CatchBoundary>
 			{status === "submitted" && <p role="status">Waiting for the answer…</p>}
 			{error && (
 				<p role="alert" className="text-destructive">

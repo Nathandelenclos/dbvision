@@ -14,6 +14,7 @@ import { createUIMessageStreamResponse, type UIMessageChunk } from "ai";
 import { afterEach, expect, it, vi } from "vitest";
 import { createAppRouter } from "../../router.tsx";
 import { type Session, sessionQuery } from "../auth/index.ts";
+import * as rows from "../rows/index.ts";
 import { ChatPage } from "./ChatPage.tsx";
 
 const first = { id: "first", title: "First conversation" };
@@ -161,7 +162,7 @@ it("sends only the new message and resumes using the response's conversation ID"
 	expect(document.activeElement).toBe(field);
 });
 
-it("shows live tabular output with its SQL and row count", async () => {
+async function showOrders() {
 	const { send } = visit();
 	const { writer, response } = streamedAnswer("created");
 	send.mockReturnValue(response);
@@ -188,9 +189,34 @@ it("shows live tabular output with its SQL and row count", async () => {
 		},
 	});
 	await writer.close();
+}
+
+it("shows live tabular output with its SQL and row count", async () => {
+	await showOrders();
 	await screen.findByRole("grid", { name: "Results" });
 	expect(screen.getByText(sql)).toBeDefined();
 	expect(screen.getByText("1 row")).toBeDefined();
+});
+
+it("keeps the composer available if the transcript cannot render a result", async () => {
+	vi.spyOn(rows, "ResultGrid").mockImplementation(() => {
+		throw new Error("Grid render failed");
+	});
+	await showOrders();
+	const error = await screen.findByRole("alert");
+	expect(error.textContent).toBe(
+		"Could not display the conversation messages.",
+	);
+	expect(await messageField()).toBeDefined();
+	await waitFor(() => {
+		expect(
+			screen.getByRole<HTMLButtonElement>("button", {
+				name: "New conversation",
+			}).disabled,
+		).toBe(false);
+	});
+	await open("New conversation");
+	expect(screen.queryByRole("alert")).toBeNull();
 });
 
 it("opens, switches and starts a fresh conversation", async () => {
