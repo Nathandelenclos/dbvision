@@ -69,6 +69,7 @@ describe("creating a connection", () => {
 			id,
 			userId: "ada",
 			name: "Shop",
+			aiDataMode: "schema",
 			target: shop,
 		});
 		expect(id).toBe("connection-id");
@@ -156,6 +157,7 @@ describe("updating a connection", () => {
 			id,
 			userId: "ada",
 			name: "Shop",
+			aiDataMode: "schema",
 			target: { ...shop, database: "archive" },
 		});
 		expect(passwords.get(id)).toBe(password);

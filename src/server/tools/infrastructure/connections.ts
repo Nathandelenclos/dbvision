@@ -11,7 +11,7 @@ import {
 import type { ToolConnections } from "../application/context.ts";
 
 export function createToolConnections(
-	views: Pick<ConnectionViews, "list">,
+	views: ConnectionViews,
 	structure: StructureQueries,
 	openDriver: OpenDriver,
 ): ToolConnections {
@@ -23,6 +23,9 @@ export function createToolConnections(
 				name,
 				engine,
 			}));
+		},
+		async aiDataMode({ userId, connectionId }) {
+			return (await views.get(userId, connectionId))?.aiDataMode;
 		},
 		async listTables(scope) {
 			const summary = await getStructureSummary(structure, scope);

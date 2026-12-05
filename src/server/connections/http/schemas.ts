@@ -1,7 +1,8 @@
-// Imports only zod, so the client form validates with the same schemas.
 import { z } from "zod";
+import { aiDataModes } from "../application/index.ts";
 
 const name = z.string().trim().min(1).max(100);
+const aiDataMode = z.enum(aiDataModes);
 const serverEngine = z.enum(["postgres", "mysql", "mssql"]);
 const engine = z.enum([...serverEngine.options, "sqlite"]);
 const ssl = z.enum(["disable", "require", "verify-full"]);
@@ -30,8 +31,8 @@ const sqliteTarget = z.object({ engine: z.literal("sqlite"), file });
 
 /** Server engines require host, port, database and user; SQLite requires a file. */
 export const createConnectionSchema = z.discriminatedUnion("engine", [
-	serverTarget.extend({ name }),
-	sqliteTarget.extend({ name }),
+	serverTarget.extend({ name, aiDataMode: aiDataMode.optional() }),
+	sqliteTarget.extend({ name, aiDataMode: aiDataMode.optional() }),
 ]);
 
 /** Settings to test before they are saved: a connection without its name. */
@@ -47,6 +48,7 @@ export const testConnectionSchema = z.discriminatedUnion("engine", [
 export const updateConnectionSchema = z
 	.object({
 		name,
+		aiDataMode,
 		engine,
 		...serverFields,
 		ssl,
@@ -61,12 +63,14 @@ export const updateConnectionSchema = z
  */
 export const testSavedConnectionSchema = updateConnectionSchema.omit({
 	name: true,
+	aiDataMode: true,
 });
 
 /** A connection as the API returns it. There is no password field: `hasPassword` replaces it. */
 export const connectionResponseSchema = z.object({
 	id: z.string(),
 	name: z.string(),
+	aiDataMode,
 	engine,
 	host: z.string().nullable(),
 	port: z.number().nullable(),

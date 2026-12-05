@@ -22,6 +22,7 @@ export interface Connection {
 	readonly id: string;
 	readonly userId: string;
 	readonly name: string;
+	readonly aiDataMode: AiDataMode;
 	readonly target: ConnectionTarget;
 }
 
@@ -102,3 +103,5 @@ export function toTarget(fields: TargetFields): ConnectionTarget {
 		);
 	return { engine, host, port, database, user, ssl: fields.ssl ?? "disable" };
 }
+
+import type { AiDataMode } from "./ai-data-mode.ts";

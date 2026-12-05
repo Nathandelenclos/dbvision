@@ -1,9 +1,11 @@
+import type { AiDataMode } from "../../domain/ai-data-mode.ts";
 import type { Engine, SslMode } from "../../domain/connection.ts";
 
 /** A saved connection as users see it. It says whether a password is stored, never the password. */
 export interface ConnectionView {
 	readonly id: string;
 	readonly name: string;
+	readonly aiDataMode: AiDataMode;
 	readonly engine: Engine;
 	readonly host: string | null;
 	readonly port: number | null;
