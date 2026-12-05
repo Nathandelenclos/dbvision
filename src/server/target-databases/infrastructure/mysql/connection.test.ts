@@ -43,7 +43,7 @@ describe("MySQL connections", () => {
 			Promise.resolve(
 				typeof sql === "object"
 					? [[["GRANT USAGE ON *.* TO `dbvision`@`%`"]]]
-					: [[{ loginRoles: "default" }]],
+					: [[{ Variable_name: "activate_all_roles_on_login", Value: "OFF" }]],
 			),
 		);
 		const end = vi.fn().mockResolvedValue(undefined);
