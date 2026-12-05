@@ -40,12 +40,18 @@ it("reuses the caller-scoped connection list and structure reader", async () => 
 	}));
 	const connections = createToolConnections({ list }, { getStructure });
 
-	const chat = { userId: "owner", origin: "chat", connections } as const;
+	const chat = { userId: "owner", origin: "assistant", connections } as const;
 	expect(await runTool("list_connections", {}, chat)).toEqual({
 		ok: true,
 		value: [{ id: "db", name: "Sales", engine: "postgres" }],
 	});
 	expect(list).toHaveBeenCalledWith("owner");
+	// The port itself exposes id, name and engine only.
+	expect(Object.keys((await connections.list(chat))[0] ?? {}).sort()).toEqual([
+		"engine",
+		"id",
+		"name",
+	]);
 	expect(getStructure).not.toHaveBeenCalled();
 
 	expect(await runTool("list_tables", { connectionId: "db" }, chat)).toEqual({

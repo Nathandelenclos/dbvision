@@ -18,7 +18,7 @@ const detail = {
 
 function fixture() {
 	const connections = {
-		list: vi.fn<ToolConnections["list"]>(async (userId) =>
+		list: vi.fn<ToolConnections["list"]>(async ({ userId }) =>
 			userId === "owner" ? [{ ...connection, hasPassword: true }] : [],
 		),
 		listTables: vi.fn<ToolConnections["listTables"]>(async (scope) =>
@@ -62,6 +62,16 @@ it("lists only the caller's connection ids, names and engines", async () => {
 	expect(await run("list_connections", {}, "other")).toEqual({
 		ok: true,
 		value: [],
+	});
+});
+
+it("hands the verified actor to the connections port, so DBV-18 can narrow per client", async () => {
+	const { connections, run } = fixture();
+	await run("list_connections", {});
+	expect(connections.list).toHaveBeenCalledWith({
+		userId: "owner",
+		origin: "mcp",
+		clientId: "client",
 	});
 });
 

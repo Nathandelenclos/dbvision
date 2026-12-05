@@ -26,16 +26,23 @@ export interface TableDescription {
 	}[];
 }
 
-export interface ToolActor {
-	readonly userId: string;
-	readonly origin: "mcp" | "chat";
-	readonly clientId?: string;
-}
+/** The verified caller. Only MCP calls carry a client ID (ADR-0014). */
+export type ToolActor =
+	| {
+			readonly userId: string;
+			readonly origin: "mcp";
+			readonly clientId?: string;
+	  }
+	| {
+			readonly userId: string;
+			readonly origin: "assistant";
+			readonly clientId?: never;
+	  };
 
 type ConnectionScope = ToolActor & { readonly connectionId: string };
 
 export interface ToolConnections {
-	list(userId: string): Promise<ConnectionSummary[]>;
+	list(actor: ToolActor): Promise<ConnectionSummary[]>;
 	/** Undefined means the connection is unavailable to this actor. */
 	listTables(scope: ConnectionScope): Promise<TableSummary[] | undefined>;
 	/** Undefined means no accessible connection; null means no such table. */
@@ -44,9 +51,9 @@ export interface ToolConnections {
 	): Promise<TableDescription | undefined | null>;
 }
 
-export interface ToolContext extends ToolActor {
+export type ToolContext = ToolActor & {
 	readonly connections: ToolConnections;
-}
+};
 
 export type ToolFailure<Code extends string> = {
 	readonly ok: false;
