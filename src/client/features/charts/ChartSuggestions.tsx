@@ -43,7 +43,7 @@ export function ChartSuggestions({
 			</div>
 			<div role="status" className="grid gap-3">
 				{suggestion.isPending && (
-					<p className="grid h-64 place-items-center rounded-lg bg-muted text-sm text-muted-foreground">
+					<p className="grid h-64 place-items-center rounded-lg border border-dashed text-sm text-muted-foreground">
 						Suggesting charts…
 					</p>
 				)}
