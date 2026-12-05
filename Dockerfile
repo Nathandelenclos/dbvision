@@ -1,4 +1,4 @@
-FROM node:26.10.0-trixie@sha256:9965105b7a4e201d7f07268402bb4971670592b46c9b9058cc643961199a1ab6 AS build
+FROM node:26.14.0-trixie@sha256:7cac8c49096be811e6fd4b965ace0998580f863837b09ad882cc236c461ac48a AS build
 WORKDIR /app
 
 COPY .node-version package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -12,12 +12,17 @@ COPY index.html tsconfig.json vite.config.ts ./
 COPY assets/ ./assets/
 COPY src/ ./src/
 RUN pnpm build
-# Pruning leaves dev packages in the virtual store copied into the runtime.
+# `prune` and a plain `--prod` install keep the optional peers of better-auth (drizzle-kit, vitest, esbuild...).
 RUN rm -rf node_modules \
-    && pnpm install --prod --frozen-lockfile --ignore-scripts \
-    && pnpm rebuild better-sqlite3
+    && pnpm install --prod --no-optional --frozen-lockfile --ignore-scripts \
+    && pnpm rebuild better-sqlite3 \
+    && ! ls node_modules/.pnpm | grep -E '^(@esbuild|@rolldown|esbuild|vite|vitest|drizzle-kit)[+@]'
+# The SQLite sources and the prebuilt bindings of other platforms are not needed at runtime.
+RUN cd node_modules/.pnpm/better-sqlite3@*/node_modules/better-sqlite3 \
+    && rm -rf deps src \
+    && find prebuilds -type f ! -name "*linux*-$(case "$(uname -m)" in x86_64) echo x64 ;; aarch64) echo arm64 ;; esac).node" -delete
 
-FROM node:26.10.0-trixie-slim@sha256:930557a230abacbc3f4fd9b8648abf8f4bee1e17cb72195dcdfb2f709bc85b33
+FROM node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
 WORKDIR /app
 ENV NODE_ENV=production DBVISION_DATA_DIR=/data
 
