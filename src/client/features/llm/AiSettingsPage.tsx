@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { Button } from "../../components/ui/button.tsx";
@@ -58,7 +59,7 @@ export function AiSettingsPage({ userId }: { userId: string }) {
 			<header className="flex items-center justify-between gap-4">
 				<h1 className="text-2xl font-semibold">AI settings</h1>
 				<Button asChild variant="outline">
-					<a href="/">Back to home</a>
+					<Link to="/">Back to home</Link>
 				</Button>
 			</header>
 			{settings.isPending && <p role="status">Loading AI settings…</p>}
@@ -127,11 +128,12 @@ function AiSettingsForm({
 			model: model.trim(),
 			baseUrl: provider === "openai-compatible" ? baseUrl.trim() : null,
 		};
+		const trimmedKey = apiKey.trim();
 		focusAfter.current = () => saveButton.current?.focus();
 		try {
 			const error = await saveLlmSettings({
 				...target,
-				...(apiKey && { apiKey }),
+				...(trimmedKey && { apiKey: trimmedKey }),
 			});
 			if (error) {
 				const [field, message] = saveErrors[error] ?? [
