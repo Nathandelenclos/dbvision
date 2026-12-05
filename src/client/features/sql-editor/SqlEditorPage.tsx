@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useId, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { Button } from "../../components/ui/button.tsx";
 import { Input } from "../../components/ui/input.tsx";
 import { Label } from "../../components/ui/label.tsx";
@@ -7,6 +7,7 @@ import {
 	DriverRequestError,
 	driverErrorLabel,
 } from "../../lib/driver-request-error.ts";
+import { RequestError } from "../../lib/request-error.ts";
 import { connectionQuery } from "../connections/index.ts";
 import {
 	completionsQuery,
@@ -39,12 +40,19 @@ export function SqlEditorPage({
 	});
 	const errorLabel =
 		execution.error &&
-		driverErrorLabel(execution.error, "Could not run query.");
+		(execution.error instanceof RequestError && execution.error.status === 413
+			? execution.error.message
+			: driverErrorLabel(execution.error, "Could not run query."));
 	const position =
 		execution.error instanceof DriverRequestError &&
 		execution.variables?.sql === statement
 			? execution.error.position
 			: undefined;
+	const problem = useMemo(
+		() =>
+			errorLabel && position ? { ...position, message: errorLabel } : undefined,
+		[errorLabel, position],
+	);
 	const result = execution.data;
 
 	return (
@@ -71,11 +79,7 @@ export function SqlEditorPage({
 					<SqlEditor
 						engine={connection.data.engine}
 						schema={completions.data}
-						problem={
-							errorLabel && position
-								? { ...position, message: errorLabel }
-								: undefined
-						}
+						problem={problem}
 						onChange={setStatement}
 						onRun={() => form.current?.requestSubmit()}
 					/>

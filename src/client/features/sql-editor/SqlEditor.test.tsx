@@ -1,4 +1,5 @@
 import * as sqlLanguage from "@codemirror/lang-sql";
+import { forEachDiagnostic } from "@codemirror/lint";
 import { EditorView } from "@codemirror/view";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -63,3 +64,20 @@ it.each([
 		expect(screen.queryByRole("textbox", { name: "SQL statement" })).toBeNull();
 	},
 );
+
+it("clamps a position outside the document to its bounds", () => {
+	const { container } = render(
+		<SqlEditor
+			engine="postgres"
+			problem={{ line: 9, column: 99, message: "late" }}
+			onChange={vi.fn()}
+			onRun={vi.fn()}
+		/>,
+	);
+	const editor = container.querySelector<HTMLElement>(".cm-editor");
+	const view = editor && EditorView.findFromDOM(editor);
+	if (!view) throw new Error("Missing editor view");
+	const found: [number, number][] = [];
+	forEachDiagnostic(view.state, (_, from, to) => found.push([from, to]));
+	expect(found).toEqual([[0, 0]]);
+});

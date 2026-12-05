@@ -1,46 +1,39 @@
 import { queryOptions } from "@tanstack/react-query";
-import { z } from "zod";
-import type { ResultSet } from "../../../server/target-databases/domain/port.ts";
+import { api } from "../../api.ts";
 import { driverRequestError } from "../../lib/driver-request-error.ts";
+import { RequestError } from "../../lib/request-error.ts";
 
 export const queryLimits = {
 	maxRows: { min: 1, max: 10_000, defaultValue: 1000 },
 	timeoutMs: { min: 1000, max: 300_000, defaultValue: 30_000 },
 };
 
-const completionSchema = z.record(z.string(), z.array(z.string()));
-
-function connectionUrl(connectionId: string) {
-	return `/api/connections/${encodeURIComponent(connectionId)}`;
-}
+const connection = api.api.connections[":id"];
 
 export function completionsQuery(userId: string, connectionId: string) {
 	return queryOptions({
 		queryKey: ["structure", userId, connectionId, "completions"],
 		queryFn: async ({ signal }) => {
-			const response = await fetch(
-				`${connectionUrl(connectionId)}/completions`,
-				{ signal },
+			const response = await connection.completions.$get(
+				{ param: { id: encodeURIComponent(connectionId) } },
+				{ init: { signal } },
 			);
 			if (!response.ok) throw await driverRequestError(response);
-			return completionSchema.parse(await response.json());
+			return response.json();
 		},
 		staleTime: Infinity,
 	});
 }
 
 export type QueryInput = { sql: string; maxRows: number; timeoutMs: number };
-type QueryResult = ResultSet & { durationMs: number };
 
-export async function executeSql(
-	connectionId: string,
-	input: QueryInput,
-): Promise<QueryResult> {
-	const response = await fetch(`${connectionUrl(connectionId)}/query`, {
-		method: "POST",
-		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify(input),
+export async function executeSql(connectionId: string, input: QueryInput) {
+	const response = await connection.query.$post({
+		param: { id: encodeURIComponent(connectionId) },
+		json: input,
 	});
+	if (response.status === 413)
+		throw new RequestError("The statement is too large to send.", 413);
 	if (!response.ok) throw await driverRequestError(response);
 	return response.json();
 }

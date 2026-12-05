@@ -87,20 +87,18 @@ export function SqlEditor({
 		if (!editor) return;
 		const { state } = editor;
 		const diagnostics: Diagnostic[] = [];
-		if (problem && problem.line <= state.doc.lines) {
-			const line = state.doc.line(problem.line);
-			const offset = (problem.column ?? 1) - 1;
-			if (offset <= line.length) {
-				const from = line.from + offset;
-				const length =
-					Array.from(line.text.slice(offset, offset + 2))[0]?.length ?? 0;
-				diagnostics.push({
-					from,
-					to: from + length,
-					severity: "error",
-					message: problem.message,
-				});
-			}
+		if (problem) {
+			const line = state.doc.line(Math.min(problem.line, state.doc.lines));
+			const offset = Math.min((problem.column ?? 1) - 1, line.length);
+			const from = line.from + offset;
+			const length =
+				Array.from(line.text.slice(offset, offset + 2))[0]?.length ?? 0;
+			diagnostics.push({
+				from,
+				to: from + length,
+				severity: "error",
+				message: problem.message,
+			});
 		}
 		if (diagnostics.length || diagnosticCount(state)) {
 			editor.dispatch(setDiagnostics(state, diagnostics));

@@ -165,3 +165,15 @@ it("enforces both input bounds for the mouse and keyboard", async () => {
 		timeoutMs: 1000,
 	});
 });
+
+it("shows a local message when the request body is too large", async () => {
+	runQuery.mockReturnValue(
+		Response.json({ error: "Request body too large" }, { status: 413 }),
+	);
+	const { run } = await openEditor();
+	fireEvent.click(run);
+	expect((await screen.findByRole("alert")).textContent).toBe(
+		"The statement is too large to send.",
+	);
+	expect(run.disabled).toBe(false);
+});
