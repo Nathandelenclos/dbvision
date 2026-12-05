@@ -217,6 +217,7 @@ export function ResultGrid({
 										return (
 											<td
 												id={cellId(index, column)}
+												aria-selected={selected}
 												data-selected={selected}
 												data-active={
 													index === active.row && column === active.column
@@ -256,19 +257,21 @@ export function ResultGrid({
 					</tbody>
 				</table>
 			</div>
-			{cursor && selectedRow && selectedColumn && (
-				<div className="mt-2 rounded-md border p-2 text-sm">
-					<p className="font-medium">
-						{selectedColumn.name} · Row {cursor.row + 1}
-					</p>
-					<pre className="whitespace-pre-wrap wrap-anywhere">
-						{cellDetail(
-							selectedRow[cursor.column] ?? null,
-							selectedColumn.kind,
-						)}
-					</pre>
-				</div>
-			)}
+			<div aria-live="polite" aria-atomic="true">
+				{cursor && selectedRow && selectedColumn && (
+					<div className="mt-2 rounded-md border p-2 text-sm">
+						<p className="font-medium">
+							{selectedColumn.name} · Row {cursor.row + 1}
+						</p>
+						<pre className="whitespace-pre-wrap wrap-anywhere">
+							{cellDetail(
+								selectedRow[cursor.column] ?? null,
+								selectedColumn.kind,
+							)}
+						</pre>
+					</div>
+				)}
+			</div>
 		</div>
 	);
 }

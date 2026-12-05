@@ -144,3 +144,33 @@ it("emits the sort cycle and announces the controlled sort direction", () => {
 	fireEvent.click(sortButton);
 	expect(onSortChange).toHaveBeenLastCalledWith(undefined);
 });
+
+it("keeps bigint and decimal values exact and exposes selection in a live region", () => {
+	const { container } = render(
+		<ResultGrid
+			columns={[
+				{ name: "Id", kind: "bigint" },
+				{ name: "Price", kind: "decimal" },
+				{ name: "Active", kind: "boolean" },
+			]}
+			rows={[["9007199254740993", "0.10", false]]}
+		/>,
+	);
+	const grid = screen.getByRole("grid");
+	const cells = within(grid).getAllByRole("cell");
+	expect(cells.map((cell) => cell.textContent)).toEqual([
+		"9007199254740993",
+		"0.10",
+		"false",
+	]);
+	expect(grid.querySelector("tbody tr")?.getAttribute("aria-rowindex")).toBe(
+		"2",
+	);
+
+	fireEvent.click(screen.getByRole("button", { name: "9007199254740993" }));
+	expect(cells[0]?.getAttribute("aria-selected")).toBe("true");
+	expect(cells[1]?.getAttribute("aria-selected")).toBe("false");
+	const live = container.querySelector("[aria-live=polite]");
+	expect(live?.textContent).toContain("Id · Row 1");
+	expect(live?.textContent).toContain("9007199254740993");
+});
