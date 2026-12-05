@@ -360,6 +360,17 @@ it.each(["another connection", "another user"])(
 		}
 		const otherPath = `/api/connections/${await connect("Other", otherCookie)}/chat`;
 		const itemPath = `${otherPath}/conversations/${conversationId}`;
+		expect(
+			await (
+				await send(
+					app,
+					"GET",
+					`${otherPath}/conversations`,
+					undefined,
+					otherCookie,
+				)
+			).json(),
+		).toEqual([]);
 		const calls = chatModel.mock.calls.length;
 		const attempted = await post(
 			app,
@@ -587,4 +598,53 @@ it("logs only the provider status when streaming fails", async () => {
 		status: 401,
 	});
 	expect(error).not.toHaveBeenCalled();
+});
+
+it("keeps the question of a failed turn and answers the follow-up", async () => {
+	const { app, configure, cookie, path } = await fixture();
+	await configure();
+	using warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	chatModel.mockReturnValueOnce(
+		new MockLanguageModelV4({
+			doStream: async () => {
+				throw new APICallError({
+					url: "https://provider.example",
+					statusCode: 401,
+					message: "provider down",
+					requestBodyValues: {},
+				});
+			},
+		}),
+	);
+	const failed = await post(app, path, { message: "First try" }, cookie);
+	const conversationId = failed.headers.get("X-Conversation-Id");
+	assert(conversationId);
+	expect(await failed.text()).toContain("The chat request could not complete.");
+	expect(warn).toHaveBeenCalledOnce();
+	const read = async () =>
+		(
+			await send(
+				app,
+				"GET",
+				`${path}/conversations/${conversationId}`,
+				undefined,
+				cookie,
+			)
+		).json();
+	expect(await read()).toMatchObject({
+		messages: [{ role: "user", parts: [{ type: "text", text: "First try" }] }],
+	});
+
+	const model = textModel("Second answer");
+	const followUp = await post(
+		app,
+		path,
+		{ conversationId, message: "Second try" },
+		cookie,
+	);
+	expect(await saveConversation(followUp)).toBe(conversationId);
+	expect(JSON.stringify(model.doStreamCalls[0]?.prompt)).toContain("First try");
+	expect(
+		(await read()).messages.map(({ role }: { role: string }) => role),
+	).toEqual(["user", "user", "assistant"]);
 });
