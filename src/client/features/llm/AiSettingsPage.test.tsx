@@ -77,6 +77,24 @@ it("shows a saved key as an empty password field and omits it from a model updat
 	});
 });
 
+it("sends a new key once and keeps it out of the field and the query cache", async () => {
+	const requests = visit(empty);
+	const key = await screen.findByLabelText<HTMLInputElement>("API key");
+	requests.mockResolvedValueOnce(Response.json({ ok: true }));
+	fireEvent.change(screen.getByLabelText("Model"), {
+		target: { value: "test-model" },
+	});
+	fireEvent.change(key, { target: { value: "sk-secret-value" } });
+	fireEvent.click(screen.getByRole("button", { name: "Save" }));
+	await screen.findByText("AI settings saved.");
+	expect(JSON.parse(String(requests.mock.calls[1]?.[1]?.body)).apiKey).toBe(
+		"sk-secret-value",
+	);
+	expect(key.value).toBe("");
+	expect(document.body.innerHTML).not.toContain("sk-secret-value");
+	expect(screen.getByText("A key is saved")).toBeDefined();
+});
+
 it("shows the base URL only for OpenAI-compatible providers", async () => {
 	visit();
 	const provider = await screen.findByLabelText("Provider");

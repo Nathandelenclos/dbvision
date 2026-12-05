@@ -209,6 +209,9 @@ function AiSettingsForm({
 				onSubmit={form.handleSubmit(save)}
 				className="grid gap-4"
 			>
+				<p className="text-sm text-muted-foreground">
+					All fields are required.
+				</p>
 				<fieldset disabled={busy} className="grid gap-4">
 					<FormField
 						control={form.control}
