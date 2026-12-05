@@ -19,6 +19,7 @@ One file per durable decision that is costly to undo: `docs/adr/NNNN-title-in-ke
 | [0013](0013-keep-sql-server-read-only-by-refusing-logins-that-can-write.md) | Keep SQL Server read-only by refusing logins that can write | Accepted |
 | [0014](0014-route-target-database-executions-through-an-audited-driver.md) | Route target database executions through an audited driver | Accepted |
 | [0015](0015-rotate-and-revoke-the-master-key.md) | Rotate and revoke the master key | Accepted |
+| [0016](0016-allow-public-dynamic-registration-for-mcp.md) | Allow public dynamic registration for MCP | Proposed |
 
 ## Lifecycle
 

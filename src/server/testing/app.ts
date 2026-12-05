@@ -24,6 +24,7 @@ export function startApp({
 	allowSignUp = false,
 	dataDir = newDataDir(),
 	secret = newSecret(),
+	publicUrl,
 	secretBox = createSecretBox(randomBytes(32)),
 	supportedEngines,
 	createDriver,
@@ -31,6 +32,7 @@ export function startApp({
 	allowSignUp?: boolean;
 	dataDir?: string;
 	secret?: string;
+	publicUrl?: string;
 } & Partial<
 	Pick<AppDeps, "secretBox" | "supportedEngines" | "createDriver">
 > = {}) {
@@ -39,7 +41,7 @@ export function startApp({
 		db.$client.close();
 	});
 	return createApp({
-		auth: createAuth(db, { secret, allowSignUp }),
+		auth: createAuth(db, { secret, allowSignUp, publicUrl }),
 		db,
 		secretBox,
 		isSignUpOpen: () => isSignUpOpen(db, allowSignUp),

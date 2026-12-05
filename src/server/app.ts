@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { oauthProviderAuthServerMetadata } from "@better-auth/oauth-provider";
 import { Hono } from "hono";
 import { type Auth, requireSession } from "./auth/auth.ts";
 import type { ConnectionCommandDeps } from "./connections/application/commands/create-connection.ts";
@@ -80,8 +81,22 @@ export function createApp({
 	const structure = createStructureCache(drivers.open);
 	const compatibleEndpoint = createCompatibleEndpoint(allowPrivateLlmUrls);
 	const llmSettings = createDrizzleLlmSettings(db);
+	const app = new Hono();
+	if (auth.options.baseURL) {
+		const authServerMetadata = oauthProviderAuthServerMetadata(auth);
+		app
+			.get("/.well-known/oauth-protected-resource", (c) =>
+				auth.handler(c.req.raw),
+			)
+			.get("/.well-known/oauth-protected-resource/mcp", (c) =>
+				auth.handler(c.req.raw),
+			)
+			.get("/.well-known/oauth-authorization-server", (c) =>
+				authServerMetadata(c.req.raw),
+			);
+	}
 	return (
-		new Hono()
+		app
 			.get("/api/health", (c) => c.json({ status: "ok" }))
 			.on(["POST", "GET"], "/api/auth/*", (c) => auth.handler(c.req.raw))
 			// Lets the sign-in page hide the sign-up link once sign-up is closed.
