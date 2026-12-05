@@ -9,6 +9,7 @@ import { createDrizzleConnectionViews } from "./connections/infrastructure/drizz
 import { probeDriver } from "./connections/infrastructure/probe-driver.ts";
 import type { createSecretBox } from "./crypto/secret-box.ts";
 import type { MetadataDatabase } from "./db/index.ts";
+import { rowsRoutes } from "./rows/http/routes.ts";
 import { structureRoutes } from "./structure/http/routes.ts";
 import { createStructureCache } from "./structure/infrastructure/structure-cache.ts";
 import type { DriverFactory } from "./target-databases/domain/port.ts";
@@ -80,6 +81,7 @@ export function createApp({
 						(await views.get(userId, connectionId)) !== undefined,
 				}),
 			)
+			.route("/api/connections", rowsRoutes(structure))
 	);
 }
 
