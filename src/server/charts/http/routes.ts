@@ -63,10 +63,17 @@ export function chartRoutes(deps: ChartSuggestionDeps) {
 					connectionId: c.req.param("id"),
 				});
 				if (!("error" in outcome)) return c.json(outcome);
-				if (outcome.error === "connection-not-found")
-					return c.json({ error: "Connection not found" }, 404);
-				if (outcome.error === "llm-not-configured") return c.json(outcome, 409);
-				return c.json(outcome, 502);
+				const { error } = outcome;
+				switch (error) {
+					case "connection-not-found":
+						return c.json({ error: "Connection not found" }, 404);
+					case "llm-not-configured":
+						return c.json({ error }, 409);
+					case "chart-suggestion-failed":
+						return c.json({ error }, 502);
+					default:
+						return error satisfies never;
+				}
 			},
 		);
 }

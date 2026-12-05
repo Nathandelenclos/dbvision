@@ -1,4 +1,11 @@
-import { generateText, type LanguageModel, Output } from "ai";
+import {
+	APICallError,
+	generateText,
+	type LanguageModel,
+	NoObjectGeneratedError,
+	NoOutputGeneratedError,
+	Output,
+} from "ai";
 import { z } from "zod";
 import type { ProposeCharts } from "../application/use-cases/suggest-charts.ts";
 
@@ -27,8 +34,22 @@ export async function proposeChartsWithAiSdk(
 			abortSignal: AbortSignal.timeout(30_000),
 			onWarning: () => {},
 		});
-		return proposal.parse(result.output).suggestions;
-	} catch {
-		return { error: "chart-suggestion-failed" };
+		const parsed = proposal.safeParse(result.output);
+		if (parsed.success) return parsed.data.suggestions;
+		console.warn("Chart provider returned an invalid response");
+	} catch (error) {
+		if (APICallError.isInstance(error)) {
+			console.warn("Chart provider call failed", { status: error.statusCode });
+		} else if (error instanceof DOMException && error.name === "TimeoutError") {
+			console.warn("Chart provider call timed out");
+		} else if (
+			NoObjectGeneratedError.isInstance(error) ||
+			NoOutputGeneratedError.isInstance(error)
+		) {
+			console.warn("Chart provider returned an invalid response");
+		} else {
+			throw error;
+		}
 	}
+	return { error: "chart-suggestion-failed" };
 }

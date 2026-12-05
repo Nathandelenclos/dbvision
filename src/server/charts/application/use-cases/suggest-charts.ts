@@ -38,6 +38,20 @@ export interface ChartSuggestionDeps {
 	getProposer(userId: string): ProposeCharts | undefined;
 }
 
+type ChartSuggestions =
+	| {
+			result: ResultSet;
+			refreshed: boolean;
+			suggestions: ChartSpec[];
+			explanation?: string;
+	  }
+	| {
+			error:
+				| "connection-not-found"
+				| "llm-not-configured"
+				| "chart-suggestion-failed";
+	  };
+
 function clamp(value: number, { min, max }: { min: number; max: number }) {
 	return Math.min(max, Math.max(min, value));
 }
@@ -79,7 +93,7 @@ export async function suggestCharts(
 		userId,
 		connectionId,
 	}: { source: ChartSource; userId: string; connectionId: string },
-) {
+): Promise<ChartSuggestions> {
 	const connection = await deps.findConnection(userId, connectionId);
 	if (!connection) return { error: "connection-not-found" } as const;
 
@@ -129,7 +143,7 @@ export async function suggestCharts(
 			: dataResult(result, maxSampleRows),
 		mode,
 	);
-	if (!view.ok) return { error: "connection-not-found" } as const;
+	if (!view.ok) throw new Error("Could not project the chart dataset.");
 
 	// Drivers may name an unaliased query column after its SQL expression or literal.
 	const columns = view.value.columns.map(({ name, type, kind }, index) => ({

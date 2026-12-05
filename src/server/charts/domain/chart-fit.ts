@@ -1,4 +1,4 @@
-export type ChartRole = "measure" | "temporal" | "category" | "unsupported";
+export type ChartRole = "measure" | "temporal" | "categorical" | "unsupported";
 
 export function chartRole(kind: string): ChartRole {
 	switch (kind) {
@@ -13,7 +13,7 @@ export function chartRole(kind: string): ChartRole {
 		case "text":
 		case "uuid":
 		case "boolean":
-			return "category";
+			return "categorical";
 		default:
 			return "unsupported";
 	}

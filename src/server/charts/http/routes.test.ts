@@ -1,3 +1,4 @@
+import { APICallError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { beforeEach, expect, it, vi } from "vitest";
 import { MAX_CHART_ROWS } from "../../../shared/charts/spec.ts";
@@ -398,6 +399,37 @@ it("returns a fixed error when the model responds with the wrong shape", async (
 	expect(response.status).toBe(502);
 	expect(await response.json()).toEqual({ error: "chart-suggestion-failed" });
 });
+
+it.each([
+	[
+		new APICallError({
+			url: "https://provider.example",
+			requestBodyValues: {},
+			statusCode: 429,
+			message: "private provider detail",
+		}),
+		502,
+		"chart-suggestion-failed",
+	],
+	[new Error("private internal detail"), 500, "Internal Server Error"],
+] as const)(
+	"separates provider failures from unexpected errors",
+	async (failure, status, error) => {
+		const { suggest } = await setup();
+		chatModel.mockReturnValue(
+			new MockLanguageModelV4({
+				doGenerate: async () => {
+					throw failure;
+				},
+			}),
+		);
+
+		const response = await suggest(query);
+
+		expect(response.status).toBe(status);
+		expect(await response.json()).toEqual({ error });
+	},
+);
 
 it("limits the model's sample to the existing tool byte budget", async () => {
 	const largeValue = "z".repeat(64 * 1024);
