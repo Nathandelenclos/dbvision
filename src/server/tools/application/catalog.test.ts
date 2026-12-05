@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { queryLimits } from "../../query/application/index.ts";
 import { DriverError } from "../../target-databases/domain/port.ts";
 import { runTool, toolCatalog } from "./catalog.ts";
 import type { ToolConnections, ToolContext } from "./context.ts";
@@ -135,6 +136,7 @@ it.each([
 	["sample_rows", { ...tableRef, userId: "other" }],
 	["run_query", { ...query, sql: "  " }],
 	["run_query", { ...query, sql: "SELECT 1\0" }],
+	["run_query", { ...query, sql: "x".repeat(queryLimits.bodyBytes + 1) }],
 	["run_query", { ...query, maxRows: 0 }],
 	["run_query", { ...query, maxRows: 101 }],
 	["run_query", { ...query, maxRows: 1.5 }],
