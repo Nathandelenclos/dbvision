@@ -67,8 +67,17 @@ function refusedPrivilege(
 			if (privilege) return `the global ${privilege} privilege`;
 			continue;
 		}
+		// PROXY lets the account act as another one, whose grants are not inspected.
+		if (/^GRANT PROXY ON /u.test(statement)) return "the PROXY privilege";
 		const scoped = objectGrant.exec(statement);
-		if (!scoped) continue;
+		if (!scoped) {
+			// Role grants start with a quoted account name. Any other privilege grant
+			// that cannot be parsed must not pass unchecked.
+			if (/^GRANT [A-Z]/u.test(statement)) {
+				return "grants DBVision cannot verify as read-only";
+			}
+			continue;
+		}
 		const [, privileges = "", rawSchema = "", object, grantee = ""] = scoped;
 		const schema = matchingSystemSchema(
 			rawSchema,

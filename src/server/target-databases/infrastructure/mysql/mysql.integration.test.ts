@@ -11,11 +11,14 @@ import { createMysqlDriver } from "./driver.ts";
 describeDriverContract("mysql", createMysqlDriver, "SELECT SLEEP(2)");
 
 it.each([
-	{ privilege: "FILE", scope: "*.*" },
-	{ privilege: "INSERT", scope: "`mysql`.*" },
+	{ privilege: "FILE", scope: "*.*", refused: "FILE" },
+	{ privilege: "INSERT", scope: "`mysql`.*", refused: "INSERT" },
+	{ privilege: "INSERT", scope: "`mysq_`.*", refused: "INSERT" },
+	{ privilege: "UPDATE", scope: "`performance_schema`.*", refused: "UPDATE" },
+	{ privilege: "UPDATE (`user`)", scope: "`mysql`.`user`", refused: "UPDATE" },
 ])(
 	"refuses $privilege on $scope, including via roles",
-	async ({ privilege, scope }) => {
+	async ({ privilege, scope, refused }) => {
 		const container = await new MySqlContainer("mysql:8.4.13")
 			.withUsername("dbvision_reader")
 			.start();
@@ -32,7 +35,7 @@ it.each([
 				});
 				const refusal = {
 					code: "permission",
-					message: expect.stringContaining(privilege),
+					message: expect.stringContaining(refused),
 				};
 				try {
 					await expect(driver.test()).rejects.toMatchObject(refusal);
@@ -77,6 +80,40 @@ it.each([
 		}
 	},
 );
+
+it("accepts SELECT on the system schemas", async () => {
+	const container = await new MySqlContainer("mysql:8.4.13")
+		.withUsername("dbvision_reader")
+		.start();
+	try {
+		await container.executeQuery(
+			`
+			GRANT SELECT ON \`mysql\`.* TO 'dbvision_reader'@'%';
+			GRANT SELECT ON \`sys\`.* TO 'dbvision_reader'@'%';
+			GRANT SELECT ON \`performance_schema\`.* TO 'dbvision_reader'@'%';
+			GRANT SELECT (\`user\`) ON \`mysql\`.\`user\` TO 'dbvision_reader'@'%'
+		`,
+			[],
+			true,
+		);
+		const driver = createMysqlDriver({
+			engine: "mysql",
+			host: container.getHost(),
+			port: container.getPort(),
+			database: container.getDatabase(),
+			user: container.getUsername(),
+			password: container.getUserPassword(),
+			ssl: "require",
+		});
+		try {
+			await expect(driver.test()).resolves.toBeUndefined();
+		} finally {
+			await driver.close();
+		}
+	} finally {
+		await container.stop();
+	}
+});
 
 describe("MySQL read-only DDL", () => {
 	const limits = { maxRows: 100, timeoutMs: 10_000 };

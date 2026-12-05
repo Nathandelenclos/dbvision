@@ -147,6 +147,57 @@ it("allows system schema reads and writes scoped to unrelated schemas", async ()
 	await expect(assertReadOnlyGrants(client)).resolves.toBeUndefined();
 });
 
+// Strings captured from SHOW GRANTS on mysql:8.4.13 after SET ROLE ALL, with the
+// role chain r2 -> r1 granted to the account (r1 holds SELECT ON sys.*).
+it("accepts the real SHOW GRANTS output of a read-only account with chained roles", async () => {
+	const { client } = session([
+		"GRANT USAGE ON *.* TO `u1`@`%`",
+		"GRANT SELECT ON `sys`.* TO `u1`@`%`",
+		"GRANT SELECT, SHOW VIEW ON `mysql`.`db` TO `u1`@`%`",
+		"GRANT SELECT (`host`, `user`) ON `mysql`.`user` TO `u1`@`%`",
+		"GRANT `r2`@`%` TO `u1`@`%`",
+	]);
+	await expect(assertReadOnlyGrants(client)).resolves.toBeUndefined();
+});
+
+it.each([
+	[
+		"GRANT SELECT, INSERT ON `mysql`.`db` TO `u1`@`%`",
+		"the INSERT privilege on the mysql schema",
+	],
+	[
+		"GRANT SELECT (`host`, `user`), UPDATE (`host`, `user`) ON `mysql`.`user` TO `u1`@`%`",
+		"the UPDATE privilege on the mysql schema",
+	],
+	[
+		'GRANT SELECT ("host", "user"), UPDATE ("host", "user") ON "mysql"."user" TO "u1"@"%"',
+		"the UPDATE privilege on the mysql schema",
+	],
+	[
+		"GRANT EXECUTE ON PROCEDURE `sys`.`ps_setup_reset_to_default` TO `u1`@`%`",
+		"the EXECUTE privilege on the sys schema",
+	],
+	[
+		"GRANT UPDATE ON `performance\\_schema`.* TO `u1`@`%`",
+		"the UPDATE privilege on the performance_schema schema",
+	],
+	[
+		"GRANT INSERT ON `m%`.* TO `u1`@`%`",
+		"the INSERT privilege on the mysql schema",
+	],
+	["GRANT PROXY ON `root`@`localhost` TO `u1`@`%`", "the PROXY privilege"],
+	[
+		"GRANT SELECT, FUTURE_PRIVILEGE2 ON `shop`.* TO `u1`@`%`",
+		"grants DBVision cannot verify as read-only",
+	],
+])("refuses the real SHOW GRANTS line %s", async (grant, refusal) => {
+	const { client } = session(["GRANT USAGE ON *.* TO `u1`@`%`", grant]);
+	await expect(assertReadOnlyGrants(client)).rejects.toMatchObject({
+		code: "permission",
+		message: `Connect to MySQL with an account without ${refusal}`,
+	});
+});
+
 it("treats schema grant patterns as literal names when partial revokes are enabled", async () => {
 	const { client } = session(
 		[
@@ -157,6 +208,22 @@ it("treats schema grant patterns as literal names when partial revokes are enabl
 		"ON",
 	);
 	await expect(assertReadOnlyGrants(client)).resolves.toBeUndefined();
+});
+
+it("matches system schema names literally when partial revokes are enabled", async () => {
+	const { client } = session(
+		[
+			"GRANT USAGE ON *.* TO `reader`@`%`",
+			"GRANT UPDATE ON `performance_schema`.* TO `reader`@`%`",
+			"REVOKE INSERT ON `mysql`.* FROM `reader`@`%`",
+		],
+		"OFF",
+		"ON",
+	);
+	await expect(assertReadOnlyGrants(client)).rejects.toMatchObject({
+		message:
+			"Connect to MySQL with an account without the UPDATE privilege on the performance_schema schema",
+	});
 });
 
 it("inspects all granted roles then restores the default session roles", async () => {
