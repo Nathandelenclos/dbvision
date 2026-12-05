@@ -9,7 +9,6 @@ import { type BetterAuthOptions, betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { jwt } from "better-auth/plugins";
-import { and, eq } from "drizzle-orm";
 import { createMiddleware } from "hono/factory";
 import { readOrCreateSecretFile } from "../crypto/secret-file.ts";
 import type { MetadataDatabase } from "../db/index.ts";
@@ -19,6 +18,7 @@ import { withDeferredMcpConsent } from "./mcp-consent.ts";
 export type AuthOptions = {
 	secret: string;
 	publicUrl?: string;
+	hasMcpGrant: (userId: string, clientId: string) => boolean;
 	/** Keeps sign-up open after the first user (`DBVISION_ALLOW_SIGNUP=true`). */
 	allowSignUp: boolean;
 };
@@ -101,20 +101,10 @@ export function createAuth(db: MetadataDatabase, options: AuthOptions) {
 	const baseURL = publicUrl?.origin;
 	return betterAuth({
 		baseURL,
-		database: (options: BetterAuthOptions) =>
+		database: (authOptions: BetterAuthOptions) =>
 			withDeferredMcpConsent(
-				drizzleAdapter(db, { provider: "sqlite", schema })(options),
-				(userId, clientId) =>
-					db
-						.select({ userId: schema.mcpGrant.userId })
-						.from(schema.mcpGrant)
-						.where(
-							and(
-								eq(schema.mcpGrant.userId, userId),
-								eq(schema.mcpGrant.clientId, clientId),
-							),
-						)
-						.get() !== undefined,
+				drizzleAdapter(db, { provider: "sqlite", schema })(authOptions),
+				options.hasMcpGrant,
 			),
 		secret: options.secret,
 		emailAndPassword: { enabled: true },

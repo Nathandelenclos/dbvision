@@ -10,6 +10,7 @@ import {
 	mcpGrantConnection,
 	oauthClient,
 } from "./db/schema.ts";
+import { createDrizzleGrants } from "./mcp/infrastructure/drizzle-grants.ts";
 import { DriverError } from "./target-databases/domain/port.ts";
 import {
 	type App,
@@ -76,6 +77,7 @@ function fixture() {
 		publicUrl,
 		secret: newSecret(),
 		allowSignUp: true,
+		hasMcpGrant: createDrizzleGrants(db).hasGrant,
 	});
 	onTestFinished(async () => {
 		await auth.$context;

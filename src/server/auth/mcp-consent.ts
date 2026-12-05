@@ -2,8 +2,10 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { DBAdapter } from "better-auth";
 import { APIError } from "better-auth/api";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import type { ApprovedConsent } from "../mcp/application/grant-repository.ts";
+import type { MetadataDatabase } from "../db/index.ts";
+import { oauthClient, oauthConsent } from "../db/schema.ts";
 import type { Auth } from "./auth.ts";
 
 const consentSchema = z.object({
@@ -19,6 +21,10 @@ const consentSchema = z.object({
 });
 const consentScopeSchema = consentSchema.pick({ userId: true, clientId: true });
 
+type ApprovedConsent = {
+	consent: z.infer<typeof consentSchema>;
+	replacing: boolean;
+};
 type ConsentAttempt = {
 	userId: string;
 	clientId: string;
@@ -90,7 +96,7 @@ export function withDeferredMcpConsent(
 }
 
 export async function approveMcpConsent(
-	auth: Auth,
+	auth: Pick<Auth, "handler">,
 	scope: { userId: string; clientId: string },
 	oauthQuery: string,
 	request: Request,
@@ -114,14 +120,16 @@ export async function approveMcpConsent(
 	const response = await consentAttempt.run(attempt, () =>
 		auth.handler(decision),
 	);
-	if (!response.ok || !attempt.staged) return;
+	if (response.status >= 500)
+		throw new Error("OAuth consent failed internally");
+	if (!response.ok) return;
 	const { success, data } = z
 		.object({
 			redirect: z.literal(true),
 			url: z.url(),
 		})
 		.safeParse(await response.json());
-	if (!success) return;
+	if (!success) throw new Error("OAuth consent returned an invalid response");
 	const callback = new URL(data.url);
 	const code = callback.searchParams.get("code");
 	const issuer = callback.searchParams.get("iss");
@@ -132,5 +140,52 @@ export async function approveMcpConsent(
 	if (state) expected.searchParams.set("state", state);
 	expected.searchParams.set("iss", issuer);
 	if (callback.href !== expected.href) return;
-	return { ...attempt.staged, url: data.url };
+	const approved = attempt.staged;
+	if (!approved) throw new Error("OAuth consent was not staged");
+	return {
+		url: data.url,
+		persist: (db: ConsentDatabase) => saveConsent(db, approved),
+	};
+}
+
+type ConsentDatabase = Pick<MetadataDatabase, "select" | "insert" | "update">;
+
+export function oauthClientExists(
+	db: Pick<ConsentDatabase, "select">,
+	clientId: string,
+) {
+	return (
+		db
+			.select({ id: oauthClient.id })
+			.from(oauthClient)
+			.where(eq(oauthClient.clientId, clientId))
+			.get() !== undefined
+	);
+}
+
+function saveConsent(
+	db: ConsentDatabase,
+	{ consent, replacing }: ApprovedConsent,
+) {
+	if (!oauthClientExists(db, consent.clientId)) return "client-not-found";
+	const scope = and(
+		eq(oauthConsent.userId, consent.userId),
+		eq(oauthConsent.clientId, consent.clientId),
+	);
+	if (replacing) {
+		const changed = db
+			.update(oauthConsent)
+			.set(consent)
+			.where(and(scope, eq(oauthConsent.id, consent.id)))
+			.run();
+		if (!changed.changes) return "consent-changed";
+	} else {
+		const existing = db
+			.select({ id: oauthConsent.id })
+			.from(oauthConsent)
+			.where(scope)
+			.get();
+		if (existing) return "consent-changed";
+		db.insert(oauthConsent).values(consent).run();
+	}
 }

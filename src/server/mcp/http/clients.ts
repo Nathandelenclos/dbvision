@@ -5,14 +5,15 @@ import { HTTPException } from "hono/http-exception";
 import { validator } from "hono/validator";
 import { z } from "zod";
 import type { Auth, SessionVariables } from "../../auth/auth.ts";
-import { approveMcpConsent } from "../../auth/mcp-consent.ts";
 import type { ConnectionViews } from "../../connections/application/index.ts";
 import {
+	type GrantDecision,
 	grantAccess,
 	revokeClient,
 } from "../application/commands/client-access.ts";
 import type { GrantRepository } from "../application/grant-repository.ts";
 import { listClients } from "../application/queries/list-clients.ts";
+import type { ClientGrantScope } from "../domain/client-grant.ts";
 
 // Indexed by every refusal, so a new variant fails typecheck until mapped.
 const refusals = {
@@ -35,7 +36,12 @@ export function mcpClientRoutes(
 	deps: {
 		grants: GrantRepository;
 		connections: ConnectionViews;
-		now: () => Date;
+		completeConsent: (
+			scope: ClientGrantScope,
+			connectionIds: readonly string[],
+			oauthQuery: string,
+			request: Request,
+		) => Promise<GrantDecision>;
 	},
 ) {
 	return new Hono<{ Variables: SessionVariables }>()
@@ -70,14 +76,13 @@ export function mcpClientRoutes(
 					!(await verifyOAuthQueryParams(oauthQuery, secret))
 				)
 					return c.json({ error: "Invalid OAuth request" }, 400);
-				const scope = { userId: c.get("user").id, clientId };
 				const result = await grantAccess(
 					{
-						...deps,
-						approveConsent: () =>
-							approveMcpConsent(auth, scope, oauthQuery, c.req.raw),
+						connections: deps.connections,
+						completeConsent: (scope, selected) =>
+							deps.completeConsent(scope, selected, oauthQuery, c.req.raw),
 					},
-					{ ...scope, connectionIds },
+					{ userId: c.get("user").id, clientId, connectionIds },
 				);
 				if (result.ok)
 					return c.json({ url: result.url }, 200, {

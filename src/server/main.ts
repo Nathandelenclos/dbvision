@@ -8,6 +8,7 @@ import { resealSecrets } from "./crypto/reseal.ts";
 import { createSecretBox } from "./crypto/secret-box.ts";
 import { openDatabaseForStartup } from "./db/index.ts";
 import { withSpa } from "./http/spa.ts";
+import { createDrizzleGrants } from "./mcp/infrastructure/drizzle-grants.ts";
 import { createUnusedClientPurge } from "./mcp/infrastructure/drizzle-unused-clients.ts";
 import { startUnusedClientRetention } from "./mcp/infrastructure/retention.ts";
 import { createDrizzleExecutionLog } from "./query-log/infrastructure/drizzle-execution-log.ts";
@@ -40,6 +41,7 @@ const auth = createAuth(db, {
 	secret: loadAuthSecret(dataDir, process.env.BETTER_AUTH_SECRET),
 	allowSignUp,
 	publicUrl,
+	hasMcpGrant: createDrizzleGrants(db).hasGrant,
 });
 // Generates or checks the key that encrypts stored secrets, so a bad key stops startup.
 const { current, previous } = loadMasterKeys(dataDir, process.env);

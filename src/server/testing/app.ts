@@ -8,6 +8,7 @@ import { createAuth, isSignUpOpen } from "../auth/auth.ts";
 import { createSecretBox } from "../crypto/secret-box.ts";
 import { type MetadataDatabase, openDatabase } from "../db/index.ts";
 import { execution } from "../db/schema.ts";
+import { createDrizzleGrants } from "../mcp/infrastructure/drizzle-grants.ts";
 
 /** A data directory removed when the current test ends. */
 export function newDataDir() {
@@ -42,7 +43,12 @@ export function startApp({
 		db.$client.close();
 	});
 	return createApp({
-		auth: createAuth(db, { secret, allowSignUp, publicUrl }),
+		auth: createAuth(db, {
+			secret,
+			allowSignUp,
+			publicUrl,
+			hasMcpGrant: createDrizzleGrants(db).hasGrant,
+		}),
 		db,
 		secretBox,
 		isSignUpOpen: () => isSignUpOpen(db, allowSignUp),

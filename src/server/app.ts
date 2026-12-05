@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { oauthProviderAuthServerMetadata } from "@better-auth/oauth-provider";
 import { Hono } from "hono";
 import { type Auth, protectMcp, requireSession } from "./auth/auth.ts";
+import { approveMcpConsent, oauthClientExists } from "./auth/mcp-consent.ts";
 import { chartRoutes } from "./charts/http/routes.ts";
 import { proposeChartsWithAiSdk } from "./charts/infrastructure/ai-sdk-propose-charts.ts";
 import { selectTable } from "./charts/infrastructure/table-select.ts";
@@ -152,7 +153,30 @@ export function createApp({
 				mcpClientRoutes(auth, {
 					grants,
 					connections: views,
-					now: () => new Date(),
+					async completeConsent(scope, connectionIds, oauthQuery, request) {
+						if (!oauthClientExists(db, scope.clientId))
+							return { ok: false, error: "client-not-found" };
+						const approved = await approveMcpConsent(
+							auth,
+							scope,
+							oauthQuery,
+							request,
+						);
+						if (!approved) return { ok: false, error: "consent-failed" };
+						return db.transaction(
+							(tx) => {
+								const error = approved.persist(tx);
+								if (error) return { ok: false, error } as const;
+								createDrizzleGrants(tx).replaceConnections(
+									scope,
+									connectionIds,
+									new Date(),
+								);
+								return { ok: true, url: approved.url } as const;
+							},
+							{ behavior: "immediate" },
+						);
+					},
 				}),
 			)
 			.route(

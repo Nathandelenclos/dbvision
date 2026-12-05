@@ -30,19 +30,23 @@ function forClient(
 	);
 }
 
-export function createDrizzleGrants(db: MetadataDatabase): GrantRepository {
-	function clientExists(clientId: string) {
-		return (
-			db
-				.select({ id: oauthClient.id })
-				.from(oauthClient)
-				.where(eq(oauthClient.clientId, clientId))
-				.get() !== undefined
-		);
-	}
-
+export function createDrizzleGrants(
+	db: Pick<
+		MetadataDatabase,
+		"select" | "insert" | "update" | "delete" | "transaction"
+	>,
+): GrantRepository {
 	return {
-		clientExists,
+		hasGrant(userId, clientId) {
+			return (
+				db
+					.select({ userId: mcpGrant.userId })
+					.from(mcpGrant)
+					.where(forClient(mcpGrant, { userId, clientId }))
+					.get() !== undefined
+			);
+		},
+
 		list(userId) {
 			const consent = db
 				.select({ id: oauthConsent.id })
@@ -144,38 +148,9 @@ export function createDrizzleGrants(db: MetadataDatabase): GrantRepository {
 				.run();
 		},
 
-		replaceConnections(
-			scope,
-			connectionIds,
-			createdAt,
-			{ consent, replacing },
-		) {
-			return db.transaction(
+		replaceConnections(scope, connectionIds, createdAt) {
+			db.transaction(
 				(tx) => {
-					if (!clientExists(scope.clientId))
-						return { ok: false, error: "client-not-found" };
-					if (replacing) {
-						const changed = tx
-							.update(oauthConsent)
-							.set(consent)
-							.where(
-								and(
-									forClient(oauthConsent, scope),
-									eq(oauthConsent.id, consent.id),
-								),
-							)
-							.run();
-						if (changed.changes === 0)
-							return { ok: false, error: "consent-changed" };
-					} else {
-						const existing = tx
-							.select({ id: oauthConsent.id })
-							.from(oauthConsent)
-							.where(forClient(oauthConsent, scope))
-							.get();
-						if (existing) return { ok: false, error: "consent-changed" };
-						tx.insert(oauthConsent).values(consent).run();
-					}
 					tx.insert(mcpGrant)
 						.values({ ...scope, createdAt })
 						.onConflictDoNothing()
@@ -188,7 +163,6 @@ export function createDrizzleGrants(db: MetadataDatabase): GrantRepository {
 							connectionIds.map((connectionId) => ({ ...scope, connectionId })),
 						)
 						.run();
-					return { ok: true };
 				},
 				{ behavior: "immediate" },
 			);
