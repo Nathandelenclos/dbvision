@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "../../components/ui/button.tsx";
 import { Card, CardContent } from "../../components/ui/card.tsx";
-import { getConnection, listEngines } from "./api.ts";
+import { connectionQuery, listEngines } from "./api.ts";
 import { ConnectionForm } from "./ConnectionForm.tsx";
 
 export function ConnectionFormPage({
@@ -14,12 +14,7 @@ export function ConnectionFormPage({
 	onSaved: () => void | Promise<void>;
 }) {
 	const queryClient = useQueryClient();
-	const connection = useQuery({
-		queryKey: ["connection", userId, connectionId],
-		gcTime: 0,
-		queryFn: ({ signal }) => getConnection(connectionId ?? "", signal),
-		enabled: !!connectionId,
-	});
+	const connection = useQuery(connectionQuery(userId, connectionId));
 	const engines = useQuery({
 		queryKey: ["engines", userId],
 		queryFn: ({ signal }) => listEngines(signal),

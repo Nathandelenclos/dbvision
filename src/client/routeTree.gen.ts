@@ -18,6 +18,7 @@ import { Route as AuthenticatedConnectionsConnectionIdRouteImport } from "./rout
 import { Route as AuthenticatedConnectionsNewRouteImport } from "./routes/_authenticated/connections_.new"
 import { Route as AuthenticatedConnectionsConnectionIdDiagramRouteImport } from "./routes/_authenticated/connections_.$connectionId.diagram"
 import { Route as AuthenticatedConnectionsConnectionIdEditRouteImport } from "./routes/_authenticated/connections_.$connectionId.edit"
+import { Route as AuthenticatedConnectionsConnectionIdSqlRouteImport } from "./routes/_authenticated/connections_.$connectionId.sql"
 import { Route as AuthenticatedConnectionsConnectionIdTablesSchemaTableRouteImport } from "./routes/_authenticated/connections_.$connectionId.tables.$schema.$table"
 import { Route as AuthenticatedConnectionsConnectionIdTablesSchemaTableIndexRouteImport } from "./routes/_authenticated/connections_.$connectionId.tables.$schema.$table.index"
 import { Route as AuthenticatedConnectionsConnectionIdTablesSchemaTableDataRouteImport } from "./routes/_authenticated/connections_.$connectionId.tables.$schema.$table.data"
@@ -71,6 +72,12 @@ const AuthenticatedConnectionsConnectionIdEditRoute =
     path: "/edit",
     getParentRoute: () => AuthenticatedConnectionsConnectionIdRoute,
   } as any)
+const AuthenticatedConnectionsConnectionIdSqlRoute =
+  AuthenticatedConnectionsConnectionIdSqlRouteImport.update({
+    id: "/sql",
+    path: "/sql",
+    getParentRoute: () => AuthenticatedConnectionsConnectionIdRoute,
+  } as any)
 const AuthenticatedConnectionsConnectionIdTablesSchemaTableRoute =
   AuthenticatedConnectionsConnectionIdTablesSchemaTableRouteImport.update({
     id: "/tables/$schema/$table",
@@ -101,6 +108,7 @@ export interface FileRoutesByFullPath {
   "/connections/new": typeof AuthenticatedConnectionsNewRoute
   "/connections/$connectionId/diagram": typeof AuthenticatedConnectionsConnectionIdDiagramRoute
   "/connections/$connectionId/edit": typeof AuthenticatedConnectionsConnectionIdEditRoute
+  "/connections/$connectionId/sql": typeof AuthenticatedConnectionsConnectionIdSqlRoute
   "/connections/$connectionId/tables/$schema/$table": typeof AuthenticatedConnectionsConnectionIdTablesSchemaTableRouteWithChildren
   "/connections/$connectionId/tables/$schema/$table/data": typeof AuthenticatedConnectionsConnectionIdTablesSchemaTableDataRoute
   "/connections/$connectionId/tables/$schema/$table/": typeof AuthenticatedConnectionsConnectionIdTablesSchemaTableIndexRoute
@@ -114,6 +122,7 @@ export interface FileRoutesByTo {
   "/connections/new": typeof AuthenticatedConnectionsNewRoute
   "/connections/$connectionId/diagram": typeof AuthenticatedConnectionsConnectionIdDiagramRoute
   "/connections/$connectionId/edit": typeof AuthenticatedConnectionsConnectionIdEditRoute
+  "/connections/$connectionId/sql": typeof AuthenticatedConnectionsConnectionIdSqlRoute
   "/connections/$connectionId/tables/$schema/$table/data": typeof AuthenticatedConnectionsConnectionIdTablesSchemaTableDataRoute
   "/connections/$connectionId/tables/$schema/$table": typeof AuthenticatedConnectionsConnectionIdTablesSchemaTableIndexRoute
 }
@@ -128,6 +137,7 @@ export interface FileRoutesById {
   "/_authenticated/connections_/new": typeof AuthenticatedConnectionsNewRoute
   "/_authenticated/connections_/$connectionId/diagram": typeof AuthenticatedConnectionsConnectionIdDiagramRoute
   "/_authenticated/connections_/$connectionId/edit": typeof AuthenticatedConnectionsConnectionIdEditRoute
+  "/_authenticated/connections_/$connectionId/sql": typeof AuthenticatedConnectionsConnectionIdSqlRoute
   "/_authenticated/connections_/$connectionId/tables/$schema/$table": typeof AuthenticatedConnectionsConnectionIdTablesSchemaTableRouteWithChildren
   "/_authenticated/connections_/$connectionId/tables/$schema/$table/data": typeof AuthenticatedConnectionsConnectionIdTablesSchemaTableDataRoute
   "/_authenticated/connections_/$connectionId/tables/$schema/$table/": typeof AuthenticatedConnectionsConnectionIdTablesSchemaTableIndexRoute
@@ -143,6 +153,7 @@ export interface FileRouteTypes {
     | "/connections/new"
     | "/connections/$connectionId/diagram"
     | "/connections/$connectionId/edit"
+    | "/connections/$connectionId/sql"
     | "/connections/$connectionId/tables/$schema/$table"
     | "/connections/$connectionId/tables/$schema/$table/data"
     | "/connections/$connectionId/tables/$schema/$table/"
@@ -156,6 +167,7 @@ export interface FileRouteTypes {
     | "/connections/new"
     | "/connections/$connectionId/diagram"
     | "/connections/$connectionId/edit"
+    | "/connections/$connectionId/sql"
     | "/connections/$connectionId/tables/$schema/$table/data"
     | "/connections/$connectionId/tables/$schema/$table"
   id:
@@ -169,6 +181,7 @@ export interface FileRouteTypes {
     | "/_authenticated/connections_/new"
     | "/_authenticated/connections_/$connectionId/diagram"
     | "/_authenticated/connections_/$connectionId/edit"
+    | "/_authenticated/connections_/$connectionId/sql"
     | "/_authenticated/connections_/$connectionId/tables/$schema/$table"
     | "/_authenticated/connections_/$connectionId/tables/$schema/$table/data"
     | "/_authenticated/connections_/$connectionId/tables/$schema/$table/"
@@ -245,6 +258,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof AuthenticatedConnectionsConnectionIdEditRouteImport
       parentRoute: typeof AuthenticatedConnectionsConnectionIdRoute
     }
+    "/_authenticated/connections_/$connectionId/sql": {
+      id: "/_authenticated/connections_/$connectionId/sql"
+      path: "/sql"
+      fullPath: "/connections/$connectionId/sql"
+      preLoaderRoute: typeof AuthenticatedConnectionsConnectionIdSqlRouteImport
+      parentRoute: typeof AuthenticatedConnectionsConnectionIdRoute
+    }
     "/_authenticated/connections_/$connectionId/tables/$schema/$table": {
       id: "/_authenticated/connections_/$connectionId/tables/$schema/$table"
       path: "/tables/$schema/$table"
@@ -290,6 +310,7 @@ const AuthenticatedConnectionsConnectionIdTablesSchemaTableRouteWithChildren =
 interface AuthenticatedConnectionsConnectionIdRouteChildren {
   AuthenticatedConnectionsConnectionIdDiagramRoute: typeof AuthenticatedConnectionsConnectionIdDiagramRoute
   AuthenticatedConnectionsConnectionIdEditRoute: typeof AuthenticatedConnectionsConnectionIdEditRoute
+  AuthenticatedConnectionsConnectionIdSqlRoute: typeof AuthenticatedConnectionsConnectionIdSqlRoute
   AuthenticatedConnectionsConnectionIdTablesSchemaTableRoute: typeof AuthenticatedConnectionsConnectionIdTablesSchemaTableRouteWithChildren
 }
 
@@ -299,6 +320,8 @@ const AuthenticatedConnectionsConnectionIdRouteChildren: AuthenticatedConnection
       AuthenticatedConnectionsConnectionIdDiagramRoute,
     AuthenticatedConnectionsConnectionIdEditRoute:
       AuthenticatedConnectionsConnectionIdEditRoute,
+    AuthenticatedConnectionsConnectionIdSqlRoute:
+      AuthenticatedConnectionsConnectionIdSqlRoute,
     AuthenticatedConnectionsConnectionIdTablesSchemaTableRoute:
       AuthenticatedConnectionsConnectionIdTablesSchemaTableRouteWithChildren,
   }
