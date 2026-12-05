@@ -24,6 +24,10 @@ import {
 	chatConversation,
 	chatMessage,
 	connection,
+	mcpGrant,
+	mcpGrantConnection,
+	oauthClient,
+	oauthConsent,
 	session,
 	user,
 } from "./schema.ts";
@@ -141,6 +145,28 @@ function brokenMigrations() {
 	return migrations;
 }
 
+function migrationsThrough(index: number) {
+	const migrations = tempDir();
+	mkdirSync(join(migrations, "meta"));
+	const journal: { entries: { idx: number; tag: string }[] } = JSON.parse(
+		readFileSync(
+			new URL("../../../drizzle/meta/_journal.json", import.meta.url),
+			"utf8",
+		),
+	);
+	const entries = journal.entries.filter(({ idx }) => idx <= index);
+	for (const { tag } of entries)
+		copyFileSync(
+			new URL(`../../../drizzle/${tag}.sql`, import.meta.url),
+			join(migrations, `${tag}.sql`),
+		);
+	writeFileSync(
+		join(migrations, "meta", "_journal.json"),
+		JSON.stringify({ ...journal, entries }),
+	);
+	return migrations;
+}
+
 describe("metadata database", () => {
 	it("creates every table in the data directory on first start", () => {
 		const dataDir = join(tempDir(), "data");
@@ -155,6 +181,8 @@ describe("metadata database", () => {
 			"execution",
 			"jwks",
 			"llm_settings",
+			"mcp_grant",
+			"mcp_grant_connection",
 			"oauth_access_token",
 			"oauth_client",
 			"oauth_client_assertion",
@@ -172,26 +200,7 @@ describe("metadata database", () => {
 
 	it("adds chat tables to a populated 0005 database at startup", async () => {
 		const dataDir = tempDir();
-		const migrations = tempDir();
-		mkdirSync(join(migrations, "meta"));
-		const journal: { entries: { idx: number; tag: string }[] } = JSON.parse(
-			readFileSync(
-				new URL("../../../drizzle/meta/_journal.json", import.meta.url),
-				"utf8",
-			),
-		);
-		const entries = journal.entries.filter(({ idx }) => idx <= 5);
-		for (const { tag } of entries)
-			copyFileSync(
-				new URL(`../../../drizzle/${tag}.sql`, import.meta.url),
-				join(migrations, `${tag}.sql`),
-			);
-		writeFileSync(
-			join(migrations, "meta", "_journal.json"),
-			JSON.stringify({ ...journal, entries }),
-		);
-
-		const previous = openDatabase(dataDir, migrations);
+		const previous = openDatabase(dataDir, migrationsThrough(5));
 		try {
 			addUser(previous, "ada");
 			addConnection(previous, "ada");
@@ -208,6 +217,50 @@ describe("metadata database", () => {
 			]);
 			expect(current.select().from(chatConversation).all()).toEqual([]);
 			expect(current.select().from(chatMessage).all()).toEqual([]);
+		} finally {
+			current.$client.close();
+		}
+	});
+
+	it("adds only the MCP grant tables to a populated 0006 database at startup", async () => {
+		const dataDir = tempDir();
+		const previous = openDatabase(dataDir, migrationsThrough(6));
+		const tables = tableNames(previous);
+		try {
+			addUser(previous, "ada");
+			addConnection(previous, "ada");
+			previous
+				.insert(oauthClient)
+				.values({ id: "client-row", clientId: "client", redirectUris: [] })
+				.run();
+			previous
+				.insert(oauthConsent)
+				.values({
+					id: "consent",
+					clientId: "client",
+					userId: "ada",
+					scopes: ["offline_access"],
+					createdAt: new Date(0),
+					updatedAt: new Date(0),
+				})
+				.run();
+		} finally {
+			previous.$client.close();
+		}
+
+		const current = await openDatabaseForStartup(dataDir);
+		try {
+			expect(tables).not.toContain("mcp_grant");
+			expect(tableNames(current)).toEqual(
+				[...tables, "mcp_grant", "mcp_grant_connection"].sort(),
+			);
+			expect(userIds(current)).toEqual(["ada"]);
+			expect(connectionsOf(current, "ada")).toMatchObject([{ name: "Notes" }]);
+			expect(current.select().from(oauthConsent).all()).toMatchObject([
+				{ clientId: "client", userId: "ada", scopes: ["offline_access"] },
+			]);
+			expect(await current.$count(mcpGrant)).toBe(0);
+			expect(await current.$count(mcpGrantConnection)).toBe(0);
 		} finally {
 			current.$client.close();
 		}

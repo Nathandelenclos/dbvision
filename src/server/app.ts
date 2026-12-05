@@ -20,7 +20,9 @@ import { createCompatibleEndpoint } from "./llm/infrastructure/compatible-endpoi
 import { createConfiguredLanguageModel } from "./llm/infrastructure/configured-model.ts";
 import { createDrizzleLlmSettings } from "./llm/infrastructure/drizzle-llm-settings.ts";
 import { testProvider } from "./llm/infrastructure/test-provider.ts";
+import { mcpClientRoutes } from "./mcp/http/clients.ts";
 import { createMcpServerHandler } from "./mcp/http/server.ts";
+import { createDrizzleGrants } from "./mcp/infrastructure/drizzle-grants.ts";
 import { queryRoutes } from "./query/http/routes.ts";
 import {
 	auditedDriver,
@@ -135,6 +137,14 @@ export function createApp({
 			// Lets the sign-in page hide the sign-up link once sign-up is closed.
 			.get("/api/sign-up", async (c) => c.json({ open: await isSignUpOpen() }))
 			.use("/api/*", requireSession(auth))
+			.route(
+				"/api/mcp",
+				mcpClientRoutes(auth, {
+					grants: createDrizzleGrants(db),
+					connections: views,
+					now: () => new Date(),
+				}),
+			)
 			.route(
 				"/api/executions",
 				executionRoutes({

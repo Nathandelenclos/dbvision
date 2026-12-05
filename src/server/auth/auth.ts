@@ -102,7 +102,13 @@ export function createAuth(db: MetadataDatabase, options: AuthOptions) {
 		database: drizzleAdapter(db, { provider: "sqlite", schema }),
 		secret: options.secret,
 		emailAndPassword: { enabled: true },
-		disabledPaths: ["/token", "/oauth2/create-client", "/oauth2/update-client"],
+		disabledPaths: [
+			"/token",
+			"/oauth2/create-client",
+			"/oauth2/update-client",
+			"/oauth2/delete-consent",
+			"/oauth2/update-consent",
+		],
 		logger: baseURL
 			? undefined
 			: {
