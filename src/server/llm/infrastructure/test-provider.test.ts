@@ -80,3 +80,10 @@ it("reports an expired provider request as a timeout", async () => {
 		reason: "timeout",
 	});
 });
+
+it("does not report a key that cannot be opened as a provider failure", async () => {
+	const tampered = { ...settings, userId: "another-user" };
+
+	await expect(testProvider(box, fetch, tampered)).rejects.toThrow();
+	expect(createLanguageModel).not.toHaveBeenCalled();
+});

@@ -9,16 +9,18 @@ export async function testProvider(
 	compatibleFetch: typeof fetch,
 	settings: LlmSettings,
 ): Promise<ProviderTest> {
+	// A key that cannot be opened (lost master key, tampered row) is a server fault, not a
+	// provider failure: it propagates to the route's fixed error log instead of being masked.
+	const model = createLanguageModel(
+		settings,
+		open(
+			settings.apiKey,
+			llmKeyAssociatedData(settings.userId, settings.provider),
+		),
+		compatibleFetch,
+	);
 	const abortSignal = AbortSignal.timeout(5_000);
 	try {
-		const model = createLanguageModel(
-			settings,
-			open(
-				settings.apiKey,
-				llmKeyAssociatedData(settings.userId, settings.provider),
-			),
-			compatibleFetch,
-		);
 		await generateText({
 			model,
 			prompt: "Reply OK.",
