@@ -26,7 +26,10 @@ FROM node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96
 WORKDIR /app
 ENV NODE_ENV=production DBVISION_DATA_DIR=/data
 
-RUN rm -rf /usr/local/lib/node_modules /opt/yarn-* \
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* /var/cache/apt \
+    && rm -rf /usr/local/lib/node_modules /opt/yarn-* \
     && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/yarn /usr/local/bin/yarnpkg \
     && install -d -o node -g node -m 0700 /data
 COPY --from=build /app/package.json ./

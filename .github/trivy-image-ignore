@@ -1,3 +1,32 @@
 # A finding may be excluded only if no fix exists and it is not exploitable in DBVision.
 # For each ID, add a preceding comment with the review date (YYYY-MM-DD) and justification.
 # Put one ID per line and have the exemption reviewed in the pull request.
+# Owner: the maintainer, in the pull request that touches this file. CI fails when a review is older than 90 days
+# or when a fix exists. The Debian packages below come from the base image, which the Dockerfile upgrades at build time.
+# Mitigations that apply to every entry: the process runs as the unprivileged user "node" (UID 1000), the image has no
+# shell service, the application never executes these programs (it only forks its own Node worker), and Node ships its
+# own OpenSSL and the SQLite driver its own SQLite.
+# 2026-12-05: util-linux mount helper hooks need root or CAP_SYS_ADMIN; DBVision never runs mount.
+CVE-2026-76642
+# 2026-12-05: util-linux nsenter needs root or CAP_SYS_ADMIN; DBVision never runs nsenter.
+CVE-2026-78408
+# 2026-12-05: util-linux mount option X-mount.subdir needs the mount command and privileges; DBVision never mounts.
+CVE-2026-78409
+# 2026-12-05: util-linux restricted bind mounts need the mount command and privileges; DBVision never mounts.
+CVE-2026-78410
+# 2026-12-05: libacl symlink traversal is reached only through acl tools or programs that set ACLs; DBVision sets none and /data is mode 0700.
+CVE-2026-54369
+# 2026-12-05: System libsqlite3 is not loaded by Node or by better-sqlite3, which bundles its own SQLite.
+CVE-2026-119373
+# 2026-12-05: System libsqlite3 is not loaded by Node or by better-sqlite3, which bundles its own SQLite.
+CVE-2026-119374
+# 2026-12-05: System libsqlite3 is not loaded by Node or by better-sqlite3, which bundles its own SQLite.
+CVE-2026-119379
+# 2026-12-05: System libssl is not loaded by Node, which statically links its own OpenSSL, and DBVision uses no QUIC.
+CVE-2026-124709
+# 2026-12-05: Only libsystemd and libudev are installed; systemd-homed is absent and does not run in a container.
+CVE-2026-16742
+# 2026-12-05: ncurses needs a crafted terminfo or an interactive terminal; the container has no TTY service and DBVision uses no curses program.
+CVE-2025-69720
+# 2026-12-05: The Perl runtime is never started by DBVision and no tar archive is read.
+CVE-2026-9538
