@@ -42,7 +42,7 @@ export function selectSchemaContext(
 	);
 	if (tables.length <= tableLimit) return tables;
 
-	// shortcut: exact word overlap and one hop of foreign keys, revisit if common requests miss relevant tables.
+	// ponytail: exact word overlap and one hop of foreign keys, revisit if common requests miss relevant tables.
 	const terms = new Set(words(request));
 	const ranked = tables
 		.map((table) => {

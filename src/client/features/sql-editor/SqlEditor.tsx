@@ -32,7 +32,8 @@ export function SqlEditor({
 	database,
 	schema,
 	problem,
-	statement,
+	loadedStatement,
+	proposal,
 	onChange,
 	onRun,
 }: {
@@ -40,7 +41,8 @@ export function SqlEditor({
 	database?: string | null;
 	schema?: Record<string, string[]>;
 	problem?: SqlProblem;
-	statement?: string;
+	loadedStatement?: { sql: string };
+	proposal?: { sql: string };
 	onChange: (statement: string) => void;
 	onRun: () => void;
 }) {
@@ -96,14 +98,30 @@ export function SqlEditor({
 		const editor = view.current;
 		if (
 			!editor ||
-			statement === undefined ||
-			statement === editor.state.doc.toString()
+			!loadedStatement ||
+			loadedStatement.sql === editor.state.doc.toString()
 		)
 			return;
 		editor.dispatch({
-			changes: { from: 0, to: editor.state.doc.length, insert: statement },
+			changes: {
+				from: 0,
+				to: editor.state.doc.length,
+				insert: loadedStatement.sql,
+			},
 		});
-	}, [statement]);
+	}, [loadedStatement]);
+
+	useEffect(() => {
+		const editor = view.current;
+		if (!editor || !proposal) return;
+		const { from, to } = editor.state.selection.main;
+		editor.dispatch({
+			changes: { from, to, insert: proposal.sql },
+			selection: { anchor: from + editor.state.toText(proposal.sql).length },
+			scrollIntoView: true,
+			userEvent: "input.generate",
+		});
+	}, [proposal]);
 
 	useEffect(() => {
 		const editor = view.current;

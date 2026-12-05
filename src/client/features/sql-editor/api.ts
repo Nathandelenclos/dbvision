@@ -28,6 +28,23 @@ export function completionsQuery(userId: string, connectionId: string) {
 
 export type QueryInput = { sql: string; maxRows: number; timeoutMs: number };
 
+export async function generateSql(connectionId: string, request: string) {
+	const response = await connection.sql.generate.$post({
+		param: { id: encodeURIComponent(connectionId) },
+		json: { request },
+	});
+	if (response.status === 400)
+		throw new RequestError("Use 2,000 characters or fewer.", 400);
+	if (response.status === 502)
+		throw new RequestError(
+			"Could not generate SQL. Check your AI settings and try again.",
+			502,
+		);
+	if (!response.ok)
+		throw new RequestError("Could not generate SQL.", response.status);
+	return response.json();
+}
+
 export async function executeSql(connectionId: string, input: QueryInput) {
 	const response = await connection.query.$post({
 		param: { id: encodeURIComponent(connectionId) },
