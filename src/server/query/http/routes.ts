@@ -6,13 +6,13 @@ import { z } from "zod";
 import type { SessionVariables } from "../../auth/auth.ts";
 import { driverErrorResponse } from "../../http/driver-errors.ts";
 import { DriverError } from "../../target-databases/domain/port.ts";
-import { queryLimits } from "../application/limits.ts";
+import { queryLimits, sqlStatementSchema } from "../application/limits.ts";
 import { executeQuery } from "../application/queries/execute-query.ts";
 import { getCompletions } from "../application/queries/get-completions.ts";
 
 const { maxRows, timeoutMs, bodyBytes } = queryLimits;
 const querySchema = z.object({
-	sql: z.string().refine((sql) => sql.trim().length > 0 && !sql.includes("\0")),
+	sql: sqlStatementSchema,
 	maxRows: z
 		.number()
 		.int()
