@@ -57,6 +57,21 @@ afterEach(() => {
 });
 
 describe("connection form", () => {
+	it("describes SQL Server read permissions when that engine is selected", async () => {
+		showForm(false, ["postgres", "mssql"]);
+		const engine = await screen.findByRole("combobox", { name: "Engine *" });
+		const notice = /Use a SQL Server login with SELECT permissions/;
+		expect(screen.queryByText(notice)).toBeNull();
+		fireEvent.change(engine, { target: { value: "mssql" } });
+		const description = screen.getByText(notice);
+		expect(description.textContent).toContain(
+			"A db_datareader member can create a sequence in the db_datareader schema from another client.",
+		);
+		expect(engine.getAttribute("aria-describedby")).toBe(description.id);
+		fireEvent.change(engine, { target: { value: "postgres" } });
+		expect(screen.queryByText(notice)).toBeNull();
+	});
+
 	it("imports a pasted password without keeping the URL and sends only the connection fields", async () => {
 		const { requests, onSaved } = showForm();
 		const password = `${crypto.randomUUID()}@:%`;

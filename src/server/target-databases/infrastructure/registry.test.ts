@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConnectionSettings } from "../domain/port.ts";
+import { createMssqlDriver } from "./mssql/driver.ts";
 import { createMysqlDriver } from "./mysql/driver.ts";
 import { createPostgresDriver } from "./postgres/driver.ts";
 import {
@@ -13,13 +14,14 @@ import {
 
 vi.mock("./postgres/driver.ts", { spy: true });
 vi.mock("./mysql/driver.ts", { spy: true });
+vi.mock("./mssql/driver.ts", { spy: true });
 
 describe("driver registry", () => {
 	beforeEach(() => vi.stubEnv("DBVISION_SQLITE_DIR", undefined));
 	afterEach(() => vi.unstubAllEnvs());
 
 	it("lists only engines with an adapter", () => {
-		expect(availableEngines()).toEqual(["postgres", "mysql"]);
+		expect(availableEngines()).toEqual(["postgres", "mysql", "mssql"]);
 	});
 
 	it("builds the MySQL driver from the supplied settings", async () => {
@@ -56,24 +58,21 @@ describe("driver registry", () => {
 		await driver.close();
 	});
 
-	it.each(["mssql"] as const)(
-		"rejects %s because it has no adapter",
-		(engine) => {
-			const settings: ConnectionSettings = {
-				engine,
-				host: "127.0.0.1",
-				port: 1,
-				database: "shop",
-				user: "dbvision",
-				password: null,
-				ssl: "disable",
-			};
-
-			expect(() => createDriver(settings)).toThrow(
-				`No database driver is available for ${engine}`,
-			);
-		},
-	);
+	it("builds the SQL Server driver from the supplied settings", async () => {
+		const settings = {
+			engine: "mssql",
+			host: "127.0.0.1",
+			port: 1433,
+			database: "shop",
+			user: "dbvision",
+			password: null,
+			ssl: "verify-full",
+		} satisfies ConnectionSettings;
+		const driver = createDriver(settings);
+		expect(createMssqlDriver).toHaveBeenCalledWith(settings);
+		expect(driver).toBe(vi.mocked(createMssqlDriver).mock.results[0]?.value);
+		await driver.close();
+	});
 
 	it("refuses SQLite when the directory is unset", () => {
 		expect(() =>
@@ -89,7 +88,12 @@ describe("driver registry", () => {
 			vi.stubEnv("DBVISION_SQLITE_DIR", directory);
 			vi.stubEnv("DBVISION_DATA_DIR", directory);
 			expect(() => validateSqliteConfiguration()).not.toThrow();
-			expect(availableEngines()).toEqual(["postgres", "sqlite", "mysql"]);
+			expect(availableEngines()).toEqual([
+				"postgres",
+				"sqlite",
+				"mysql",
+				"mssql",
+			]);
 			const driver = createDriver({ engine: "sqlite", file: "missing.sqlite" });
 			try {
 				await expect(driver.test()).rejects.toMatchObject({

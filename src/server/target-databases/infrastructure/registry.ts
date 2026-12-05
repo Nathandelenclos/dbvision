@@ -6,6 +6,7 @@ import type {
 	DriverFactory,
 	Engine,
 } from "../domain/port.ts";
+import { createMssqlDriver } from "./mssql/driver.ts";
 import { createMysqlDriver } from "./mysql/driver.ts";
 import { createPostgresDriver } from "./postgres/driver.ts";
 import { createSqliteDriver } from "./sqlite/driver.ts";
@@ -41,6 +42,7 @@ const factories: {
 		return createSqliteDriver(settings, directory, dataDirectory());
 	},
 	mysql: createMysqlDriver,
+	mssql: createMssqlDriver,
 };
 
 export function availableEngines(): Engine[] {
