@@ -5,6 +5,7 @@ import { HTTPException } from "hono/http-exception";
 import { validator } from "hono/validator";
 import { z } from "zod";
 import type { Auth, SessionVariables } from "../../auth/auth.ts";
+import { approveMcpConsent } from "../../auth/mcp-consent.ts";
 import type { ConnectionViews } from "../../connections/application/index.ts";
 import {
 	grantAccess,
@@ -15,8 +16,13 @@ import { listClients } from "../application/queries/list-clients.ts";
 
 // Indexed by every refusal, so a new variant fails typecheck until mapped.
 const refusals = {
-	"client-not-found": "Client not found",
-	"connection-not-found": "Connection not found",
+	"client-not-found": { message: "Client not found", status: 404 },
+	"connection-not-found": { message: "Connection not found", status: 404 },
+	"consent-failed": { message: "Could not authorize the client", status: 400 },
+	"consent-changed": {
+		message: "This consent request is no longer current",
+		status: 409,
+	},
 } as const;
 
 const grantSchema = z.strictObject({
@@ -64,13 +70,21 @@ export function mcpClientRoutes(
 					!(await verifyOAuthQueryParams(oauthQuery, secret))
 				)
 					return c.json({ error: "Invalid OAuth request" }, 400);
-				const result = await grantAccess(deps, {
-					userId: c.get("user").id,
-					clientId,
-					connectionIds,
-				});
-				if (result.ok) return c.body(null, 204);
-				return c.json({ error: refusals[result.error] }, 404);
+				const scope = { userId: c.get("user").id, clientId };
+				const result = await grantAccess(
+					{
+						...deps,
+						approveConsent: () =>
+							approveMcpConsent(auth, scope, oauthQuery, c.req.raw),
+					},
+					{ ...scope, connectionIds },
+				);
+				if (result.ok)
+					return c.json({ url: result.url }, 200, {
+						"Cache-Control": "no-store",
+					});
+				const refusal = refusals[result.error];
+				return c.json({ error: refusal.message }, refusal.status);
 			},
 		)
 		.get("/clients", (c) => c.json(listClients(deps.grants, c.get("user").id)))

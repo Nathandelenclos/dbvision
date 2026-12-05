@@ -1,10 +1,15 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { createApp } from "./app.ts";
-import { createAuth } from "./auth/auth.ts";
+import { createAuth, protectMcp } from "./auth/auth.ts";
 import { createSecretBox } from "./crypto/secret-box.ts";
 import { openDatabase } from "./db/index.ts";
-import { execution } from "./db/schema.ts";
+import {
+	execution,
+	mcpGrant,
+	mcpGrantConnection,
+	oauthClient,
+} from "./db/schema.ts";
 import { DriverError } from "./target-databases/domain/port.ts";
 import {
 	type App,
@@ -113,21 +118,48 @@ function fixture() {
 		return { id: user.id, cookie: cookieFrom(response) };
 	}
 
-	async function token(payload: Record<string, unknown> = {}) {
+	let defaultUser: Promise<{ id: string }> | undefined;
+	async function token(
+		payload: Record<string, unknown> = {},
+		connectionIds: string[] | null = [],
+	) {
+		let sub: string;
+		if (typeof payload.sub === "string") {
+			sub = payload.sub;
+		} else {
+			defaultUser ??= user("default-token-user");
+			sub = (await defaultUser).id;
+		}
+		if (sub && connectionIds) {
+			db.insert(oauthClient)
+				.values({ id: randomUUID(), clientId, redirectUris: [] })
+				.onConflictDoNothing()
+				.run();
+			db.insert(mcpGrant)
+				.values({ userId: sub, clientId, createdAt: new Date() })
+				.onConflictDoNothing()
+				.run();
+			for (const connectionId of connectionIds) {
+				db.insert(mcpGrantConnection)
+					.values({ userId: sub, clientId, connectionId })
+					.onConflictDoNothing()
+					.run();
+			}
+		}
 		const signed = await auth.api.signJWT({
 			body: {
-				payload: { sub: "test-user", aud: audience, azp: clientId, ...payload },
+				payload: { sub, aud: audience, azp: clientId, ...payload },
 			},
 		});
 		return signed.token;
 	}
 
-	async function connection(cookie: string) {
+	async function connection(cookie: string, name = "Shop") {
 		const response = await post(
 			app,
 			"/api/connections",
 			{
-				name: "Shop",
+				name,
 				engine: "postgres",
 				host: "shop.internal",
 				port: 5432,
@@ -164,7 +196,7 @@ function fixture() {
 		};
 	}
 
-	return { app, db, driver, token, user, connection, call };
+	return { app, auth, db, driver, token, user, connection, call };
 }
 
 it("advertises protected resource metadata to unauthenticated callers", async () => {
@@ -249,7 +281,7 @@ it("serves a 2025-era client statelessly without sessions", async () => {
 	const { app, call, connection, token, user } = fixture();
 	const owner = await user("owner");
 	const connectionId = await connection(owner.cookie);
-	const bearer = await token({ sub: owner.id });
+	const bearer = await token({ sub: owner.id }, [connectionId]);
 	const era = { "mcp-protocol-version": "2025-06-18" };
 
 	const init = await legacyRequest(
@@ -376,7 +408,11 @@ it("lists an owner's tables and audits the verified client", async () => {
 	const owner = await user("owner");
 	const connectionId = await connection(owner.cookie);
 	expect(
-		await call("list_tables", { connectionId }, await token({ sub: owner.id })),
+		await call(
+			"list_tables",
+			{ connectionId },
+			await token({ sub: owner.id }, [connectionId]),
+		),
 	).toEqual({
 		isError: false,
 		value: [{ schema, name, kind }],
@@ -429,7 +465,7 @@ it("shares query metadata and records no SQL text in schema mode", async () => {
 		await call(
 			"run_query",
 			{ connectionId, sql: "SELECT id FROM orders" },
-			await token({ sub: owner.id }),
+			await token({ sub: owner.id }, [connectionId]),
 		),
 	).toEqual({
 		isError: false,
@@ -462,7 +498,11 @@ it.each([
 	const connectionId = await connection(owner.cookie);
 	driver.introspect.mockRejectedValueOnce(failure);
 	expect(
-		await call("list_tables", { connectionId }, await token({ sub: owner.id })),
+		await call(
+			"list_tables",
+			{ connectionId },
+			await token({ sub: owner.id }, [connectionId]),
+		),
 	).toEqual({
 		isError: true,
 		value: { code, message },
@@ -497,4 +537,101 @@ it("blocks subscriptions on the POST endpoint", async () => {
 	expect(await response.json()).toMatchObject({
 		error: { code: -32_603, message: "Subscription limit reached" },
 	});
+});
+
+it("resolves the verified subject and client before handing off the granted connection IDs", async () => {
+	const { auth, token, user } = fixture();
+	const owner = await user("owner");
+	const bearer = await token({ sub: owner.id }, null);
+	const resolveGrant =
+		vi.fn<
+			(userId: string, clientId: string) => readonly string[] | undefined
+		>();
+	const handle = vi.fn(() => new Response(null, { status: 204 }));
+	const protect = protectMcp(auth, new URL(audience), resolveGrant, handle);
+	const req = new Request(audience, {
+		headers: { authorization: `Bearer ${bearer}` },
+	});
+	expect((await protect(req)).status).toBe(401);
+	expect(resolveGrant).toHaveBeenCalledWith(owner.id, clientId);
+	expect(handle).not.toHaveBeenCalled();
+	resolveGrant.mockReturnValue([]);
+	expect((await protect(req)).status).toBe(204);
+	expect(handle).toHaveBeenCalledWith(req, {
+		authInfo: expect.objectContaining({
+			extra: { userId: owner.id, connectionIds: [] },
+		}),
+	});
+});
+
+it("requires a current grant on every call and stops accepting a JWT after revoke", async () => {
+	const { app, token, user } = fixture();
+	const owner = await user("owner");
+	const bearer = await token({ sub: owner.id }, null);
+	const list = () => request(app, "tools/list", {}, bearer);
+	const missing = await list();
+	expect(missing.status).toBe(401);
+	expect(missing.headers.get("www-authenticate")).toContain(
+		'error="invalid_token"',
+	);
+	await token({ sub: owner.id });
+	expect((await list()).status).toBe(200);
+	expect(
+		(
+			await app.request(`/api/mcp/clients/${clientId}`, {
+				method: "DELETE",
+				headers: { cookie: owner.cookie },
+			})
+		).status,
+	).toBe(204);
+	expect((await list()).status).toBe(401);
+});
+
+it("lists granted connections and gives hidden and unknown IDs the same error", async () => {
+	const { token, user, connection, call, driver } = fixture();
+	const owner = await user("owner");
+	const allowed = await connection(owner.cookie);
+	const hidden = await connection(owner.cookie, "Hidden");
+	const bearer = await token({ sub: owner.id }, [allowed]);
+	expect(await call("list_connections", {}, bearer)).toEqual({
+		isError: false,
+		value: [{ id: allowed, name: "Shop", engine: "postgres" }],
+	});
+	for (const name of ["run_query", "describe_table"]) {
+		const args =
+			name === "run_query"
+				? { sql: "SELECT id FROM orders" }
+				: { schema, table: "orders" };
+		const denied = await call(name, { connectionId: hidden, ...args }, bearer);
+		expect(denied).toEqual({
+			isError: true,
+			value: { code: "connection-not-found", message: "Connection not found" },
+		});
+		expect(
+			await call(name, { connectionId: randomUUID(), ...args }, bearer),
+		).toEqual(denied);
+	}
+	expect(driver.execute).not.toHaveBeenCalled();
+	expect(driver.introspect).not.toHaveBeenCalled();
+});
+
+it("records last use at most once per minute for the grant", async () => {
+	const { app, db, token } = fixture();
+	const bearer = await token();
+	const start = Date.now();
+	const list = () => request(app, "tools/list", {}, bearer);
+	const lastUse = () => db.select().from(mcpGrant).get()?.lastUsedAt?.getTime();
+	try {
+		vi.setSystemTime(start);
+		expect((await list()).status).toBe(200);
+		expect(lastUse()).toBe(start);
+		vi.setSystemTime(start + 60_000);
+		expect((await list()).status).toBe(200);
+		expect(lastUse()).toBe(start);
+		vi.setSystemTime(start + 60_001);
+		expect((await list()).status).toBe(200);
+		expect(lastUse()).toBe(start + 60_001);
+	} finally {
+		vi.useRealTimers();
+	}
 });

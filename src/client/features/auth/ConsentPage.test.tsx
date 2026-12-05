@@ -41,7 +41,7 @@ function signedQuery() {
 
 function serve({
 	connections = [reports, archive],
-	access = new Response(null, { status: 204 }),
+	access = Response.json({ url: "#decided" }),
 }: {
 	connections?: object[];
 	access?: Response | Promise<Response>;
@@ -141,7 +141,7 @@ describe("choosing the connections an MCP client may use", () => {
 		expect(accept().disabled).toBe(true);
 	});
 
-	it("writes a grant with only the checked connections before consenting", async () => {
+	it("submits the signed request and only the checked connections together", async () => {
 		serve();
 		const search = signedQuery();
 		renderConsent(`${search}&utm_source=unsigned`);
@@ -155,19 +155,10 @@ describe("choosing the connections an MCP client may use", () => {
 			oauthQuery: search,
 			connectionIds: ["archive"],
 		});
-		const order = fetchMock.mock.calls.map(
-			([url]) => new URL(url, window.location.origin).pathname,
-		);
-		expect(order.indexOf("/api/mcp/access")).toBeLessThan(
-			order.indexOf("/api/auth/oauth2/consent"),
-		);
-		expect(bodyOf(requestsTo("/api/auth/oauth2/consent")[0] ?? [])).toEqual({
-			accept: true,
-			oauth_query: search,
-		});
+		expect(requestsTo("/api/auth/oauth2/consent")).toHaveLength(0);
 	});
 
-	it("does not consent when the grant cannot be written", async () => {
+	it("shows an error and stays on the page when authorization fails", async () => {
 		serve({ access: Response.json({ error: "nope" }, { status: 500 }) });
 		renderConsent();
 
@@ -181,7 +172,7 @@ describe("choosing the connections an MCP client may use", () => {
 		expect(accept().disabled).toBe(false);
 	});
 
-	it("consents to the same signed request even if the URL changes while saving", async () => {
+	it("submits the same signed request once even if the URL changes while awaiting consent", async () => {
 		const access = Promise.withResolvers<Response>();
 		serve({ access: access.promise });
 		const search = signedQuery();
@@ -193,13 +184,15 @@ describe("choosing the connections an MCP client may use", () => {
 		const next = new URLSearchParams(search);
 		next.set("sig", "different-request");
 		window.history.replaceState(null, "", `/consent?${next}`);
-		access.resolve(new Response(null, { status: 204 }));
+		access.resolve(Response.json({ url: "#decided" }));
 
 		await waitFor(() => expect(window.location.hash).toBe("#decided"));
-		expect(bodyOf(requestsTo("/api/auth/oauth2/consent")[0] ?? [])).toEqual({
-			accept: true,
-			oauth_query: search,
+		expect(requestsTo("/api/mcp/access")).toHaveLength(1);
+		expect(bodyOf(requestsTo("/api/mcp/access")[0] ?? [])).toEqual({
+			oauthQuery: search,
+			connectionIds: ["reports"],
 		});
+		expect(requestsTo("/api/auth/oauth2/consent")).toHaveLength(0);
 	});
 
 	it("writes no grant when the user denies", async () => {

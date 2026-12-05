@@ -44,10 +44,16 @@ async function signUpUser(app: App, name: string) {
 	return { id: user.id, cookie: cookieFrom(response) };
 }
 
-async function authorize(app: App, clientId: string, cookie: string) {
+async function authorize(
+	app: App,
+	clientId: string,
+	cookie: string,
+	prompt = "consent",
+) {
 	const verifier = randomBytes(32).toString("base64url");
 	const query = new URLSearchParams({
 		client_id: clientId,
+		...(prompt ? { prompt } : {}),
 		redirect_uri: redirectUri,
 		response_type: "code",
 		scope: "offline_access",
@@ -115,7 +121,7 @@ it("replaces a grant using the signed client and owned connections, preserving i
 		vi.useRealTimers();
 	}
 
-	expect((await grant([first])).status).toBe(204);
+	expect((await grant([first])).status).toBe(200);
 	const lastUsedAt = new Date();
 	db.update(mcpGrant)
 		.set({ lastUsedAt })
@@ -129,7 +135,7 @@ it("replaces a grant using the signed client and owned connections, preserving i
 		lastUsedAt: lastUsedAt.toISOString(),
 	});
 
-	expect((await grant([second, second])).status).toBe(204);
+	expect((await grant([second, second])).status).toBe(200);
 	expect(await (await list()).json()).toEqual([
 		{ ...original, connections: [{ id: second, name: "Second" }] },
 	]);
@@ -206,20 +212,10 @@ it("lists and revokes each user's clients without changing another user or clien
 		})
 		.run();
 	const { oauthQuery, verifier } = await authorize(app, clientId, ada.cookie);
-	expect(
-		(
-			await post(
-				app,
-				`${mcp}/access`,
-				{ oauthQuery, connectionIds: [connectionId] },
-				ada.cookie,
-			)
-		).status,
-	).toBe(204);
 	const consent = await post(
 		app,
-		`${oauth}/consent`,
-		{ accept: true, oauth_query: oauthQuery },
+		`${mcp}/access`,
+		{ oauthQuery, connectionIds: [connectionId] },
 		ada.cookie,
 	);
 	expect(consent.status).toBe(200);
@@ -356,3 +352,135 @@ it.each(["delete-consent", "update-consent"])(
 		]);
 	},
 );
+
+it("keeps the previous grant and consent when Better Auth cannot issue a code", async () => {
+	const { app, db } = start();
+	const ada = await signUpUser(app, "ada");
+	const clientId = await register(app);
+	const ids = [randomUUID(), randomUUID()];
+	db.insert(connection)
+		.values(
+			ids.map((id) => ({
+				id,
+				userId: ada.id,
+				name: id,
+				engine: "sqlite" as const,
+			})),
+		)
+		.run();
+	const submit = (oauthQuery: string, connectionIds: string[]) =>
+		post(app, `${mcp}/access`, { oauthQuery, connectionIds }, ada.cookie);
+	const { oauthQuery } = await authorize(app, clientId, ada.cookie);
+	const grant = await submit(oauthQuery, ids.slice(0, 1));
+	expect(grant.status).toBe(200);
+	expect(
+		new URL((await grant.json()).url).searchParams.get("code"),
+	).toBeTruthy();
+	const previousConsent = db.select().from(oauthConsent).get();
+	const { oauthQuery: retry } = await authorize(app, clientId, ada.cookie);
+	db.update(oauthClient)
+		.set({ redirectUris: ["http://127.0.0.1:8080/other"] })
+		.where(eq(oauthClient.clientId, clientId))
+		.run();
+
+	const failed = await submit(retry, ids.slice(1));
+	expect(failed.status).toBe(400);
+	expect(db.select().from(oauthConsent).get()).toEqual(previousConsent);
+	const [client] = await (
+		await send(app, "GET", `${mcp}/clients`, undefined, ada.cookie)
+	).json();
+	expect(client.connections.map(({ id }: { id: string }) => id)).toEqual(
+		ids.slice(0, 1),
+	);
+
+	db.update(oauthClient)
+		.set({ redirectUris: [redirectUri] })
+		.where(eq(oauthClient.clientId, clientId))
+		.run();
+	expect((await submit(retry, ids.slice(1))).status).toBe(200);
+	const [updated] = await (
+		await send(app, "GET", `${mcp}/clients`, undefined, ada.cookie)
+	).json();
+	expect(updated.connections.map(({ id }: { id: string }) => id)).toEqual(
+		ids.slice(1),
+	);
+});
+
+it("never leaves consent without a grant if persistence fails", async () => {
+	const { app, db } = start();
+	const ada = await signUpUser(app, "ada");
+	const clientId = await register(app);
+	const id = randomUUID();
+	db.insert(connection)
+		.values({ id, userId: ada.id, name: "Orders", engine: "sqlite" })
+		.run();
+	const { oauthQuery } = await authorize(app, clientId, ada.cookie);
+	expect(
+		(
+			await post(
+				app,
+				`${oauth}/consent`,
+				{ accept: true, oauth_query: oauthQuery },
+				ada.cookie,
+			)
+		).status,
+	).toBe(400);
+	expect(await db.$count(oauthConsent)).toBe(0);
+	db.$client.exec(`
+        CREATE TRIGGER fail_grant BEFORE INSERT ON mcp_grant_connection
+        BEGIN SELECT RAISE(ABORT, 'test write failure'); END
+    `);
+	expect(
+		(
+			await post(
+				app,
+				`${mcp}/access`,
+				{ oauthQuery, connectionIds: [id] },
+				ada.cookie,
+			)
+		).status,
+	).toBe(500);
+	expect(await db.$count(oauthConsent)).toBe(0);
+	expect(await db.$count(mcpGrant)).toBe(0);
+	await authorize(app, clientId, ada.cookie, "");
+});
+
+it("asks for connections when an older OAuth consent has no grant", async () => {
+	const { app, db } = start();
+	const ada = await signUpUser(app, "ada");
+	const clientId = await register(app);
+	const id = randomUUID();
+	const createdAt = new Date();
+	db.insert(oauthConsent)
+		.values({
+			id,
+			clientId,
+			userId: ada.id,
+			scopes: ["offline_access"],
+			resources: [resource],
+			createdAt,
+			updatedAt: createdAt,
+		})
+		.run();
+	const { oauthQuery } = await authorize(app, clientId, ada.cookie, "");
+	const connectionId = randomUUID();
+	db.insert(connection)
+		.values({
+			id: connectionId,
+			userId: ada.id,
+			name: "Orders",
+			engine: "sqlite",
+		})
+		.run();
+	const granted = await post(
+		app,
+		`${mcp}/access`,
+		{ oauthQuery, connectionIds: [connectionId] },
+		ada.cookie,
+	);
+	expect(granted.status).toBe(200);
+	expect(await db.$count(mcpGrant)).toBe(1);
+	expect(db.select({ id: oauthConsent.id }).from(oauthConsent).all()).toEqual([
+		{ id },
+	]);
+});

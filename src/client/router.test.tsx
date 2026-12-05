@@ -232,7 +232,7 @@ describe("MCP consent", () => {
 				case "/api/connections":
 					return Response.json([{ id: "reports", name: "Reports" }]);
 				case "/api/mcp/access":
-					return new Response(null, { status: 204 });
+					return Response.json({ url: "#decided" });
 				case "/api/auth/oauth2/consent":
 					return (
 						consentResponse ??
@@ -303,10 +303,17 @@ describe("MCP consent", () => {
 			fireEvent.click(await screen.findByRole("button", { name: label }));
 
 			await waitFor(() => expect(window.location.hash).toBe("#decided"));
-			expect(authPostBody("/api/auth/oauth2/consent")).toEqual({
-				accept,
-				oauth_query: search,
-			});
+			if (accept) {
+				expect(authPostBody("/api/mcp/access")).toEqual({
+					oauthQuery: search,
+					connectionIds: ["reports"],
+				});
+			} else {
+				expect(authPostBody("/api/auth/oauth2/consent")).toEqual({
+					accept: false,
+					oauth_query: search,
+				});
+			}
 		},
 	);
 
@@ -327,10 +334,10 @@ describe("MCP consent", () => {
 		expect([accept.disabled, deny.disabled]).toEqual([true, true]);
 		fireEvent.click(deny);
 		expect(
-			fetchMock.mock.calls.filter(
-				([url]) =>
-					new URL(url, window.location.origin).pathname ===
-					"/api/auth/oauth2/consent",
+			fetchMock.mock.calls.filter(([url]) =>
+				["/api/mcp/access", "/api/auth/oauth2/consent"].includes(
+					new URL(url, window.location.origin).pathname,
+				),
 			),
 		).toHaveLength(1);
 	});

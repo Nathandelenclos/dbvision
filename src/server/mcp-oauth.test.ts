@@ -139,7 +139,11 @@ async function registerPublicClient(
 }
 
 /** The whole flow: PKCE S256, the signed-in user's consent, the code exchange, then an MCP session. */
-async function connectClient(server: Server, cookie: string) {
+async function connectClient(
+	server: Server,
+	cookie: string,
+	connectionId: string,
+) {
 	const discovery = await discover(server);
 	const { clientInformation, redirectUri } = await registerPublicClient(
 		server,
@@ -177,8 +181,8 @@ async function connectClient(server: Server, cookie: string) {
 	);
 	const consent = await post(
 		server,
-		"/api/auth/oauth2/consent",
-		{ accept: true, oauth_query: consentPage.search.slice(1) },
+		"/api/mcp/access",
+		{ oauthQuery: consentPage.search.slice(1), connectionIds: [connectionId] },
 		cookie,
 	);
 	expect(consent.status).toBe(200);
@@ -234,7 +238,11 @@ it("lets an authorized client list the tools and query its user's connection, wi
 	const owner = await signUpUser(server, "owner");
 	const connectionId = await createShopConnection(server, owner.cookie);
 
-	const { client, clientId } = await connectClient(server, owner.cookie);
+	const { client, clientId } = await connectClient(
+		server,
+		owner.cookie,
+		connectionId,
+	);
 	const { tools } = await client.listTools();
 	const result = await client.callTool(runQuery(connectionId));
 
@@ -271,7 +279,12 @@ it("hides a user's connection from another user's token and runs nothing", async
 	const connectionId = await createShopConnection(server, owner.cookie);
 	const otherUser = await signUpUser(server, "other");
 
-	const { client } = await connectClient(server, otherUser.cookie);
+	const otherConnection = await createShopConnection(server, otherUser.cookie);
+	const { client } = await connectClient(
+		server,
+		otherUser.cookie,
+		otherConnection,
+	);
 	const denied = await client.callTool(runQuery(connectionId));
 
 	expect(denied.isError).toBe(true);

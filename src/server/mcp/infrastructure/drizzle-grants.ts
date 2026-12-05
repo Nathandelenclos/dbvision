@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, or } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, or } from "drizzle-orm";
 import type { MetadataDatabase } from "../../db/index.ts";
 import {
 	connection,
@@ -31,7 +31,18 @@ function forClient(
 }
 
 export function createDrizzleGrants(db: MetadataDatabase): GrantRepository {
+	function clientExists(clientId: string) {
+		return (
+			db
+				.select({ id: oauthClient.id })
+				.from(oauthClient)
+				.where(eq(oauthClient.clientId, clientId))
+				.get() !== undefined
+		);
+	}
+
 	return {
+		clientExists,
 		list(userId) {
 			const consent = db
 				.select({ id: oauthConsent.id })
@@ -101,17 +112,70 @@ export function createDrizzleGrants(db: MetadataDatabase): GrantRepository {
 			return [...clients.values()];
 		},
 
-		replaceConnections(scope, connectionIds, createdAt) {
+		resolveGrant(scope) {
+			const rows = db
+				.select({ id: mcpGrantConnection.connectionId })
+				.from(mcpGrant)
+				.leftJoin(
+					mcpGrantConnection,
+					and(
+						eq(mcpGrantConnection.userId, mcpGrant.userId),
+						eq(mcpGrantConnection.clientId, mcpGrant.clientId),
+					),
+				)
+				.where(forClient(mcpGrant, scope))
+				.all();
+			if (rows.length === 0) return undefined;
+			return rows.flatMap(({ id }) => (id === null ? [] : [id]));
+		},
+
+		recordUse(scope, now) {
+			db.update(mcpGrant)
+				.set({ lastUsedAt: now })
+				.where(
+					and(
+						forClient(mcpGrant, scope),
+						or(
+							isNull(mcpGrant.lastUsedAt),
+							lt(mcpGrant.lastUsedAt, new Date(now.getTime() - 60_000)),
+						),
+					),
+				)
+				.run();
+		},
+
+		replaceConnections(
+			scope,
+			connectionIds,
+			createdAt,
+			{ consent, replacing },
+		) {
 			return db.transaction(
 				(tx) => {
-					if (
-						!tx
-							.select({ id: oauthClient.id })
-							.from(oauthClient)
-							.where(eq(oauthClient.clientId, scope.clientId))
-							.get()
-					)
+					if (!clientExists(scope.clientId))
 						return { ok: false, error: "client-not-found" };
+					if (replacing) {
+						const changed = tx
+							.update(oauthConsent)
+							.set(consent)
+							.where(
+								and(
+									forClient(oauthConsent, scope),
+									eq(oauthConsent.id, consent.id),
+								),
+							)
+							.run();
+						if (changed.changes === 0)
+							return { ok: false, error: "consent-changed" };
+					} else {
+						const existing = tx
+							.select({ id: oauthConsent.id })
+							.from(oauthConsent)
+							.where(forClient(oauthConsent, scope))
+							.get();
+						if (existing) return { ok: false, error: "consent-changed" };
+						tx.insert(oauthConsent).values(consent).run();
+					}
 					tx.insert(mcpGrant)
 						.values({ ...scope, createdAt })
 						.onConflictDoNothing()

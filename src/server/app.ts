@@ -92,6 +92,7 @@ export function createApp({
 	const compatibleEndpoint = createCompatibleEndpoint(allowPrivateLlmUrls);
 	const llmSettings = createDrizzleLlmSettings(db);
 	const toolConnections = createToolConnections(views, structure, drivers.open);
+	const grants = createDrizzleGrants(db);
 	const app = new Hono();
 	app.use("*", async (c, next) => {
 		await next();
@@ -106,6 +107,12 @@ export function createApp({
 		const mcp = protectMcp(
 			auth,
 			resource,
+			(userId, clientId) => {
+				const scope = { userId, clientId };
+				const connectionIds = grants.resolveGrant(scope);
+				if (connectionIds) grants.recordUse(scope, new Date());
+				return connectionIds;
+			},
 			createMcpServerHandler(toolConnections, resource),
 		);
 		app
@@ -143,7 +150,7 @@ export function createApp({
 			.route(
 				"/api/mcp",
 				mcpClientRoutes(auth, {
-					grants: createDrizzleGrants(db),
+					grants,
 					connections: views,
 					now: () => new Date(),
 				}),

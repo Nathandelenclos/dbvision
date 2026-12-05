@@ -5,14 +5,16 @@ import { fetchClientMetadataResource } from "@better-auth/cimd/node";
 import { mcp, requireMcpAuth } from "@better-auth/mcp";
 import { createResourceServerChallenge } from "@better-auth/oauth-provider";
 import type { AuthInfo } from "@modelcontextprotocol/server";
-import { betterAuth } from "better-auth";
+import { type BetterAuthOptions, betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { jwt } from "better-auth/plugins";
+import { and, eq } from "drizzle-orm";
 import { createMiddleware } from "hono/factory";
 import { readOrCreateSecretFile } from "../crypto/secret-file.ts";
 import type { MetadataDatabase } from "../db/index.ts";
 import * as schema from "../db/schema.ts";
+import { withDeferredMcpConsent } from "./mcp-consent.ts";
 
 export type AuthOptions = {
 	secret: string;
@@ -99,7 +101,21 @@ export function createAuth(db: MetadataDatabase, options: AuthOptions) {
 	const baseURL = publicUrl?.origin;
 	return betterAuth({
 		baseURL,
-		database: drizzleAdapter(db, { provider: "sqlite", schema }),
+		database: (options: BetterAuthOptions) =>
+			withDeferredMcpConsent(
+				drizzleAdapter(db, { provider: "sqlite", schema })(options),
+				(userId, clientId) =>
+					db
+						.select({ userId: schema.mcpGrant.userId })
+						.from(schema.mcpGrant)
+						.where(
+							and(
+								eq(schema.mcpGrant.userId, userId),
+								eq(schema.mcpGrant.clientId, clientId),
+							),
+						)
+						.get() !== undefined,
+			),
 		secret: options.secret,
 		emailAndPassword: { enabled: true },
 		disabledPaths: [
@@ -165,6 +181,10 @@ export type Auth = ReturnType<typeof createAuth>;
 export function protectMcp(
 	auth: Auth,
 	resource: URL,
+	resolveGrant: (
+		userId: string,
+		clientId: string,
+	) => readonly string[] | undefined,
 	handle: (
 		request: Request,
 		options: { authInfo: AuthInfo },
@@ -182,14 +202,7 @@ export function protectMcp(
 				.get("authorization")
 				?.trim()
 				.split(/\s+/, 2)[1];
-			if (
-				typeof sub !== "string" ||
-				!sub ||
-				typeof azp !== "string" ||
-				!azp ||
-				!token ||
-				typeof exp !== "number"
-			) {
+			function invalidToken() {
 				const message = "Invalid access token";
 				const challenge = createResourceServerChallenge(
 					new APIError("UNAUTHORIZED", { error: "invalid_token", message }),
@@ -201,6 +214,17 @@ export function protectMcp(
 					{ status: 401, headers: challenge?.headers },
 				);
 			}
+			if (
+				typeof sub !== "string" ||
+				!sub ||
+				typeof azp !== "string" ||
+				!azp ||
+				!token ||
+				typeof exp !== "number"
+			)
+				return invalidToken();
+			const connectionIds = resolveGrant(sub, azp);
+			if (!connectionIds) return invalidToken();
 			return handle(request, {
 				authInfo: {
 					token,
@@ -210,7 +234,7 @@ export function protectMcp(
 					expiresAt: exp,
 					resource,
 					resourceMetadataUrl,
-					extra: { userId: sub },
+					extra: { userId: sub, connectionIds },
 				},
 			});
 		},
