@@ -29,6 +29,25 @@ import { parseConnectionUrl } from "./url.ts";
 const selectStyle =
 	"h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive";
 
+const modeOptions = {
+	schema: {
+		label: "Schema only",
+		description: "Share schema and query metadata without sharing row values.",
+	},
+	samples: {
+		label: "Sample rows",
+		description: "Share schema and up to 20 rows per tool result.",
+	},
+	results: {
+		label: "Query results",
+		description:
+			"Share schema and all returned query rows, up to the tool limit.",
+	},
+} satisfies Record<
+	FormFields["aiDataMode"],
+	{ label: string; description: string }
+>;
+
 export function ConnectionForm({
 	engines,
 	connection,
@@ -45,6 +64,7 @@ export function ConnectionForm({
 		defaultValues: {
 			engine,
 			name: connection?.name ?? "",
+			aiDataMode: connection?.aiDataMode ?? "schema",
 			host: connection?.host ?? "",
 			port: String(connection?.port ?? engineDetails[engine].port),
 			database: connection?.database ?? "",
@@ -65,6 +85,7 @@ export function ConnectionForm({
 		useState<Awaited<ReturnType<typeof testConnection>>>();
 	const [urlError, setUrlError] = useState<string>();
 	const urlId = useId();
+	const modeId = useId();
 	const busy = isSubmitting || testing;
 	const saveButton = useRef<HTMLButtonElement>(null);
 	const testButton = useRef<HTMLButtonElement>(null);
@@ -326,6 +347,37 @@ export function ConnectionForm({
 							/>
 						</>
 					)}
+					<fieldset className="grid gap-2">
+						<legend className="mb-2 text-sm font-medium">AI data mode</legend>
+						{formSchema.shape.aiDataMode.options.map((mode) => {
+							const { label, description } = modeOptions[mode];
+							const id = `${modeId}-${mode}`;
+							return (
+								<div
+									key={mode}
+									className="grid grid-cols-[auto_1fr] items-start gap-x-2"
+								>
+									<input
+										{...form.register("aiDataMode")}
+										id={id}
+										type="radio"
+										value={mode}
+										aria-describedby={`${id}-description`}
+										className="mt-1 accent-primary focus-visible:outline-2 focus-visible:outline-ring"
+									/>
+									<label htmlFor={id} className="text-sm font-medium">
+										{label}
+									</label>
+									<p
+										id={`${id}-description`}
+										className="col-start-2 text-sm text-muted-foreground"
+									>
+										{description}
+									</p>
+								</div>
+							);
+						})}
+					</fieldset>
 					<div className="flex flex-wrap gap-2">
 						<Button ref={saveButton} type="submit" disabled={!available}>
 							{isSubmitting ? "Saving…" : "Save connection"}

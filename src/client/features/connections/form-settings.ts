@@ -33,6 +33,7 @@ const validationMessages = {
 
 const formFields = z.object({
 	name: z.string(),
+	aiDataMode: updateConnectionSchema.shape.aiDataMode.unwrap(),
 	engine: updateConnectionSchema.shape.engine.unwrap(),
 	host: z.string(),
 	port: z.string(),
