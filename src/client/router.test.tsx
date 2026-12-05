@@ -1,5 +1,8 @@
 import { QueryClient } from "@tanstack/react-query";
-import { createMemoryHistory } from "@tanstack/react-router";
+import {
+	createBrowserHistory,
+	createMemoryHistory,
+} from "@tanstack/react-router";
 import {
 	cleanup,
 	fireEvent,
@@ -8,7 +11,7 @@ import {
 	waitFor,
 	within,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { Table } from "../server/target-databases/domain/port.ts";
 import {
 	type Session,
@@ -26,6 +29,7 @@ const fetchMock = vi.hoisted(() => {
 
 afterEach(() => {
 	cleanup();
+	window.history.replaceState(null, "", "/");
 	fetchMock.mockReset();
 	vi.restoreAllMocks();
 });
@@ -49,6 +53,7 @@ function visit(
 	{
 		session = null as Session | null,
 		signUpOpen = false as boolean | null,
+		browser = false,
 	} = {},
 ) {
 	const queryClient = new QueryClient({
@@ -60,10 +65,12 @@ function visit(
 	if (signUpOpen !== null) {
 		queryClient.setQueryData(signUpOpenQuery.queryKey, signUpOpen);
 	}
-	const router = createAppRouter(
-		queryClient,
-		createMemoryHistory({ initialEntries: [path] }),
-	);
+	if (browser) window.history.replaceState(null, "", path);
+	const history = browser
+		? createBrowserHistory()
+		: createMemoryHistory({ initialEntries: [path] });
+	onTestFinished(() => history.destroy());
+	const router = createAppRouter(queryClient, history);
 	render(<App queryClient={queryClient} router={router} />);
 	return router;
 }
@@ -88,6 +95,7 @@ describe("protected pages", () => {
 	it.each([
 		"/?tab=recent",
 		"/connections",
+		"/consent",
 		"/connections/reporting",
 		"/connections/new",
 		"/connections/sample/edit",
@@ -170,6 +178,223 @@ describe("protected pages", () => {
 			"/api/connections/reporting/structure",
 			expect.objectContaining({ method: "GET" }),
 		);
+	});
+});
+
+function authorizationSearch(
+	clientId = "https://client.example/metadata.json",
+	redirectUri = "http://127.0.0.1:3838/callback",
+) {
+	const params = new URLSearchParams({
+		client_id: clientId,
+		redirect_uri: redirectUri,
+		scope: "openid profile email offline_access",
+	});
+	for (const name of [...params.keys(), "ba_param"]) {
+		params.append("ba_param", name);
+	}
+	params.set("sig", "signed-request");
+	return params.toString();
+}
+
+function authPostBody(path: string) {
+	const call = fetchMock.mock.calls.find(
+		([url]) => new URL(url, window.location.origin).pathname === path,
+	);
+	if (!call) throw new Error(`No request to ${path}`);
+	expect(call[1].method.toUpperCase()).toBe("POST");
+	return JSON.parse(call[1].body);
+}
+
+describe("MCP consent", () => {
+	function serveConsent(clientUri: string, consentResponse?: Response) {
+		fetchMock.mockImplementation(async (input: string) => {
+			const url = new URL(input, window.location.origin);
+			switch (url.pathname) {
+				case "/api/auth/oauth2/public-client":
+					return Response.json({
+						client_id: url.searchParams.get("client_id"),
+						client_name: "<b>Database assistant</b>",
+						client_uri: clientUri,
+						logo_uri: "https://client.example/logo.png",
+					});
+				case "/api/connections":
+					return Response.json([{ id: "reports", name: "Reports" }]);
+				case "/api/auth/oauth2/consent":
+					return (
+						consentResponse ??
+						Response.json({ redirect: true, url: "#decided" })
+					);
+				default:
+					return new Response(null, { status: 404 });
+			}
+		});
+	}
+
+	function visitConsent(search = authorizationSearch()) {
+		visit(`/consent?${search}`, { session: ada, browser: true });
+	}
+
+	it("shows the client, callback, permissions and connections before a decision", async () => {
+		const clientUri = "https://client.example/about";
+		serveConsent(clientUri);
+		visitConsent();
+
+		const heading = await screen.findByRole("heading", {
+			name: "Authorize an MCP client",
+		});
+		expect(await screen.findByText("Reports")).toBeDefined();
+		expect(document.activeElement).toBe(heading);
+		expect(screen.getByText("<b>Database assistant</b>")).toBeDefined();
+		expect(screen.getByText("client.example")).toBeDefined();
+		expect(screen.getByText("127.0.0.1:3838")).toBeDefined();
+		expect(screen.getByText("Identify your DBVision account")).toBeDefined();
+		expect(screen.getByText("Read your profile information")).toBeDefined();
+		expect(screen.getByText("Read your email address")).toBeDefined();
+		expect(screen.getByText("Keep access when you are offline")).toBeDefined();
+		const website = screen.getByRole("link", { name: clientUri });
+		expect(website.getAttribute("href")).toBe(clientUri);
+		expect(website.getAttribute("rel")).toBe("noopener noreferrer");
+		expect(document.querySelector("img")).toBeNull();
+	});
+
+	it("identifies dynamic registration and renders a non-HTTPS website as text", async () => {
+		const clientUri = "http://client.example/about";
+		serveConsent(clientUri);
+		visitConsent(authorizationSearch("generated-client-id"));
+
+		expect(await screen.findByText("Dynamically registered")).toBeDefined();
+		expect(screen.getByText(clientUri)).toBeDefined();
+		expect(screen.queryByRole("link", { name: clientUri })).toBeNull();
+	});
+
+	it("shows the application scheme for a native callback without a host", async () => {
+		serveConsent("https://client.example/about");
+		visitConsent(authorizationSearch(undefined, "example.client:/callback"));
+
+		expect(await screen.findByText("example.client")).toBeDefined();
+	});
+
+	it.each([
+		["Accept", true],
+		["Deny", false],
+	])(
+		"sends the signed authorization request when the user clicks %s",
+		async (label, accept) => {
+			serveConsent("https://client.example/about");
+			const search = authorizationSearch();
+			visitConsent(search);
+
+			fireEvent.click(await screen.findByRole("button", { name: label }));
+
+			await waitFor(() => expect(window.location.hash).toBe("#decided"));
+			expect(authPostBody("/api/auth/oauth2/consent")).toEqual({
+				accept,
+				oauth_query: search,
+			});
+		},
+	);
+
+	it("locks both decisions once one was accepted by the server", async () => {
+		serveConsent("https://client.example/about");
+		visitConsent();
+
+		fireEvent.click(await screen.findByRole("button", { name: "Accept" }));
+		await waitFor(() => expect(window.location.hash).toBe("#decided"));
+
+		const accept = screen.getByRole<HTMLButtonElement>("button", {
+			name: "Accept",
+		});
+		const deny = screen.getByRole<HTMLButtonElement>("button", {
+			name: "Deny",
+		});
+		expect([accept.disabled, deny.disabled]).toEqual([true, true]);
+		fireEvent.click(deny);
+		expect(
+			fetchMock.mock.calls.filter(
+				([url]) =>
+					new URL(url, window.location.origin).pathname ===
+					"/api/auth/oauth2/consent",
+			),
+		).toHaveLength(1);
+	});
+
+	it.each([
+		["is unsigned", (p: URLSearchParams) => p.delete("sig")],
+		[
+			"has an unsigned redirect address",
+			(p: URLSearchParams) => {
+				const names = p.getAll("ba_param").filter((n) => n !== "redirect_uri");
+				p.delete("ba_param");
+				for (const name of names) p.append("ba_param", name);
+			},
+		],
+		["repeats the client", (p: URLSearchParams) => p.append("client_id", "x")],
+		[
+			"has no usable redirect address",
+			(p: URLSearchParams) => p.set("redirect_uri", "not a url"),
+		],
+	])("offers no decision when the request %s", async (_, tamper) => {
+		serveConsent("https://client.example/about");
+		const params = new URLSearchParams(authorizationSearch());
+		tamper(params);
+		visitConsent(params.toString());
+
+		expect((await screen.findByRole("alert")).textContent).toContain(
+			"Start again from your MCP client",
+		);
+		expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+		expect(fetchMock).not.toHaveBeenCalledWith(
+			expect.stringContaining("/oauth2/public-client"),
+			expect.anything(),
+		);
+	});
+
+	it("offers neither decision without a pending authorization request", async () => {
+		visitConsent("");
+
+		expect((await screen.findByRole("alert")).textContent).toContain(
+			"Start again from your MCP client",
+		);
+		expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Deny" })).toBeNull();
+	});
+
+	it("waits for connection details before offering consent and reports a load failure", async () => {
+		const connections = Promise.withResolvers<Response>();
+		fetchMock.mockImplementation(async (url: string) =>
+			url === "/api/connections"
+				? connections.promise
+				: Response.json({ client_name: "Database assistant" }),
+		);
+		visitConsent();
+
+		expect((await screen.findByRole("status")).textContent).toBe(
+			"Loading authorization details…",
+		);
+		expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+		connections.resolve(new Response(null, { status: 503 }));
+		expect((await screen.findByRole("alert")).textContent).toContain(
+			"Could not load authorization details.",
+		);
+		expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+	});
+
+	it("keeps the request visible when the server rejects a decision", async () => {
+		serveConsent(
+			"https://client.example/about",
+			Response.json({ error: "invalid_signature" }, { status: 400 }),
+		);
+		visitConsent();
+		fireEvent.click(await screen.findByRole("button", { name: "Deny" }));
+
+		expect((await screen.findByRole("alert")).textContent).toContain(
+			"Could not submit your decision",
+		);
+		expect(screen.getByText("Reports")).toBeDefined();
+		expect(
+			screen.getByRole<HTMLButtonElement>("button", { name: "Deny" }).disabled,
+		).toBe(false);
 	});
 });
 
@@ -646,24 +871,64 @@ describe("sign-in page", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 	}
 
-	it("takes a user with the right password to the page they asked for", async () => {
-		fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
-			const url = input instanceof Request ? input.url : String(input);
-			const body = url.includes("/sign-in/")
-				? { redirect: false, token: "session-token", user: ada.user }
-				: { session: { userId: "ada" }, user: ada.user };
-			return Response.json(body);
-		});
-		const router = visit("/login?redirect=%2F%3Ftab%3Drecent");
+	it.each([
+		["%2F%3Ftab%3Drecent", { tab: "recent" }],
+		["https%3A%2F%2Fexternal.example", {}],
+	])(
+		"uses a safe return path after regular sign-in (%s)",
+		async (redirect, search) => {
+			fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+				const url = input instanceof Request ? input.url : String(input);
+				const body = url.includes("/sign-in/")
+					? { redirect: false, token: "session-token", user: ada.user }
+					: { session: { userId: "ada" }, user: ada.user };
+				return Response.json(body);
+			});
+			const router = visit(`/login?redirect=${redirect}`);
+
+			await screen.findByRole("heading", { name: "Sign in to DBVision" });
+			signIn("ada@example.com", "correct horse");
+
+			expect(
+				await screen.findByText("Signed in as ada@example.com"),
+			).toBeDefined();
+			expect(router.state.location.pathname).toBe("/");
+			expect(router.state.location.search).toEqual(search);
+		},
+	);
+
+	it("follows the authorization continuation returned by Better Auth after sign-in", async () => {
+		const search = authorizationSearch();
+		const path = `/login?${search}&redirect=%2Fconnections`;
+		// A fragment lets jsdom observe the library's document navigation.
+		serverAnswers(200, { redirect: true, url: "#oauth-continuation" });
+		const router = visit(path, { browser: true });
 
 		await screen.findByRole("heading", { name: "Sign in to DBVision" });
 		signIn("ada@example.com", "correct horse");
 
-		expect(
-			await screen.findByText("Signed in as ada@example.com"),
-		).toBeDefined();
-		expect(router.state.location.pathname).toBe("/");
-		expect(router.state.location.search).toEqual({ tab: "recent" });
+		await waitFor(() =>
+			expect(window.location.hash).toBe("#oauth-continuation"),
+		);
+		expect(router.state.location.pathname).toBe("/login");
+		expect(authPostBody("/api/auth/sign-in/email")).toEqual({
+			email: "ada@example.com",
+			password: "correct horse",
+			oauth_query: search,
+		});
+	});
+
+	it("tells the user when the signed authorization request expired", async () => {
+		serverAnswers(400, { error: "invalid_signature" });
+		const router = visit(`/login?${authorizationSearch()}`, { browser: true });
+
+		await screen.findByRole("heading", { name: "Sign in to DBVision" });
+		signIn("ada@example.com", "correct horse");
+
+		expect((await screen.findByRole("alert")).textContent).toBe(
+			"This authorization request expired. Start again from your MCP client.",
+		);
+		expect(router.state.location.pathname).toBe("/login");
 	});
 
 	it("tells the user their email or password is wrong and keeps them out", async () => {

@@ -1,9 +1,12 @@
+import { oauthProviderClient } from "@better-auth/oauth-provider/client";
 import { queryOptions } from "@tanstack/react-query";
 import { createAuthClient } from "better-auth/react";
 import { RequestError } from "../../lib/request-error.ts";
 
 /** Talks to the Better Auth routes of this server, under `/api/auth`. */
-export const authClient = createAuthClient();
+export const authClient = createAuthClient({
+	plugins: [oauthProviderClient()],
+});
 
 export type Session = NonNullable<typeof authClient.$Infer.Session>;
 

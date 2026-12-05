@@ -12,6 +12,7 @@ describe("after sign-in", () => {
 		["another site", "https://evil.example/"],
 		["a protocol-relative address", "//evil.example/"],
 		["a backslash address", "/\\evil.example/"],
+		["a protocol-relative address with a tab", "/\t/evil.example/"],
 		["a script address", "javascript:alert(1)"],
 		["nothing", undefined],
 	])("sends the user home when the target is %s", (_, target) => {
