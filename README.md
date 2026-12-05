@@ -68,6 +68,9 @@ Keep the SQLite target directory writable only by trusted accounts. Target datab
 Testing or using a connection makes the server open a network connection to the host and port a signed-in user entered, including hosts on the server's private network. DBVision has no host allowlist yet: give accounts only to people you trust with that access, or restrict the outbound traffic of the server.
 
 For PostgreSQL connections, use a [dedicated read-only role](docs/guides/postgresql-read-only-role.md).
+
+To connect Claude Code or Codex to the MCP server, see [Connect Claude Code and Codex](docs/guides/connect-mcp-clients.md).
+
 ### Rotate or revoke the master key
 
 The operator needs the current key, access to the deployment's secret settings, and permission to stop and start the service. Rotation takes two restarts. During the first, DBVision re-encrypts every stored secret before it accepts traffic.
