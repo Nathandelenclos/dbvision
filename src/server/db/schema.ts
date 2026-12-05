@@ -7,6 +7,7 @@ import {
 	text,
 	uniqueIndex,
 } from "drizzle-orm/sqlite-core";
+import type { ChatMessage } from "../chat/domain/conversation.ts";
 import {
 	type AiDataMode,
 	defaultAiDataMode,
@@ -142,6 +143,51 @@ export const connection = sqliteTable(
 		check(
 			"connection_ai_data_mode_check",
 			sql`${table.aiDataMode} in ('schema', 'samples', 'results')`,
+		),
+	],
+);
+
+export const chatConversation = sqliteTable(
+	"chat_conversation",
+	{
+		id: text("id").primaryKey(),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		connectionId: text("connection_id")
+			.notNull()
+			.references(() => connection.id, { onDelete: "cascade" }),
+		title: text("title").notNull(),
+		createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+		updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+	},
+	(table) => [
+		index("chat_conversation_scope_updated_idx").on(
+			table.connectionId,
+			table.userId,
+			table.updatedAt,
+			table.id,
+		),
+	],
+);
+
+export const chatMessage = sqliteTable(
+	"chat_message",
+	{
+		id: text("id").primaryKey(),
+		conversationId: text("conversation_id")
+			.notNull()
+			.references(() => chatConversation.id, { onDelete: "cascade" }),
+		role: text("role").$type<ChatMessage["role"]>().notNull(),
+		parts: text("parts", { mode: "json" })
+			.$type<ChatMessage["parts"]>()
+			.notNull(),
+		createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+	},
+	(table) => [
+		index("chat_message_conversation_created_idx").on(
+			table.conversationId,
+			table.createdAt,
 		),
 	],
 );
