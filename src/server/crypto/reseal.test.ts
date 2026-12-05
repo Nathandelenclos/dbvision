@@ -107,10 +107,8 @@ it("re-seals an LLM key under its user and provider with the current master key"
 	).toThrow();
 });
 
-it("keeps chat history readable with only the new key and skips unreadable history", async () => {
+async function chatHistory(box: ReturnType<typeof createSecretBox>) {
 	const db = database();
-	const previous = randomBytes(32);
-	const current = randomBytes(32);
 	const scope = {
 		userId: "owner",
 		connectionId: "connection-1",
@@ -124,39 +122,28 @@ it("keeps chat history readable with only the new key and skips unreadable histo
 			engine: "postgres",
 		})
 		.run();
-	const oldHistory = createDrizzleConversationRepository(
-		db,
-		createSecretBox(previous),
-	);
+	const history = createDrizzleConversationRepository(db, box);
 	const message = {
 		id: "message-1",
 		role: "user" as const,
 		parts: [{ type: "text" as const, text: "Show the data" }],
 	};
-	await oldHistory.create(scope, "Show the data");
-	await oldHistory.appendTurn(scope, [message]);
+	await history.create(scope, "Show the data");
+	await history.appendTurn(scope, [message]);
+	return { db, history, scope, message };
+}
 
-	const lostScope = { ...scope, conversationId: "conversation-2" };
-	const lostHistory = createDrizzleConversationRepository(
-		db,
-		createSecretBox(randomBytes(32)),
+it("keeps chat history readable with only the new key after rotation", async () => {
+	const previous = randomBytes(32);
+	const current = randomBytes(32);
+	const { db, history, scope, message } = await chatHistory(
+		createSecretBox(previous),
 	);
-	await lostHistory.create(lostScope, "Lost title");
-	await lostHistory.appendTurn(lostScope, [{ ...message, id: "message-2" }]);
-	const readTitle = db.$client.prepare<[string], { title: string }>(
-		"SELECT title FROM chat_conversation WHERE id = ?",
-	);
-	const readParts = db.$client.prepare<[string], { parts: string }>(
-		"SELECT parts FROM chat_message WHERE id = ?",
-	);
-	const lostTitle = readTitle.get(lostScope.conversationId);
-	const lostParts = readParts.get("message-2");
-	assert(lostTitle && lostParts);
 
 	expect(resealSecrets(db.$client, createSecretBox(current, previous))).toEqual(
 		{
 			resealed: 2,
-			skipped: 2,
+			skipped: 0,
 		},
 	);
 
@@ -168,12 +155,34 @@ it("keeps chat history readable with only the new key and skips unreadable histo
 		title: "Show the data",
 		messages: [message],
 	});
-	expect(await oldHistory.find(scope)).toMatchObject({
+	expect(await history.find(scope)).toMatchObject({
 		title: "Unreadable conversation",
 		messages: [{ id: message.id, parts: [], unreadable: true }],
 	});
-	expect(readTitle.get(lostScope.conversationId)).toEqual(lostTitle);
-	expect(readParts.get("message-2")).toEqual(lostParts);
+});
+
+it("leaves unreadable chat history untouched during rotation", async () => {
+	const { db, scope, message } = await chatHistory(
+		createSecretBox(randomBytes(32)),
+	);
+	const readTitle = db.$client.prepare<[string], { title: string }>(
+		"SELECT title FROM chat_conversation WHERE id = ?",
+	);
+	const readParts = db.$client.prepare<[string], { parts: string }>(
+		"SELECT parts FROM chat_message WHERE id = ?",
+	);
+	const lostTitle = readTitle.get(scope.conversationId);
+	const lostParts = readParts.get(message.id);
+	assert(lostTitle && lostParts);
+
+	expect(
+		resealSecrets(
+			db.$client,
+			createSecretBox(randomBytes(32), randomBytes(32)),
+		),
+	).toEqual({ resealed: 0, skipped: 2 });
+	expect(readTitle.get(scope.conversationId)).toEqual(lostTitle);
+	expect(readParts.get(message.id)).toEqual(lostParts);
 });
 
 it("rolls back earlier writes when an LLM key cannot be opened", () => {

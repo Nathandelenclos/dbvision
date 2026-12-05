@@ -365,7 +365,7 @@ it("keeps conversation titles, message text, and query SQL encrypted in SQLite",
 	});
 });
 
-it("keeps a conversation accessible when encrypted values are copied from other rows", async () => {
+async function copiedHistoryFixture() {
 	const { app, configure, cookie, dataDir, path } = await fixture();
 	await configure();
 	textModel("First answer");
@@ -385,7 +385,12 @@ it("keeps a conversation accessible when encrypted values are copied from other 
 			"UPDATE chat_message SET parts = (SELECT parts FROM chat_message WHERE conversation_id = ? AND role = 'assistant') WHERE conversation_id = ? AND role = 'assistant'",
 		).run(otherId, conversationId);
 	});
+	return { app, cookie, path, conversationId, otherId };
+}
 
+it("keeps a conversation with an unreadable title in the owner's list", async () => {
+	const { app, cookie, path, conversationId, otherId } =
+		await copiedHistoryFixture();
 	const list = await send(
 		app,
 		"GET",
@@ -405,6 +410,10 @@ it("keeps a conversation accessible when encrypted values are copied from other 
 			title: "Unreadable conversation",
 		}),
 	);
+});
+
+it("hides unreadable message content while preserving readable messages", async () => {
+	const { app, cookie, path, conversationId } = await copiedHistoryFixture();
 	const detailPath = `${path}/conversations/${conversationId}`;
 	const detail = await send(app, "GET", detailPath, undefined, cookie);
 	expect(detail.status).toBe(200);
@@ -415,7 +424,10 @@ it("keeps a conversation accessible when encrypted values are copied from other 
 			{ role: "assistant", parts: [], unreadable: true },
 		],
 	});
+});
 
+it("replays only readable messages when the owner resumes a conversation", async () => {
+	const { app, cookie, path, conversationId } = await copiedHistoryFixture();
 	const model = textModel("Follow-up answer");
 	await saveConversation(
 		await post(
@@ -435,7 +447,11 @@ it("keeps a conversation accessible when encrypted values are copied from other 
 	expect(prompt).toContain("First question");
 	expect(prompt).toContain("Follow-up question");
 	expect(prompt).not.toContain("Second answer");
+});
 
+it("lets the owner delete a conversation with unreadable content", async () => {
+	const { app, cookie, path, conversationId } = await copiedHistoryFixture();
+	const detailPath = `${path}/conversations/${conversationId}`;
 	expect(
 		(await send(app, "DELETE", detailPath, undefined, cookie)).status,
 	).toBe(204);
