@@ -94,6 +94,13 @@ function violation(file: string, specifier: string): string | undefined {
 			return "tools import server auth";
 
 		const imported = serverLocation(target);
+		if (
+			target === "src/server/target-databases/infrastructure/registry" &&
+			file !== "src/server/app.ts" &&
+			file !== "src/server/main.ts" &&
+			!file.endsWith(".test.ts")
+		)
+			return "production access to the engine registry bypasses composition";
 		if (blockedLayers[server.layer]?.includes(imported.layer))
 			return `${server.layer} imports ${imported.layer}`;
 		if (
@@ -185,6 +192,7 @@ it.each([
 	["server/a/infrastructure/adapter.ts", "../../b/infrastructure/adapter.ts"],
 	["server/a/application/query.ts", "../../b/domain/entity.ts"],
 	["server/a/application/query.ts", "../../db/index.ts"],
+	["server/bypass.ts", "./target-databases/infrastructure/registry.ts"],
 	[
 		"server/tools/application/catalog.ts",
 		"@modelcontextprotocol/sdk/server/mcp.js",

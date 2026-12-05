@@ -1,4 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { randomBytes } from "node:crypto";
+import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
+import { createSecretBox } from "./crypto/secret-box.ts";
+import { openDatabase } from "./db/index.ts";
+import { execution } from "./db/schema.ts";
+import { DriverError } from "./target-databases/domain/port.ts";
 import {
 	type App,
 	cookieFrom,
@@ -6,14 +11,192 @@ import {
 	newDataDir,
 	newSecret,
 	post,
+	send,
 	signIn,
 	signUp,
 	startApp,
 } from "./testing/app.ts";
+import { stubDriver } from "./testing/stub-driver.ts";
 
 function getSession(app: App, cookie: string) {
 	return app.request("/api/auth/get-session", { headers: { cookie } });
 }
+
+async function auditableConnection() {
+	const dataDir = newDataDir();
+	const secretBox = createSecretBox(randomBytes(32));
+	const result = { columns: [], rows: [[42]], truncated: true };
+	const execute = vi.fn(async () => result);
+	const app = startApp({
+		dataDir,
+		secretBox,
+		createDriver: () => ({
+			...stubDriver(),
+			execute,
+			readPage: async () => result,
+			introspect: async () => ({
+				schemas: [
+					{
+						name: "public",
+						tables: [
+							{
+								name: "items",
+								kind: "base table",
+								estimatedRows: null,
+								columns: [
+									{
+										name: "id",
+										type: "integer",
+										nullable: false,
+										default: null,
+									},
+								],
+								primaryKey: [],
+								indexes: [],
+								foreignKeys: [],
+							},
+						],
+					},
+				],
+			}),
+		}),
+	});
+	const signed = await signUp(app, credentials("ada"));
+	const { user } = (await signed.json()) as { user: { id: string } };
+	const cookie = cookieFrom(signed);
+	const saved = await post(
+		app,
+		"/api/connections",
+		{
+			name: "Shop",
+			engine: "postgres",
+			host: "shop.internal",
+			port: 5432,
+			database: "shop",
+			user: "reader",
+		},
+		cookie,
+	);
+	assert(saved.status === 201);
+	const { id } = (await saved.json()) as { id: string };
+	const db = openDatabase(dataDir);
+	onTestFinished(() => {
+		db.$client.close();
+	});
+	return {
+		app,
+		cookie,
+		db,
+		execute,
+		id,
+		path: `/api/connections/${id}`,
+		secretBox,
+		userId: user.id,
+	};
+}
+
+describe("target execution audit", () => {
+	it("attributes editor and grid calls to the session and excludes cached catalog reads", async () => {
+		const { app, cookie, db, id, path, secretBox, userId } =
+			await auditableConnection();
+		const sql = "SELECT 'editor text'";
+		expect(
+			(
+				await post(
+					app,
+					`${path}/query`,
+					{ sql, userId: "forged", origin: "mcp", clientId: "forged" },
+					cookie,
+				)
+			).status,
+		).toBe(200);
+		expect(
+			(
+				await post(
+					app,
+					`${path}/rows`,
+					{
+						schema: "public",
+						table: "items",
+						limit: 1,
+						offset: 0,
+						orderBy: [{ column: "id", direction: "desc" }],
+						filters: [{ column: "id", operator: "eq", value: "grid value" }],
+					},
+					cookie,
+				)
+			).status,
+		).toBe(200);
+		expect(
+			(await send(app, "GET", `${path}/completions`, undefined, cookie)).status,
+		).toBe(200);
+
+		const records = db.select().from(execution).all();
+		expect(records.map(({ operation }) => operation)).toEqual([
+			"execute",
+			"introspect",
+			"readPage",
+		]);
+		for (const record of records)
+			expect(record).toMatchObject({
+				userId,
+				connectionId: id,
+				mcpClientId: null,
+				status: "ok",
+			});
+		const [editor, catalog, page] = records;
+		assert(editor?.statement);
+		expect(secretBox.open(editor.statement)).toBe(sql);
+		expect(editor).toMatchObject({
+			origin: "sql-editor",
+			rowCount: 1,
+			truncated: true,
+		});
+		expect(catalog).toMatchObject({
+			origin: "explorer",
+			statement: null,
+			rowCount: null,
+			truncated: null,
+		});
+		expect(page).toMatchObject({
+			origin: "explorer",
+			statement: null,
+			rowCount: 1,
+			truncated: true,
+			pageDetails: {
+				schema: "public",
+				table: "items",
+				orderBy: [{ column: "id", direction: "desc" }],
+				filters: [{ column: "id", operator: "eq" }],
+			},
+		});
+		expect(JSON.stringify(records)).not.toMatch(/editor text|grid value/);
+	});
+
+	it("returns a generic server error when the audit insert and the target call both fail", async () => {
+		const { app, cookie, db, execute, path } = await auditableConnection();
+		using log = vi.spyOn(console, "error").mockImplementation(() => {});
+		db.$client.exec(
+			`CREATE TRIGGER deny_audit BEFORE INSERT ON execution BEGIN SELECT RAISE(ABORT, 'write refused'); END`,
+		);
+		execute.mockRejectedValueOnce(
+			new DriverError("syntax", "engine diagnostic"),
+		);
+		const response = await post(
+			app,
+			`${path}/query`,
+			{ sql: "SELECT 1" },
+			cookie,
+		);
+
+		expect(response.status).toBe(500);
+		expect(await response.json()).toEqual({ error: "Internal Server Error" });
+		expect(execute).toHaveBeenCalledOnce();
+		expect(JSON.stringify(log.mock.calls)).not.toMatch(
+			/write refused|engine diagnostic|SELECT 1/,
+		);
+	});
+});
 
 describe("GET /api/health", () => {
 	it("reports that the server is up", async () => {

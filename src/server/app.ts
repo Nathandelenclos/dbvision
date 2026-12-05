@@ -11,6 +11,11 @@ import type { createSecretBox } from "./crypto/secret-box.ts";
 import type { MetadataDatabase } from "./db/index.ts";
 import { diagramRoutes } from "./diagram/http/routes.ts";
 import { queryRoutes } from "./query/http/routes.ts";
+import {
+	auditedDriver,
+	recordExecution,
+} from "./query-log/application/index.ts";
+import { createDrizzleExecutionLog } from "./query-log/infrastructure/drizzle-execution-log.ts";
 import { rowsRoutes } from "./rows/http/routes.ts";
 import { structureRoutes } from "./structure/http/routes.ts";
 import { createStructureCache } from "./structure/infrastructure/structure-cache.ts";
@@ -48,8 +53,12 @@ export function createApp({
 		openSecret: secretBox.open,
 		createDriver,
 	};
+	const { insert } = createDrizzleExecutionLog(db);
+	const recorder = { insert, createId: randomUUID, seal: secretBox.seal };
 	const drivers = createConnectionDrivers(
 		driverDeps,
+		(driver, scope) =>
+			auditedDriver(driver, scope, (entry) => recordExecution(recorder, entry)),
 		(userId, connectionId) => {
 			structure.evict({ userId, connectionId });
 		},
