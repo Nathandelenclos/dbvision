@@ -71,6 +71,20 @@ describe("secret box", () => {
 		expect(() => previousBox.open(sealed)).toThrow();
 	});
 
+	it("authenticates the associated data with either key", () => {
+		const previous = randomBytes(32);
+		const rotating = createSecretBox(randomBytes(32), previous);
+		const aad = Buffer.from("owner:provider");
+		for (const source of [rotating, createSecretBox(previous)]) {
+			const sealed = source.seal("test-key-not-real", aad);
+
+			expect(rotating.open(sealed, aad)).toBe("test-key-not-real");
+			expect(() => rotating.open(sealed)).toThrow();
+			expect(() => rotating.open(sealed, Buffer.from("wrong"))).toThrow();
+		}
+		expect(() => rotating.open(rotating.seal("no AAD"), aad)).toThrow();
+	});
+
 	it("rejects a value from a third key during rotation", () => {
 		const rotating = createSecretBox(randomBytes(32), randomBytes(32));
 		const sealed = box.seal(randomBytes(12).toString("base64url"));

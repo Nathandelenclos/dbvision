@@ -20,11 +20,12 @@ export function createSecretBox(current: Buffer, previous?: Buffer) {
 		throw new Error("The previous master key must be 32 bytes.");
 	}
 	return {
-		seal(plaintext: string): SealedSecret {
+		seal(plaintext: string, associatedData?: Buffer): SealedSecret {
 			const iv = randomBytes(ivLength);
 			const cipher = createCipheriv(algorithm, current, iv, {
 				authTagLength: tagLength,
 			});
+			if (associatedData) cipher.setAAD(associatedData);
 			const ciphertext = Buffer.concat([
 				cipher.update(plaintext, "utf8"),
 				cipher.final(),
@@ -36,7 +37,7 @@ export function createSecretBox(current: Buffer, previous?: Buffer) {
 		},
 
 		/** Throws when the value was modified, sealed under another key, or has an unknown format. */
-		open(sealed: SealedSecret): string {
+		open(sealed: SealedSecret, associatedData?: Buffer): string {
 			const [prefix, encodedIv, encodedTag, encodedCiphertext, ...rest] =
 				sealed.split(".");
 			if (
@@ -56,6 +57,7 @@ export function createSecretBox(current: Buffer, previous?: Buffer) {
 				const decipher = createDecipheriv(algorithm, key, iv, {
 					authTagLength: tagLength,
 				});
+				if (associatedData) decipher.setAAD(associatedData);
 				decipher.setAuthTag(tag);
 				const plaintext = decipher.update(ciphertext);
 				let final: Buffer;

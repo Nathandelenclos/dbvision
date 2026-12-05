@@ -2,8 +2,9 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterEach, expect, it } from "vitest";
 import { openDatabase } from "../db/index.ts";
-import { connection, execution, user } from "../db/schema.ts";
+import { connection, execution, llmSettings, user } from "../db/schema.ts";
 import { newDataDir, newSecret } from "../testing/app.ts";
+import { llmKeyAssociatedData } from "./llm-key-context.ts";
 import { resealSecrets, sealedColumns } from "./reseal.ts";
 import { createSecretBox, type SealedSecret } from "./secret-box.ts";
 
@@ -67,6 +68,76 @@ it("names the row but never the sealed value or its plaintext when neither key o
 	expect(message).toMatch(/connection\.password.*connection-1/);
 	expect(message.includes(sealed)).toBe(false);
 	expect(message.includes(plaintext)).toBe(false);
+});
+
+it("re-seals an LLM key under its user and provider with the current master key", () => {
+	const db = database();
+	const previous = randomBytes(32);
+	const current = randomBytes(32);
+	const plaintext = "test-key-not-real";
+	const aad = llmKeyAssociatedData("owner", "openai");
+	const sealed = createSecretBox(previous).seal(plaintext, aad);
+	db.insert(llmSettings)
+		.values({
+			userId: "owner",
+			provider: "openai",
+			model: "test-model",
+			apiKey: sealed,
+		})
+		.run();
+
+	expect(resealSecrets(db.$client, createSecretBox(current, previous))).toEqual(
+		{
+			resealed: 1,
+			skipped: 0,
+		},
+	);
+
+	const row = db.select().from(llmSettings).get();
+	expect(row?.apiKey).toBeDefined();
+	if (!row) throw new Error("Missing LLM settings");
+	const box = createSecretBox(current);
+	expect(box.open(row.apiKey, aad)).toBe(plaintext);
+	expect(() =>
+		box.open(row.apiKey, llmKeyAssociatedData("other", "openai")),
+	).toThrow();
+	expect(() =>
+		box.open(row.apiKey, llmKeyAssociatedData("owner", "mistral")),
+	).toThrow();
+});
+
+it("rolls back earlier writes when an LLM key cannot be opened", () => {
+	const db = database();
+	const previous = randomBytes(32);
+	const box = createSecretBox(previous);
+	const password = box.seal("test-password-not-real");
+	const apiKey = box.seal(
+		"test-key-not-real",
+		llmKeyAssociatedData("owner", "mistral"),
+	);
+	db.insert(connection)
+		.values({
+			id: "shop",
+			userId: "owner",
+			name: "Shop",
+			engine: "postgres",
+			password,
+		})
+		.run();
+	db.insert(llmSettings)
+		.values({
+			userId: "owner",
+			provider: "openai",
+			model: "test-model",
+			apiKey,
+		})
+		.run();
+
+	expect(() =>
+		resealSecrets(db.$client, createSecretBox(randomBytes(32), previous)),
+	).toThrow('Could not re-seal llm_settings.api_key for row "owner".');
+	expect(db.select().from(connection).get()?.password).toBe(password);
+	expect(db.select().from(llmSettings).get()?.apiKey).toBe(apiKey);
 });
 
 it("re-seals every execution statement across pages and leaves unreadable ones untouched", () => {

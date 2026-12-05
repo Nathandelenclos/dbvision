@@ -52,6 +52,7 @@ const app = createApp({
 	db,
 	secretBox,
 	executionHistoryCutoff: () => executionLogCutoff(retentionDays),
+	allowPrivateLlmUrls: process.env.DBVISION_LLM_ALLOW_PRIVATE_URLS === "true",
 	isSignUpOpen: () => isSignUpOpen(db, allowSignUp),
 });
 

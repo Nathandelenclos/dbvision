@@ -1,5 +1,6 @@
 import { relations, sql } from "drizzle-orm";
 import {
+	check,
 	index,
 	integer,
 	sqliteTable,
@@ -8,6 +9,7 @@ import {
 } from "drizzle-orm/sqlite-core";
 import type { Engine, SslMode } from "../connections/domain/connection.ts";
 import type { SealedSecret } from "../crypto/secret-box.ts";
+import type { LlmProvider } from "../llm/domain/settings.ts";
 import type {
 	ExecutionOperation,
 	ExecutionOrigin,
@@ -172,6 +174,28 @@ export const execution = sqliteTable(
 			table.origin,
 			table.createdAt,
 			table.id,
+		),
+	],
+);
+
+export const llmSettings = sqliteTable(
+	"llm_settings",
+	{
+		userId: text("user_id")
+			.primaryKey()
+			.references(() => user.id, { onDelete: "cascade" }),
+		provider: text("provider").$type<LlmProvider>().notNull(),
+		model: text("model").notNull(),
+		baseUrl: text("base_url"),
+		apiKey: text("api_key").$type<SealedSecret>().notNull(),
+		updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+			.default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+			.notNull(),
+	},
+	(table) => [
+		check(
+			"llm_settings_provider_check",
+			sql`${table.provider} in ('openai', 'anthropic', 'mistral', 'openai-compatible')`,
 		),
 	],
 );
