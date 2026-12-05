@@ -16,6 +16,7 @@ import { Route as AuthenticatedIndexRouteImport } from "./routes/_authenticated/
 import { Route as AuthenticatedConnectionsRouteImport } from "./routes/_authenticated/connections"
 import { Route as AuthenticatedConnectionsConnectionIdRouteImport } from "./routes/_authenticated/connections_.$connectionId"
 import { Route as AuthenticatedConnectionsNewRouteImport } from "./routes/_authenticated/connections_.new"
+import { Route as AuthenticatedSettingsAiRouteImport } from "./routes/_authenticated/settings/ai"
 import { Route as AuthenticatedConnectionsConnectionIdDiagramRouteImport } from "./routes/_authenticated/connections_.$connectionId.diagram"
 import { Route as AuthenticatedConnectionsConnectionIdEditRouteImport } from "./routes/_authenticated/connections_.$connectionId.edit"
 import { Route as AuthenticatedConnectionsConnectionIdSqlRouteImport } from "./routes/_authenticated/connections_.$connectionId.sql"
@@ -60,6 +61,11 @@ const AuthenticatedConnectionsNewRoute =
     path: "/connections/new",
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedSettingsAiRoute = AuthenticatedSettingsAiRouteImport.update({
+  id: "/settings/ai",
+  path: "/settings/ai",
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedConnectionsConnectionIdDiagramRoute =
   AuthenticatedConnectionsConnectionIdDiagramRouteImport.update({
     id: "/diagram",
@@ -106,6 +112,7 @@ export interface FileRoutesByFullPath {
   "/connections": typeof AuthenticatedConnectionsRoute
   "/connections/$connectionId": typeof AuthenticatedConnectionsConnectionIdRouteWithChildren
   "/connections/new": typeof AuthenticatedConnectionsNewRoute
+  "/settings/ai": typeof AuthenticatedSettingsAiRoute
   "/connections/$connectionId/diagram": typeof AuthenticatedConnectionsConnectionIdDiagramRoute
   "/connections/$connectionId/edit": typeof AuthenticatedConnectionsConnectionIdEditRoute
   "/connections/$connectionId/sql": typeof AuthenticatedConnectionsConnectionIdSqlRoute
@@ -120,6 +127,7 @@ export interface FileRoutesByTo {
   "/": typeof AuthenticatedIndexRoute
   "/connections/$connectionId": typeof AuthenticatedConnectionsConnectionIdRouteWithChildren
   "/connections/new": typeof AuthenticatedConnectionsNewRoute
+  "/settings/ai": typeof AuthenticatedSettingsAiRoute
   "/connections/$connectionId/diagram": typeof AuthenticatedConnectionsConnectionIdDiagramRoute
   "/connections/$connectionId/edit": typeof AuthenticatedConnectionsConnectionIdEditRoute
   "/connections/$connectionId/sql": typeof AuthenticatedConnectionsConnectionIdSqlRoute
@@ -135,6 +143,7 @@ export interface FileRoutesById {
   "/_authenticated/": typeof AuthenticatedIndexRoute
   "/_authenticated/connections_/$connectionId": typeof AuthenticatedConnectionsConnectionIdRouteWithChildren
   "/_authenticated/connections_/new": typeof AuthenticatedConnectionsNewRoute
+  "/_authenticated/settings/ai": typeof AuthenticatedSettingsAiRoute
   "/_authenticated/connections_/$connectionId/diagram": typeof AuthenticatedConnectionsConnectionIdDiagramRoute
   "/_authenticated/connections_/$connectionId/edit": typeof AuthenticatedConnectionsConnectionIdEditRoute
   "/_authenticated/connections_/$connectionId/sql": typeof AuthenticatedConnectionsConnectionIdSqlRoute
@@ -151,6 +160,7 @@ export interface FileRouteTypes {
     | "/connections"
     | "/connections/$connectionId"
     | "/connections/new"
+    | "/settings/ai"
     | "/connections/$connectionId/diagram"
     | "/connections/$connectionId/edit"
     | "/connections/$connectionId/sql"
@@ -165,6 +175,7 @@ export interface FileRouteTypes {
     | "/"
     | "/connections/$connectionId"
     | "/connections/new"
+    | "/settings/ai"
     | "/connections/$connectionId/diagram"
     | "/connections/$connectionId/edit"
     | "/connections/$connectionId/sql"
@@ -179,6 +190,7 @@ export interface FileRouteTypes {
     | "/_authenticated/"
     | "/_authenticated/connections_/$connectionId"
     | "/_authenticated/connections_/new"
+    | "/_authenticated/settings/ai"
     | "/_authenticated/connections_/$connectionId/diagram"
     | "/_authenticated/connections_/$connectionId/edit"
     | "/_authenticated/connections_/$connectionId/sql"
@@ -242,6 +254,13 @@ declare module "@tanstack/react-router" {
       path: "/connections/new"
       fullPath: "/connections/new"
       preLoaderRoute: typeof AuthenticatedConnectionsNewRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    "/_authenticated/settings/ai": {
+      id: "/_authenticated/settings/ai"
+      path: "/settings/ai"
+      fullPath: "/settings/ai"
+      preLoaderRoute: typeof AuthenticatedSettingsAiRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     "/_authenticated/connections_/$connectionId/diagram": {
@@ -336,6 +355,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
   AuthenticatedConnectionsConnectionIdRoute: typeof AuthenticatedConnectionsConnectionIdRouteWithChildren
   AuthenticatedConnectionsNewRoute: typeof AuthenticatedConnectionsNewRoute
+  AuthenticatedSettingsAiRoute: typeof AuthenticatedSettingsAiRoute
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
@@ -344,6 +364,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedConnectionsConnectionIdRoute:
     AuthenticatedConnectionsConnectionIdRouteWithChildren,
   AuthenticatedConnectionsNewRoute: AuthenticatedConnectionsNewRoute,
+  AuthenticatedSettingsAiRoute: AuthenticatedSettingsAiRoute,
 }
 
 const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(

@@ -69,6 +69,22 @@ function visit(
 }
 
 describe("protected pages", () => {
+	it("opens AI settings from the signed-in home", async () => {
+		serverAnswers(200, {
+			configured: false,
+			provider: null,
+			model: null,
+			baseUrl: null,
+			hasKey: false,
+		});
+		const router = visit("/", { session: ada });
+
+		fireEvent.click(await screen.findByRole("link", { name: "AI settings" }));
+
+		expect(await screen.findByLabelText("API key")).toBeDefined();
+		expect(router.state.location.pathname).toBe("/settings/ai");
+	});
+
 	it.each([
 		"/?tab=recent",
 		"/connections",
@@ -77,6 +93,7 @@ describe("protected pages", () => {
 		"/connections/sample/edit",
 		"/connections/reporting/tables/sales/items",
 		"/connections/reporting/diagram?schema=sales",
+		"/settings/ai",
 	])(
 		"sends a visitor from %s to sign-in, remembering the path",
 		async (path) => {
