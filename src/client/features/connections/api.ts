@@ -1,3 +1,4 @@
+import { queryOptions } from "@tanstack/react-query";
 import { api, requireOk } from "../../api.ts";
 import { RequestError } from "../../lib/request-error.ts";
 import type { ConnectionInput, TestInput } from "./form-settings.ts";
@@ -21,7 +22,7 @@ export async function listEngines(signal: AbortSignal) {
 	return response.json();
 }
 
-export async function getConnection(id: string, signal: AbortSignal) {
+async function getConnection(id: string, signal: AbortSignal) {
 	const response = await api.api.connections[":id"].$get(
 		{ param: { id: encodeURIComponent(id) } },
 		{ init: { signal } },
@@ -29,6 +30,15 @@ export async function getConnection(id: string, signal: AbortSignal) {
 	if (!response.ok)
 		throw new RequestError("Could not load the connection.", response.status);
 	return response.json();
+}
+
+export function connectionQuery(userId: string, connectionId?: string) {
+	return queryOptions({
+		queryKey: ["connection", userId, connectionId],
+		gcTime: 0,
+		queryFn: ({ signal }) => getConnection(connectionId ?? "", signal),
+		enabled: !!connectionId,
+	});
 }
 
 export const passwordReentry =

@@ -1,0 +1,142 @@
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useId, useRef, useState } from "react";
+import { Button } from "../../components/ui/button.tsx";
+import { Input } from "../../components/ui/input.tsx";
+import { Label } from "../../components/ui/label.tsx";
+import {
+	DriverRequestError,
+	driverErrorLabel,
+} from "../../lib/driver-request-error.ts";
+import { connectionQuery } from "../connections/index.ts";
+import {
+	completionsQuery,
+	executeSql,
+	type QueryInput,
+	queryLimits,
+} from "./api.ts";
+import { SqlEditor } from "./SqlEditor.tsx";
+
+export function SqlEditorPage({
+	userId,
+	connectionId,
+}: {
+	userId: string;
+	connectionId: string;
+}) {
+	const id = useId();
+	const form = useRef<HTMLFormElement>(null);
+	const running = useRef(false);
+	const [statement, setStatement] = useState("");
+	const connection = useQuery(connectionQuery(userId, connectionId));
+	const completions = useQuery(completionsQuery(userId, connectionId));
+	const execution = useMutation({
+		mutationFn: (input: QueryInput) => executeSql(connectionId, input),
+		retry: false,
+		gcTime: 0,
+		onSettled: () => {
+			running.current = false;
+		},
+	});
+	const errorLabel =
+		execution.error &&
+		driverErrorLabel(execution.error, "Could not run query.");
+	const position =
+		execution.error instanceof DriverRequestError &&
+		execution.variables?.sql === statement
+			? execution.error.position
+			: undefined;
+	const result = execution.data;
+
+	return (
+		<section className="grid gap-4">
+			<h2 className="text-xl font-semibold">SQL editor</h2>
+			{connection.isPending && <p role="status">Loading connection…</p>}
+			{connection.isError && <p role="alert">Could not load the connection.</p>}
+			{connection.data && (
+				<form
+					className="grid gap-3"
+					ref={form}
+					onSubmit={(event) => {
+						event.preventDefault();
+						if (running.current || !statement.trim()) return;
+						const fields = new FormData(event.currentTarget);
+						running.current = true;
+						execution.mutate({
+							sql: statement,
+							maxRows: Number(fields.get("maxRows")),
+							timeoutMs: Number(fields.get("timeoutMs")),
+						});
+					}}
+				>
+					<SqlEditor
+						engine={connection.data.engine}
+						schema={completions.data}
+						problem={
+							errorLabel && position
+								? { ...position, message: errorLabel }
+								: undefined
+						}
+						onChange={setStatement}
+						onRun={() => form.current?.requestSubmit()}
+					/>
+					{completions.isError && (
+						<p role="status">
+							{driverErrorLabel(
+								completions.error,
+								"Could not load SQL completions.",
+							)}
+						</p>
+					)}
+					<div className="flex flex-wrap items-end gap-3">
+						{(
+							[
+								["maxRows", "Row limit"],
+								["timeoutMs", "Timeout (ms)"],
+							] as const
+						).map(([field, label]) => (
+							<div className="grid gap-1" key={field}>
+								<Label htmlFor={`${id}-${field}`}>{label}</Label>
+								<Input
+									id={`${id}-${field}`}
+									name={field}
+									type="number"
+									className="w-32"
+									step={1}
+									required
+									{...queryLimits[field]}
+								/>
+							</div>
+						))}
+						<Button
+							type="submit"
+							disabled={execution.isPending || !statement.trim()}
+						>
+							Run
+						</Button>
+					</div>
+				</form>
+			)}
+			{errorLabel && (
+				<p role="alert" className="text-destructive">
+					{errorLabel}
+				</p>
+			)}
+			<div role="status">
+				{execution.isPending && <p>Running query…</p>}
+				{result && (
+					<>
+						<p>
+							{result.rows.length} {result.rows.length === 1 ? "row" : "rows"}
+						</p>
+						{result.columns.length > 0 && (
+							<p className="wrap-anywhere">
+								Columns:{" "}
+								<span>{result.columns.map(({ name }) => name).join(", ")}</span>
+							</p>
+						)}
+					</>
+				)}
+			</div>
+		</section>
+	);
+}
