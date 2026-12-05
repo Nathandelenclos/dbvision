@@ -291,6 +291,41 @@ describe("SQL Server adapter", () => {
 		}
 	});
 
+	it("browses wide decimals and money exactly and sorts them as numbers", async () => {
+		await query(
+			database.config,
+			`CREATE TABLE dbo.exact_numbers (id int PRIMARY KEY, wide decimal(38,10), cash money);
+			INSERT INTO dbo.exact_numbers VALUES
+				(1, 9.5, 9),
+				(2, 12345678901234567890.1234567891, 922337203685477.5807),
+				(3, 10, 10)`,
+		);
+		const driver = createMssqlDriver(reader);
+		try {
+			const page = await driver.readPage(
+				{ schema: "dbo", name: "exact_numbers" },
+				{
+					limit: 10,
+					offset: 0,
+					orderBy: [{ column: "wide", direction: "asc" }],
+				},
+			);
+			expect(page.columns.map(({ type, kind }) => [type, kind])).toEqual([
+				["int", "number"],
+				["decimal", "decimal"],
+				["money", "decimal"],
+			]);
+			expect(page.rows).toEqual([
+				[1, "9.5000000000", "9.0000"],
+				[3, "10.0000000000", "10.0000"],
+				[2, "12345678901234567890.1234567891", "922337203685477.5807"],
+			]);
+		} finally {
+			await driver.close();
+			await query(database.config, "DROP TABLE dbo.exact_numbers");
+		}
+	});
+
 	it("keeps duplicate names and fetches independent concurrent cursor results", async () => {
 		const driver = createMssqlDriver(reader);
 		try {

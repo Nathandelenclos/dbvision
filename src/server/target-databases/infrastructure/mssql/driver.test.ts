@@ -148,15 +148,18 @@ describe("SQL Server driver", () => {
 		await driver.close();
 	});
 
-	it("pages with bound values and learns the key only when no sort was requested", async () => {
+	it("pages with bound values and the key the catalog reports", async () => {
 		const { requests, guard } = fakePool();
-		const query = vi
-			.fn()
-			.mockResolvedValueOnce({ recordset: [{ name: "id" }] });
+		const catalog = { recordset: [{ name: "id", type: "int", keyOrdinal: 1 }] };
+		const query = vi.fn().mockResolvedValue(catalog);
 		const rows = Object.assign([[1], [2]], {
 			columns: [{ name: "id", type: sql.Int }],
 		});
-		query.mockResolvedValue({ recordset: rows });
+		query
+			.mockResolvedValueOnce(catalog)
+			.mockResolvedValueOnce({ recordset: rows })
+			.mockResolvedValueOnce(catalog)
+			.mockResolvedValueOnce({ recordset: rows });
 		requests.mockImplementation(function (this: sql.ConnectionPool) {
 			const request = new sql.Request(this);
 			vi.spyOn(request, "batch").mockImplementation(guard);
@@ -185,19 +188,64 @@ describe("SQL Server driver", () => {
 				{ table: expect.objectContaining({ value: "[dbo].[shop]" }) },
 			],
 			[
-				expect.stringContaining("ORDER BY [id] ASC"),
+				expect.stringContaining("ORDER BY [source].[id] ASC"),
 				expect.objectContaining({
 					count: expect.objectContaining({ value: 2 }),
 				}),
 			],
 			[
-				expect.stringContaining("ORDER BY [id] DESC"),
+				expect.stringContaining("OBJECT_ID(@table)"),
+				{ table: expect.objectContaining({ value: "[dbo].[shop]" }) },
+			],
+			[
+				expect.stringContaining("ORDER BY [source].[id] DESC"),
 				expect.objectContaining({
 					offset: expect.objectContaining({ value: 1 }),
 				}),
 			],
 		]);
-		expect(guard).toHaveBeenCalledOnce();
+		expect(guard).toHaveBeenCalledTimes(1);
+		await driver.close();
+	});
+
+	it("asks the server for exact numbers and keeps their declared type", async () => {
+		const { requests, guard } = fakePool();
+		const query = vi
+			.fn()
+			.mockResolvedValueOnce({
+				recordset: [
+					{ name: "id", type: "int", keyOrdinal: 1 },
+					{ name: "total", type: "decimal", keyOrdinal: null },
+				],
+			})
+			.mockResolvedValueOnce({
+				recordset: Object.assign([[1, "12345678901234567890.1234567891"]], {
+					columns: [
+						{ name: "id", type: sql.Int },
+						{ name: "total", type: sql.VarChar },
+					],
+				}),
+			});
+		requests.mockImplementation(function (this: sql.ConnectionPool) {
+			const request = new sql.Request(this);
+			vi.spyOn(request, "batch").mockImplementation(guard);
+			vi.spyOn(request, "query").mockImplementation((text) => query(text));
+			return request;
+		});
+		const driver = createMssqlDriver(settings);
+		await expect(
+			driver.readPage({ schema: "dbo", name: "shop" }, { limit: 5, offset: 0 }),
+		).resolves.toEqual({
+			columns: [
+				{ name: "id", type: "int", kind: "number" },
+				{ name: "total", type: "decimal", kind: "decimal" },
+			],
+			rows: [[1, "12345678901234567890.1234567891"]],
+			truncated: false,
+		});
+		expect(query.mock.calls[1]?.[0]).toContain(
+			"CONVERT(varchar(64), [source].[total]) AS [total]",
+		);
 		await driver.close();
 	});
 

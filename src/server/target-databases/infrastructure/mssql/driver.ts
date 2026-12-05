@@ -7,7 +7,7 @@ import { readCursor } from "./cursor.ts";
 import { toDriverError } from "./errors.ts";
 import { createPermissionCheck } from "./grants.ts";
 import { readStructure } from "./introspection.ts";
-import { pageQuery, qualifiedName } from "./page.ts";
+import { type PageColumn, pageQuery, qualifiedName } from "./page.ts";
 import { resultSet } from "./values.ts";
 
 const maxInt = 2_147_483_647;
@@ -52,13 +52,17 @@ export function poolConfig(
 	};
 }
 
-const primaryKeyQuery = `
-	SELECT c.name
-	FROM sys.indexes AS i
-	JOIN sys.index_columns AS k ON i.object_id = k.object_id AND i.index_id = k.index_id
-	JOIN sys.columns AS c ON c.object_id = k.object_id AND c.column_id = k.column_id
-	WHERE i.object_id = OBJECT_ID(@table) AND i.is_primary_key = 1 AND k.key_ordinal > 0
-	ORDER BY k.key_ordinal`;
+const columnsQuery = `
+	SELECT c.name, TYPE_NAME(c.system_type_id) AS type, k.key_ordinal AS keyOrdinal
+	FROM sys.columns AS c
+	LEFT JOIN (
+		SELECT ic.column_id, ic.key_ordinal
+		FROM sys.indexes AS i
+		JOIN sys.index_columns AS ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+		WHERE i.object_id = OBJECT_ID(@table) AND i.is_primary_key = 1 AND ic.key_ordinal > 0
+	) AS k ON k.column_id = c.column_id
+	WHERE c.object_id = OBJECT_ID(@table) AND c.is_hidden = 0
+	ORDER BY c.column_id`;
 
 export const createMssqlDriver: DriverFactory<
 	ServerConnectionSettings<"mssql">
@@ -110,15 +114,13 @@ export const createMssqlDriver: DriverFactory<
 			if (!Number.isSafeInteger(page.offset) || page.offset < 0)
 				throw new RangeError("offset must be a non-negative safe integer");
 			return withPool(async (pool) => {
-				const key = page.orderBy?.length
-					? []
-					: (
-							await pool
-								.request()
-								.input("table", sql.NVarChar, qualifiedName(table))
-								.query<{ name: string }>(primaryKeyQuery)
-						).recordset.map(({ name }) => name);
-				const { text, parameters } = pageQuery(table, page, key);
+				const columns = (
+					await pool
+						.request()
+						.input("table", sql.NVarChar, qualifiedName(table))
+						.query<PageColumn>(columnsQuery)
+				).recordset;
+				const { text, parameters, exact } = pageQuery(table, page, columns);
 				const request = pool
 					.request()
 					.input("offset", sql.BigInt, page.offset)
@@ -126,10 +128,18 @@ export const createMssqlDriver: DriverFactory<
 				request.arrayRowMode = true;
 				for (const [name, value] of Object.entries(parameters))
 					request.input(name, value);
-				return resultSet(
+				const result = resultSet(
 					(await request.query<[unknown[]]>(text)).recordset,
 					page.limit,
 				);
+				// The server sent these as text. Report the column type the table declares.
+				return {
+					...result,
+					columns: result.columns.map((column, index) => {
+						const type = exact.get(index);
+						return type ? { name: column.name, type, kind: "decimal" } : column;
+					}),
+				};
 			});
 		},
 		execute: async (statement, options) => {

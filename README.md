@@ -42,7 +42,7 @@ ALTER ROLE db_datareader ADD MEMBER dbvision_reader;
 
 For narrower access, grant `SELECT` on the required schemas or tables in place of role membership. DBVision checks the login's effective permissions on the server and in the target database and refuses write-capable logins. A `db_datareader` member can create a sequence in that role's schema from another client. See [ADR-0013](docs/adr/0013-keep-sql-server-read-only-by-refusing-logins-that-can-write.md) for the scope of the check.
 
-The SQL editor accepts one `SELECT` per request. Server cursors reject `FOR XML`, `FOR JSON`, and stored procedure calls. If the driver rejects a decimal outside its exact range, cast the value to `varchar` in the query.
+The SQL editor accepts one `SELECT` per request. Server cursors reject `FOR XML`, `FOR JSON`, and stored procedure calls. In the SQL editor, if the driver rejects a decimal outside its exact range, cast the value to `varchar` in the query. The table browser does this itself.
 
 ## Documentation
 
