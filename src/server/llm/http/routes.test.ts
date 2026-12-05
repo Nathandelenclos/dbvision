@@ -148,6 +148,29 @@ it("requires a fresh key on provider changes and seals it for the new provider",
 	).toThrow();
 });
 
+it("requires a fresh key when the compatible endpoint changes", async () => {
+	const { request, seal } = await signedIn();
+	const compatible = { ...input, provider: "openai-compatible" };
+	expect(
+		(await request("PUT", { ...compatible, baseUrl: "http://8.8.8.8/v1" }))
+			.status,
+	).toBe(200);
+	const { apiKey: _omitted, ...withoutKey } = compatible;
+
+	const moved = await request("PUT", {
+		...withoutKey,
+		baseUrl: "http://8.8.4.4/v1",
+	});
+
+	expect(moved.status).toBe(400);
+	expect(await moved.json()).toEqual({ error: "key-required" });
+	expect(
+		(await request("PUT", { ...withoutKey, baseUrl: "http://8.8.8.8/v1" }))
+			.status,
+	).toBe(200);
+	expect(seal).toHaveBeenCalledTimes(1);
+});
+
 it("does not let a second user read, test or delete the owner's settings", async () => {
 	const { app, request } = await signedIn();
 	await request("PUT", input);

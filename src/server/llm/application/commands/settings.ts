@@ -36,6 +36,10 @@ export async function saveLlmSettings(
 	if (previous && previous.provider !== provider) {
 		return { ok: false, error: "provider-changed" };
 	}
+	// The saved key must not be sent to a new endpoint without the user supplying it again.
+	if (previous && previous.baseUrl !== endpoint) {
+		return { ok: false, error: "key-required" };
+	}
 	const sealed =
 		apiKey === undefined
 			? previous?.apiKey
