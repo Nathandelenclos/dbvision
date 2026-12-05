@@ -62,6 +62,13 @@ function violation(file: string, specifier: string): string | undefined {
 		: undefined;
 	const local = specifier.startsWith(".") || specifier.startsWith("/");
 	if (!local) {
+		if (
+			server?.slice === "tools" &&
+			/^(?:@modelcontextprotocol\/|@ai-sdk\/|@better-auth\/|(?:ai|better-auth)(?:\/|$))/.test(
+				specifier,
+			)
+		)
+			return "tools import an SDK or auth package";
 		const testRunner = /\.test\.tsx?$/.test(file) && specifier === "vitest";
 		if (server?.layer === "domain" && !isBuiltin(specifier) && !testRunner)
 			return "domain depends on an external package";
@@ -82,6 +89,9 @@ function violation(file: string, specifier: string): string | undefined {
 				return "domain imports code outside the server";
 			return;
 		}
+
+		if (server.slice === "tools" && /^src\/server\/auth(?:\/|$)/.test(target))
+			return "tools import server auth";
 
 		const imported = serverLocation(target);
 		if (blockedLayers[server.layer]?.includes(imported.layer))
@@ -175,6 +185,15 @@ it.each([
 	["server/a/infrastructure/adapter.ts", "../../b/infrastructure/adapter.ts"],
 	["server/a/application/query.ts", "../../b/domain/entity.ts"],
 	["server/a/application/query.ts", "../../db/index.ts"],
+	[
+		"server/tools/application/catalog.ts",
+		"@modelcontextprotocol/sdk/server/mcp.js",
+	],
+	["server/tools/application/catalog.ts", "ai"],
+	["server/tools/infrastructure/connections.ts", "@ai-sdk/openai"],
+	["server/tools/application/catalog.ts", "../../auth.ts"],
+	["server/tools/application/catalog.ts", "../../auth/application/index.ts"],
+	["server/tools/application/catalog.ts", "better-auth"],
 	["client/features/a/page.tsx", "../b/internal.tsx"],
 ])("rejects a forbidden dependency from %s to %s", (file, specifier) => {
 	expect(violation(`src/${file}`, specifier)).toBeDefined();

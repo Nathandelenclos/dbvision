@@ -1,3 +1,4 @@
+import type { OpenDriver } from "../../../connections/application/index.ts";
 import type { DatabaseStructure } from "../../../target-databases/domain/port.ts";
 
 export interface ConnectionScope {
@@ -5,16 +6,19 @@ export interface ConnectionScope {
 	readonly connectionId: string;
 }
 
+export type StructureReadScope = ConnectionScope &
+	Partial<Pick<Parameters<OpenDriver>[0], "origin" | "clientId">>;
+
 export interface StructureQueries {
 	/** Reads the catalog only if the connection belongs to the requesting user. */
 	getStructure: (
-		scope: ConnectionScope,
+		scope: StructureReadScope,
 	) => Promise<DatabaseStructure | undefined>;
 }
 
 export async function getStructureSummary(
 	queries: StructureQueries,
-	scope: ConnectionScope,
+	scope: StructureReadScope,
 ) {
 	const structure = await queries.getStructure(scope);
 	return (
@@ -34,7 +38,7 @@ export async function getTableDetail(
 		schema,
 		table,
 		...scope
-	}: ConnectionScope & { schema: string; table: string },
+	}: StructureReadScope & { schema: string; table: string },
 ) {
 	const structure = await queries.getStructure(scope);
 	if (!structure) return undefined;
