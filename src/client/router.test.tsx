@@ -66,7 +66,13 @@ function visit(
 }
 
 describe("protected pages", () => {
-	it.each(["/?tab=recent", "/connections", "/connections/reporting"])(
+	it.each([
+		"/?tab=recent",
+		"/connections",
+		"/connections/reporting",
+		"/connections/new",
+		"/connections/sample/edit",
+	])(
 		"sends a visitor from %s to sign-in, remembering the path",
 		async (path) => {
 			const router = visit(path);
@@ -78,6 +84,32 @@ describe("protected pages", () => {
 			expect(router.state.location.search).toEqual({ redirect: path });
 		},
 	);
+
+	it.each([
+		["/connections/new", "New connection"],
+		["/connections/sample/edit", "Edit connection"],
+	])("opens %s with the form for a signed-in user", async (path, title) => {
+		fetchMock.mockImplementation(async (url: string) => {
+			if (url === "/api/engines") return Response.json(["sqlite"]);
+			if (url === "/api/connections/sample") {
+				return Response.json({
+					id: "sample",
+					name: "Archive",
+					engine: "sqlite",
+					file: "archive.db",
+					hasPassword: false,
+				});
+			}
+			return new Response(null, { status: 404 });
+		});
+		visit(path, { session: ada });
+
+		expect(await screen.findByRole("heading", { name: title })).toBeDefined();
+		const name = await screen.findByRole<HTMLInputElement>("textbox", {
+			name: "Name *",
+		});
+		expect(name.value).toBe(title === "Edit connection" ? "Archive" : "");
+	});
 
 	it("open for a signed-in user", async () => {
 		serverAnswers(200, []);
