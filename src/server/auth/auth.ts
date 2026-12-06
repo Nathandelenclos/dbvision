@@ -176,6 +176,8 @@ export async function createAuthForStartup(
 	warn: (message: string) => void,
 ): Promise<Auth> {
 	const auth = createAuth(db, options);
+	// Without a public origin the jwt plugin is not mounted and never reads `jwks`.
+	if (!options.publicUrl) return auth;
 
 	const { jwks } = schema;
 	const rows = db

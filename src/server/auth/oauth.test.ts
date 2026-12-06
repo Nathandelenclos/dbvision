@@ -164,14 +164,19 @@ function keyId(jwt: string) {
 	).kid as string;
 }
 
-function startAuth(dataDir: string, secret: string) {
+function startAuth(dataDir: string, secret: string, mcpEnabled = true) {
 	const db = openDatabase(dataDir);
 	onTestFinished(() => {
 		db.$client.close();
 	});
 	return createAuthForStartup(
 		db,
-		{ secret, publicUrl, allowSignUp: false, hasMcpGrant: () => false },
+		{
+			secret,
+			publicUrl: mcpEnabled ? publicUrl : undefined,
+			allowSignUp: false,
+			hasMcpGrant: () => false,
+		},
 		console.warn,
 	);
 }
@@ -305,6 +310,22 @@ describe("OAuth for MCP clients", () => {
 		expect(JSON.parse(String(warn.mock.calls[0]?.[0]))).toMatchObject({
 			removedKeys: 1,
 		});
+	});
+
+	it("leaves stored signing keys alone when OAuth for MCP is disabled", async () => {
+		const dataDir = newDataDir();
+		const app = startApp({ dataDir, publicUrl });
+		expect((await app.request("/api/auth/jwks")).status).toBe(200);
+		const ids = storedKeyIds(dataDir);
+		withTestDatabase(dataDir, (db) =>
+			db.update(jwks).set({ privateKey: "not a key" }).run(),
+		);
+		const warn = watchStartupWarnings();
+
+		await startAuth(dataDir, newSecret(), false);
+
+		expect(storedKeyIds(dataDir)).toEqual(ids);
+		expect(warn).not.toHaveBeenCalled();
 	});
 
 	it("fails startup when the signing keys cannot be read from the database", async () => {
