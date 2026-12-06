@@ -25,7 +25,11 @@ export async function getStructureSummary(
 		structure && {
 			schemas: structure.schemas.map(({ name, tables }) => ({
 				name,
-				tables: tables.map(({ name, kind }) => ({ name, kind })),
+				tables: tables.map(({ name, kind, estimatedRows }) => ({
+					name,
+					kind,
+					estimatedRows,
+				})),
 			})),
 		}
 	);

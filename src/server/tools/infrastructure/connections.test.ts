@@ -79,6 +79,11 @@ it("reuses the caller-scoped connection list and structure reader", async () => 
 	});
 
 	const mcp = { ...chat, origin: "mcp", clientId: "verified-client" } as const;
+	expect(await runTool("list_tables", { connectionId: "db" }, mcp)).toEqual({
+		ok: true,
+		value: [{ schema: "sales", name: "orders", kind: "base table" }],
+	});
+
 	expect(
 		await runTool(
 			"describe_table",

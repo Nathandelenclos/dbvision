@@ -11,6 +11,7 @@ import {
 	fireEvent,
 	render,
 	screen,
+	waitFor,
 	within,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -22,34 +23,38 @@ const summary = {
 		{
 			name: "sales data",
 			tables: [
-				{ name: "items/2026", kind: "base table" },
-				{ name: "Monthly totals", kind: "view" },
+				{ name: "items/2026", kind: "base table", estimatedRows: 1200 },
+				{ name: "Monthly totals", kind: "view", estimatedRows: null },
 			],
 		},
 		{ name: "archive", tables: [] },
 	],
 };
-const columns = { columns: [{ name: "item_id" }] };
+const columns = {
+	columns: [{ name: "item_id", type: "integer" }],
+	primaryKey: ["item_id"],
+	foreignKeys: [{ columns: ["item_id"] }],
+};
 const driverError = () =>
 	Response.json(
 		{ error: { code: "timeout", message: "private engine diagnostic" } },
 		{ status: 504 },
 	);
 
-async function renderTree() {
+async function renderTree(connectionId = "reporting") {
 	const client = new QueryClient({
 		defaultOptions: { queries: { retry: false } },
 	});
 	const rootRoute = createRootRoute({
 		component: () => (
 			<QueryClientProvider client={client}>
-				<StructureTree userId="ada" connectionId="reporting" />
+				<StructureTree userId="ada" connectionId={connectionId} />
 			</QueryClientProvider>
 		),
 	});
 	const tableRoute = createRoute({
 		getParentRoute: () => rootRoute,
-		path: "/connections/$connectionId/tables/$schema/$table",
+		path: "/connections/$connectionId/tables/$schema/$table/data",
 	});
 	const router = createRouter({
 		routeTree: rootRoute.addChildren([tableRoute]),
@@ -57,6 +62,7 @@ async function renderTree() {
 	});
 	await router.load();
 	render(<RouterProvider router={router} />);
+	return router;
 }
 
 function item(name: string) {
@@ -72,6 +78,7 @@ function press(key: string) {
 
 afterEach(() => {
 	cleanup();
+	localStorage.clear();
 	vi.unstubAllGlobals();
 });
 
@@ -119,7 +126,7 @@ it("uses the tree keys to traverse levels and fetches columns on expansion", asy
 	const activate = vi.fn((event: Event) => event.preventDefault());
 	link.addEventListener("click", activate);
 	expect(link.getAttribute("href")).toBe(
-		"/connections/reporting/tables/sales%20data/items%2F2026",
+		"/connections/reporting/tables/sales%20data/items%2F2026/data",
 	);
 	press("Enter");
 	expect(activate).toHaveBeenCalledOnce();
@@ -186,7 +193,7 @@ it("refreshes the catalog and any open table after posting the refresh", async (
 			Response.json(
 				url.endsWith("/structure")
 					? summary
-					: { columns: [{ name: "replacement" }] },
+					: { ...columns, columns: [{ name: "replacement", type: "integer" }] },
 			),
 		);
 	vi.stubGlobal("fetch", fetch);
@@ -294,4 +301,83 @@ it("announces an empty catalog", async () => {
 
 	expect(await screen.findByText("No schemas found.")).toBeDefined();
 	expect(screen.queryByRole("tree")).toBeNull();
+});
+
+it.each(["click", "Enter"])(
+	"opens Data with %s and marks the current item",
+	async (action) => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockImplementation(async () => Response.json(summary)),
+		);
+		const router = await renderTree();
+		await screen.findByRole("tree");
+		fireEvent.click(
+			within(item("sales data")).getByRole("button", {
+				name: "Expand sales data",
+			}),
+		);
+		const table = item("items/2026");
+		expect(table.getAttribute("aria-current")).toBeNull();
+		expect(
+			screen.getByRole("treeitem", {
+				name: "items/2026",
+				description: "About 1,200 rows",
+			}),
+		).toBe(table);
+
+		if (action === "click")
+			fireEvent.click(within(table).getByRole("link", { name: "items/2026" }));
+		else {
+			table.focus();
+			press("Enter");
+		}
+
+		await waitFor(() => {
+			expect(router.state.location.publicHref).toBe(
+				"/connections/reporting/tables/sales%20data/items%2F2026/data",
+			);
+			expect(table.getAttribute("aria-current")).toBe("true");
+		});
+	},
+);
+
+it("restores schema and table expansion for the same connection only", async () => {
+	vi.stubGlobal(
+		"fetch",
+		vi.fn(async (url: string) =>
+			Response.json(url.endsWith("/structure") ? summary : columns),
+		),
+	);
+	await renderTree();
+	await screen.findByRole("tree");
+	fireEvent.click(
+		within(item("sales data")).getByRole("button", {
+			name: "Expand sales data",
+		}),
+	);
+	fireEvent.click(
+		within(item("items/2026")).getByRole("button", {
+			name: "Expand items/2026",
+		}),
+	);
+	expect(
+		await screen.findByRole("treeitem", {
+			name: "item_id",
+			description: /Primary key.*Foreign key.*integer/,
+		}),
+	).toBeDefined();
+	cleanup();
+
+	await renderTree("archive");
+	await screen.findByRole("tree");
+	expect(item("sales data").getAttribute("aria-expanded")).toBe("false");
+	cleanup();
+
+	await renderTree();
+	expect(
+		await screen.findByRole("treeitem", { name: "item_id" }),
+	).toBeDefined();
+	expect(item("sales data").getAttribute("aria-expanded")).toBe("true");
+	expect(item("items/2026").getAttribute("aria-expanded")).toBe("true");
 });

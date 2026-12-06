@@ -7,7 +7,7 @@ export const Route = createFileRoute(
 });
 
 const tabClass =
-	"inline-block border-b-2 border-transparent px-3 py-2 text-sm font-medium aria-[current=page]:border-current";
+	"inline-flex min-h-11 items-center border-b-2 border-transparent px-3 text-ui font-medium text-muted-foreground hover:bg-accent focus-visible:-outline-offset-2 aria-[current=page]:border-primary aria-[current=page]:text-foreground md:min-h-7";
 
 function TableLayout() {
 	const params = Route.useParams();
@@ -15,14 +15,14 @@ function TableLayout() {
 
 	return (
 		<div className="grid gap-4 wrap-anywhere">
-			<h2
+			<h1
 				key={JSON.stringify(params)}
 				ref={focusTableHeading}
 				tabIndex={-1}
-				className="text-xl font-semibold"
+				className="font-mono text-page-title font-semibold"
 			>
 				{schema}.{table}
-			</h2>
+			</h1>
 			<nav aria-label="Table views" className="border-b">
 				<Link
 					to="/connections/$connectionId/tables/$schema/$table"

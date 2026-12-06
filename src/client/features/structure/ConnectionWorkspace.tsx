@@ -1,10 +1,132 @@
-import type { ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { Eye, MessageSquare, Network, Table2, Terminal } from "lucide-react";
+import { Button } from "../../components/ui/button.tsx";
+import { formatNumber } from "../../lib/format.ts";
+import { connectionQuery } from "../connections/index.ts";
+import { structureError, structureQuery } from "./api.ts";
 
-export function ConnectionWorkspace({ children }: { children: ReactNode }) {
+const shortcuts = [
+	{ name: "SQL", to: "/connections/$connectionId/sql", Icon: Terminal },
+	{ name: "Chat", to: "/connections/$connectionId/chat", Icon: MessageSquare },
+	{ name: "Diagram", to: "/connections/$connectionId/diagram", Icon: Network },
+] as const;
+
+export function ConnectionWorkspace({
+	userId,
+	connectionId,
+}: {
+	userId: string;
+	connectionId: string;
+}) {
+	const connection = useQuery(connectionQuery(userId, connectionId));
+	const structure = useQuery(structureQuery(userId, connectionId));
+	const name = connection.data?.name;
+	const tables = structure.data?.schemas.flatMap(({ name: schema, tables }) =>
+		tables.map((table) => ({ schema, ...table })),
+	);
 	return (
-		<main className="mx-auto max-w-screen-2xl p-6">
-			<h1 className="mb-5 text-2xl font-semibold">Connection workspace</h1>
-			{children}
+		<main className="mx-auto grid max-w-screen-2xl gap-6 p-3 md:p-6">
+			<header className="flex flex-wrap items-start justify-between gap-3">
+				<div className="min-w-0">
+					<h1 className="wrap-anywhere text-page-title font-semibold">
+						{name ?? "Connection overview"}
+					</h1>
+					{connection.isPending && <p role="status">Loading connection…</p>}
+					{connection.isError && (
+						<p role="alert" className="text-destructive">
+							{connection.error.message}
+						</p>
+					)}
+				</div>
+				<nav aria-label="Connection shortcuts" className="flex flex-wrap gap-2">
+					{shortcuts.map(({ name, to, Icon }) => (
+						<Button key={to} asChild variant="outline" className="h-11 md:h-7">
+							<Link to={to} params={{ connectionId }}>
+								<Icon aria-hidden="true" />
+								{name}
+							</Link>
+						</Button>
+					))}
+				</nav>
+			</header>
+			{structure.isPending && <p role="status">Loading catalog…</p>}
+			{structure.isError && (
+				<p role="alert" className="text-destructive">
+					{structureError(structure.error, "Could not load catalog.")}
+				</p>
+			)}
+			{tables?.length === 0 && (
+				<p className="text-muted-foreground">No tables or views found.</p>
+			)}
+			{tables && tables.length > 0 && (
+				<table className="w-full text-left text-ui [&_td]:px-2 [&_th]:px-2 [&_tr]:border-b">
+					<caption className="pb-2 text-left text-view-title font-semibold">
+						Tables and views
+					</caption>
+					<thead className="bg-background text-muted-foreground">
+						<tr>
+							<th scope="col" className="py-1.5">
+								Name
+							</th>
+							<th scope="col" className="py-1.5">
+								Schema
+							</th>
+							<th scope="col" className="py-1.5 text-right">
+								Estimated rows
+							</th>
+						</tr>
+					</thead>
+					<tbody>
+						{tables.map(({ schema, name: table, kind, estimatedRows }) => {
+							const view = kind === "view";
+							const Icon = view ? Eye : Table2;
+							return (
+								<tr
+									key={JSON.stringify([schema, table])}
+									className="hover:bg-accent"
+								>
+									<th scope="row">
+										<div className="flex flex-wrap items-center gap-x-2">
+											<Link
+												to="/connections/$connectionId/tables/$schema/$table/data"
+												params={{ connectionId, schema, table }}
+												className="inline-flex min-h-11 items-center gap-1.5 wrap-anywhere font-mono text-link underline-offset-2 hover:underline md:min-h-7"
+											>
+												<Icon
+													aria-hidden="true"
+													className="size-3.5 shrink-0"
+												/>
+												{table}
+											</Link>
+											{view && (
+												<span className="text-ui-xs text-muted-foreground">
+													View
+												</span>
+											)}
+										</div>
+									</th>
+									<td className="wrap-anywhere font-mono text-muted-foreground">
+										{schema}
+									</td>
+									<td
+										aria-label={
+											estimatedRows === null
+												? "Estimate unavailable"
+												: undefined
+										}
+										className="text-right font-mono tabular-nums text-muted-foreground"
+									>
+										{estimatedRows == null
+											? "Unavailable"
+											: formatNumber(estimatedRows)}
+									</td>
+								</tr>
+							);
+						})}
+					</tbody>
+				</table>
+			)}
 		</main>
 	);
 }

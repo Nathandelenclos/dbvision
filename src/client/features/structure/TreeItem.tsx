@@ -1,5 +1,8 @@
 import { Link } from "@tanstack/react-router";
+import { ChevronDown, ChevronRight, Eye, Table2 } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useId } from "react";
+import { Button } from "../../components/ui/button.tsx";
+import { cn } from "../../lib/utils.ts";
 
 type TreeItemProps = {
 	name: string;
@@ -9,7 +12,9 @@ type TreeItemProps = {
 	expanded?: boolean;
 	toggle?: () => void;
 	tableParams?: { connectionId: string; schema: string; table: string };
-	description?: string;
+	view?: boolean;
+	current?: boolean;
+	description?: ReactNode;
 	children?: ReactNode;
 };
 
@@ -21,11 +26,15 @@ export function TreeItem({
 	expanded,
 	toggle,
 	tableParams,
+	view,
+	current,
 	description,
 	children,
 }: TreeItemProps) {
 	const label = useId();
 	const descriptionId = useId();
+	const Chevron = expanded ? ChevronDown : ChevronRight;
+	const TableIcon = view ? Eye : Table2;
 
 	function handleKey(event: KeyboardEvent<HTMLLIElement>) {
 		const item = event.currentTarget;
@@ -72,12 +81,14 @@ export function TreeItem({
 	return (
 		<li
 			role="treeitem"
-			aria-labelledby={label}
+			aria-label={tableParams ? name : undefined}
+			aria-labelledby={tableParams ? undefined : label}
 			aria-describedby={description ? descriptionId : undefined}
 			aria-level={level}
 			aria-expanded={expanded}
+			aria-current={current || undefined}
 			tabIndex={active ? 0 : -1}
-			className="rounded focus-visible:[&>div]:outline-2 focus-visible:[&>div]:-outline-offset-2 focus-visible:[&>div]:outline-ring"
+			className="rounded outline-none focus-visible:[&>div]:outline-2 focus-visible:[&>div]:-outline-offset-2 focus-visible:[&>div]:outline-ring"
 			onFocus={(event) => {
 				if (event.target === event.currentTarget) onFocus();
 			}}
@@ -86,41 +97,67 @@ export function TreeItem({
 				if (
 					target instanceof Element &&
 					target.closest('[role="treeitem"]') === event.currentTarget &&
-					!target.closest("a") &&
+					!target.closest("a, button") &&
 					target.closest("[data-tree-row]")
 				) {
 					event.currentTarget.focus();
-					toggle?.();
+					if (!tableParams) toggle?.();
 				}
 			}}
 			onKeyDown={handleKey}
 		>
 			<div
 				data-tree-row
-				className="flex min-h-8 items-center gap-2 rounded px-2 hover:bg-accent"
+				className={cn(
+					"flex min-h-11 min-w-0 items-center rounded hover:bg-accent md:min-h-6",
+					current && "bg-selection font-semibold",
+				)}
 			>
-				<span aria-hidden="true" className="w-3 shrink-0 text-muted-foreground">
-					{expanded === undefined ? "" : expanded ? "▾" : "▸"}
-				</span>
+				{toggle && (
+					<Button
+						type="button"
+						variant="ghost"
+						size="icon-xs"
+						tabIndex={-1}
+						className="size-11 shrink-0 text-muted-foreground focus-visible:-outline-offset-2 md:size-6"
+						aria-label={`${expanded ? "Collapse" : "Expand"} ${name}`}
+						aria-expanded={expanded}
+						onClick={(event) => {
+							event.currentTarget.closest("li")?.focus();
+							toggle();
+						}}
+					>
+						<Chevron aria-hidden="true" />
+					</Button>
+				)}
 				{tableParams ? (
 					<Link
-						id={label}
-						to="/connections/$connectionId/tables/$schema/$table"
+						to="/connections/$connectionId/tables/$schema/$table/data"
 						params={tableParams}
 						tabIndex={-1}
-						className="py-1 wrap-anywhere hover:underline"
+						className="flex min-h-11 min-w-11 flex-1 items-center gap-1.5 px-1 hover:underline focus-visible:-outline-offset-2 md:min-h-6 md:min-w-6"
 					>
-						{name}
+						<TableIcon
+							aria-hidden="true"
+							className="size-3.5 shrink-0 text-muted-foreground"
+						/>
+						<span className="truncate" title={name}>
+							{name}
+						</span>
 					</Link>
 				) : (
-					<span id={label} className="wrap-anywhere">
+					<span
+						id={label}
+						className="min-w-0 flex-1 truncate px-1.5"
+						title={name}
+					>
 						{name}
 					</span>
 				)}
 				{description && (
 					<span
 						id={descriptionId}
-						className="ml-auto text-xs text-muted-foreground"
+						className="flex min-w-0 items-center gap-1.5 pr-1.5 font-normal text-muted-foreground"
 					>
 						{description}
 					</span>
