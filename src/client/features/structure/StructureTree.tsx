@@ -1,19 +1,24 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useParams } from "@tanstack/react-router";
+import { RefreshCw } from "lucide-react";
+import { useEffect, useId, useState } from "react";
 import { Button } from "../../components/ui/button.tsx";
 import { Input } from "../../components/ui/input.tsx";
 import { Label } from "../../components/ui/label.tsx";
+import { formatNumber } from "../../lib/format.ts";
 import {
 	refreshStructure,
 	structureError,
 	structureQuery,
 	tableQuery,
 } from "./api.ts";
+import { ColumnKeys } from "./ColumnKeys.tsx";
 import { TreeItem } from "./TreeItem.tsx";
 
 type Scope = { userId: string; connectionId: string };
 
 export function StructureTree({ userId, connectionId }: Scope) {
+	const selected = useParams({ strict: false });
 	const queryClient = useQueryClient();
 	const options = structureQuery(userId, connectionId);
 	const { queryKey } = options;
@@ -30,7 +35,21 @@ export function StructureTree({ userId, connectionId }: Scope) {
 	const searchId = useId();
 	const headingId = useId();
 	const [search, setSearch] = useState("");
-	const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+	const expansionKey = `dbvision.structure.expanded.${JSON.stringify([userId, connectionId])}`;
+	const [expanded, setExpanded] = useState<Record<string, boolean>>(() => {
+		try {
+			return JSON.parse(localStorage.getItem(expansionKey) ?? "{}") ?? {};
+		} catch {
+			return {};
+		}
+	});
+	useEffect(() => {
+		try {
+			localStorage.setItem(expansionKey, JSON.stringify(expanded));
+		} catch {
+			// The tree still works when storage is disabled.
+		}
+	}, [expansionKey, expanded]);
 	const [searchExpansion, setSearchExpansion] = useState<
 		Record<string, boolean>
 	>({});
@@ -60,7 +79,9 @@ export function StructureTree({ userId, connectionId }: Scope) {
 		const id = JSON.stringify(path);
 		const open = term
 			? (searchExpansion[id] ?? path.length === 1)
-			: (expanded[id] ?? false);
+			: typeof expanded[id] === "boolean"
+				? expanded[id]
+				: path.length === 1 && selected.schema === path[0];
 		const setExpansion = term ? setSearchExpansion : setExpanded;
 		return {
 			expanded: open,
@@ -69,28 +90,43 @@ export function StructureTree({ userId, connectionId }: Scope) {
 	};
 
 	return (
-		<section className="grid gap-3 text-sm" aria-labelledby={headingId}>
+		<section
+			className="grid min-w-0 gap-2 text-ui-sm"
+			aria-labelledby={headingId}
+		>
 			<div className="flex flex-wrap items-center justify-between gap-2">
-				<h2 id={headingId} className="text-base font-semibold">
+				<h2 id={headingId} className="text-ui font-semibold">
 					Structure
 				</h2>
 				<Button
 					type="button"
-					size="sm"
-					variant="outline"
+					size="icon-sm"
+					variant="ghost"
+					className="size-11 md:size-7"
+					aria-label={refresh.isPending ? "Refreshing…" : "Refresh structure"}
+					title={refresh.isPending ? "Refreshing…" : "Refresh structure"}
 					aria-disabled={refresh.isPending}
 					onClick={() => {
 						if (!refresh.isPending) refresh.mutate();
 					}}
 				>
-					{refresh.isPending ? "Refreshing…" : "Refresh structure"}
+					<RefreshCw
+						aria-hidden="true"
+						className={
+							refresh.isPending ? "motion-safe:animate-spin" : undefined
+						}
+					/>
 				</Button>
 			</div>
 			<div className="grid gap-1">
-				<Label htmlFor={searchId}>Search structure</Label>
+				<Label htmlFor={searchId} className="sr-only">
+					Search structure
+				</Label>
 				<Input
 					id={searchId}
 					type="search"
+					placeholder="Search structure"
+					className="h-11 md:h-7"
 					value={search}
 					onChange={(event) => changeSearch(event.currentTarget.value)}
 					onKeyDown={(event) => {
@@ -131,15 +167,35 @@ export function StructureTree({ userId, connectionId }: Scope) {
 								{schemaBranch?.expanded && (
 									// biome-ignore lint/a11y/useSemanticElements: A tree branch groups list items.
 									<ul role="group" className="ml-3 border-l pl-1">
-										{tables.map(({ name: table, kind }) => {
+										{tables.map(({ name: table, kind, estimatedRows }) => {
 											const tableBranch = branch([schema, table]);
+											const view = kind === "view";
 											return (
 												<TreeItem
 													key={table}
 													name={table}
 													level={2}
 													tableParams={{ connectionId, schema, table }}
-													description={kind === "view" ? "View" : undefined}
+													current={
+														selected.connectionId === connectionId &&
+														selected.schema === schema &&
+														selected.table === table
+													}
+													view={view}
+													description={
+														view
+															? "View"
+															: estimatedRows != null && (
+																	<span className="font-mono tabular-nums">
+																		<span aria-hidden="true">
+																			~{formatNumber(estimatedRows)}
+																		</span>
+																		<span className="sr-only">
+																			About {formatNumber(estimatedRows)} rows
+																		</span>
+																	</span>
+																)
+													}
 													{...focus([schema, table])}
 													{...tableBranch}
 												>
@@ -199,14 +255,27 @@ function TableColumns({
 			</p>
 		);
 
+	const { columns, primaryKey, foreignKeys } = detail.data;
+	const foreignColumns = new Set(foreignKeys.flatMap((key) => key.columns));
 	return (
 		// biome-ignore lint/a11y/useSemanticElements: A tree branch groups list items.
 		<ul role="group" className="ml-3 border-l pl-1">
-			{detail.data.columns.map(({ name }) => (
+			{columns.map(({ name, type }) => (
 				<TreeItem
 					key={name}
 					name={name}
 					level={3}
+					description={
+						<>
+							<ColumnKeys
+								primary={primaryKey.includes(name)}
+								foreign={foreignColumns.has(name)}
+							/>
+							<span className="truncate font-mono" title={type}>
+								{type}
+							</span>
+						</>
+					}
 					{...focus([schema, table, name])}
 				/>
 			))}

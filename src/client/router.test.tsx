@@ -165,30 +165,83 @@ describe("protected pages", () => {
 	});
 
 	it("opens the selected connection's workspace from the list", async () => {
-		fetchMock
-			.mockResolvedValueOnce(
-				Response.json([
-					{ id: "reporting", name: "Reporting", engine: "postgres" },
-				]),
-			)
-			.mockResolvedValueOnce(
-				Response.json({ schemas: [{ name: "public", tables: [] }] }),
-			);
+		const connection = {
+			id: "reporting",
+			name: "Reporting",
+			engine: "postgres",
+		};
+		fetchMock.mockImplementation(async (url: string) => {
+			if (url === "/api/connections") return Response.json([connection]);
+			if (url === "/api/connections/reporting")
+				return Response.json(connection);
+			return Response.json({ schemas: [{ name: "public", tables: [] }] });
+		});
 		const router = visit("/connections", { session: ada });
 
 		fireEvent.click(await screen.findByRole("link", { name: "Reporting" }));
 
 		expect(
-			await screen.findByRole("heading", { name: "Connection workspace" }),
+			await screen.findByRole("heading", { name: "Reporting" }),
 		).toBeDefined();
 		expect(
 			await screen.findByRole("treeitem", { name: "public" }),
 		).toBeDefined();
 		expect(router.state.location.pathname).toBe("/connections/reporting");
-		expect(fetchMock).toHaveBeenLastCalledWith(
+		expect(fetchMock).toHaveBeenCalledWith(
 			"/api/connections/reporting/structure",
 			expect.objectContaining({ method: "GET" }),
 		);
+	});
+
+	it("lists data links, estimates and shortcuts on a direct connection visit", async () => {
+		fetchMock.mockImplementation(async (url: string) => {
+			if (url === "/api/connections/reporting")
+				return Response.json({ name: "Reporting" });
+			return Response.json({
+				schemas: [
+					{
+						name: "public",
+						tables: [
+							{ name: "orders", kind: "base table", estimatedRows: 1200 },
+							{ name: "calendar", kind: "base table", estimatedRows: 0 },
+							{ name: "totals", kind: "view", estimatedRows: null },
+						],
+					},
+				],
+			});
+		});
+		visit("/connections/reporting", { session: ada });
+
+		expect(
+			await screen.findByRole("heading", { name: "Reporting", level: 1 }),
+		).toBeDefined();
+		const catalog = within(
+			await screen.findByRole("table", { name: "Tables and views" }),
+		);
+		expect(
+			catalog.getByRole("link", { name: "orders" }).getAttribute("href"),
+		).toBe("/connections/reporting/tables/public/orders/data");
+		expect(catalog.getByRole("row", { name: /orders.*1,200/ })).toBeDefined();
+		expect(catalog.getByRole("row", { name: /calendar.*0/ })).toBeDefined();
+		expect(
+			within(catalog.getByRole("row", { name: /totals.*View/ })).getByRole(
+				"cell",
+				{ name: "Estimate unavailable" },
+			),
+		).toBeDefined();
+		const shortcuts = within(
+			screen.getByRole("navigation", { name: "Connection shortcuts" }),
+		);
+		// Distinct from the activity bar links, which keep the short names.
+		for (const [name, path] of [
+			["Open SQL editor", "sql"],
+			["Open chat", "chat"],
+			["Open diagram", "diagram"],
+		]) {
+			expect(shortcuts.getByRole("link", { name }).getAttribute("href")).toBe(
+				`/connections/reporting/${path}`,
+			);
+		}
 	});
 });
 
@@ -764,99 +817,147 @@ describe("table detail", () => {
 		expect(rowsRequests().map(({ offset }) => offset)).toEqual([0, 0]);
 	});
 
-	it("opens the table from the keyboard, reuses loaded columns, and follows a cross-schema FK", async () => {
-		fetchMock
-			.mockResolvedValueOnce(
-				Response.json({
-					schemas: [
-						{
-							name: "sales data",
-							tables: [{ name: detail.name, kind: detail.kind }],
-						},
-					],
-				}),
-			)
-			.mockResolvedValueOnce(Response.json(detail))
-			.mockResolvedValueOnce(
-				Response.json({
-					...detail,
-					name: "owners",
-					estimatedRows: null,
-					columns: [],
-					primaryKey: [],
-					indexes: [],
-					foreignKeys: [],
-				} satisfies Table),
+	it.each(["click", "Enter"])(
+		"opens Data with %s, reuses loaded columns, and follows a cross-schema FK",
+		async (action) => {
+			fetchMock.mockImplementation(async (url: string) => {
+				if (url === "/api/connections/reporting")
+					return Response.json({ name: "Reporting" });
+				if (url.endsWith("/structure")) {
+					return Response.json({
+						schemas: [
+							{
+								name: "sales data",
+								tables: [
+									{
+										name: detail.name,
+										kind: detail.kind,
+										estimatedRows: detail.estimatedRows,
+									},
+								],
+							},
+						],
+					});
+				}
+				if (url.endsWith("/rows"))
+					return Response.json({
+						columns: resultColumns,
+						rows: [],
+						hasMore: false,
+					});
+				if (url === `/api${referencedPath}`) {
+					return Response.json({
+						...detail,
+						name: "owners",
+						kind: "view",
+						estimatedRows: null,
+						columns: [],
+						primaryKey: [],
+						indexes: [],
+						foreignKeys: [],
+					} satisfies Table);
+				}
+				return Response.json(detail);
+			});
+			const router = visit("/connections/reporting", { session: ada });
+
+			const schema = await screen.findByRole("treeitem", {
+				name: "sales data",
+			});
+			schema.focus();
+			fireEvent.keyDown(schema, { key: "ArrowRight" });
+			fireEvent.keyDown(schema, { key: "ArrowRight" });
+			const item = screen.getByRole("treeitem", { name: detail.name });
+			expect(document.activeElement).toBe(item);
+			fireEvent.keyDown(item, { key: "ArrowRight" });
+			await screen.findByRole("treeitem", { name: "owner_id" });
+			if (action === "click")
+				fireEvent.click(within(item).getByRole("link", { name: detail.name }));
+			else fireEvent.keyDown(item, { key: "Enter" });
+
+			expect(
+				await screen.findByRole("heading", { name: "sales data.items/2026" }),
+			).toBeDefined();
+			expect(router.state.location.publicHref).toBe(`${path}/data`);
+			expect(item.getAttribute("aria-current")).toBe("true");
+			const structure = screen.getByRole("link", { name: "Structure" });
+			expect(structure.getAttribute("href")).toBe(path);
+			fireEvent.click(structure);
+			await screen.findByRole("table", { name: "Columns" });
+			expect(router.state.location.publicHref).toBe(path);
+			expect(item.getAttribute("aria-current")).toBe("true");
+			expect(
+				screen
+					.getByRole("link", { name: "Structure" })
+					.getAttribute("aria-current"),
+			).toBe("page");
+			expect(
+				fetchMock.mock.calls
+					.map(([url]) => url)
+					.filter(
+						(url) => url.endsWith("/structure") || url.includes("/tables/"),
+					),
+			).toEqual([
+				"/api/connections/reporting/structure",
+				"/api/connections/reporting/tables/sales%20data/items%2F2026",
+			]);
+			expect(
+				within(screen.getByRole("main")).getByText("About 1,200 rows"),
+			).toBeDefined();
+			const columns = within(screen.getByRole("table", { name: "Columns" }));
+			expect(
+				columns
+					.getByRole("columnheader", { name: "Type" })
+					.getAttribute("scope"),
+			).toBe("col");
+			expect(
+				columns.getByRole("rowheader", { name: "id" }).getAttribute("scope"),
+			).toBe("row");
+			const id = within(columns.getByRole("row", { name: /^id / }));
+			for (const name of [
+				"integer",
+				"Not nullable",
+				"No default",
+				"Primary key",
+			]) {
+				expect(id.getByRole("cell", { name })).toBeDefined();
+			}
+			const owner = within(columns.getByRole("row", { name: /^owner_id / }));
+			for (const name of ["bigint", "Nullable", "42", "Foreign key"]) {
+				expect(owner.getByRole("cell", { name })).toBeDefined();
+			}
+			const indexes = within(screen.getByRole("table", { name: "Indexes" }));
+			expect(
+				indexes.getByRole("row", { name: /by_owner owner_id, id Unique/ }),
+			).toBeDefined();
+			const foreignKeys = within(
+				screen.getByRole("table", { name: "Foreign keys" }),
 			);
-		const router = visit("/connections/reporting", { session: ada });
+			const reference = foreignKeys.getByRole("link", {
+				name: "account data.owners",
+			});
+			expect(reference.tabIndex).toBe(0);
+			expect(reference.getAttribute("href")).toBe(referencedPath);
+			fireEvent.click(reference);
 
-		const schema = await screen.findByRole("treeitem", { name: "sales data" });
-		schema.focus();
-		fireEvent.keyDown(schema, { key: "ArrowRight" });
-		fireEvent.keyDown(schema, { key: "ArrowRight" });
-		const item = screen.getByRole("treeitem", { name: detail.name });
-		expect(document.activeElement).toBe(item);
-		fireEvent.keyDown(item, { key: "ArrowRight" });
-		await screen.findByRole("treeitem", { name: "owner_id" });
-		fireEvent.keyDown(item, { key: "Enter" });
-
-		expect(
-			await screen.findByRole("heading", { name: "sales data.items/2026" }),
-		).toBeDefined();
-		expect(router.state.location.publicHref).toBe(path);
-		expect(
-			screen
-				.getByRole("link", { name: "Structure" })
-				.getAttribute("aria-current"),
-		).toBe("page");
-		expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
-			"/api/connections/reporting/structure",
-			"/api/connections/reporting/tables/sales%20data/items%2F2026",
-		]);
-		expect(screen.getByText("About 1,200 rows")).toBeDefined();
-		const columns = within(screen.getByRole("table", { name: "Columns" }));
-		expect(
-			columns.getByRole("columnheader", { name: "Type" }).getAttribute("scope"),
-		).toBe("col");
-		expect(
-			columns.getByRole("rowheader", { name: "id" }).getAttribute("scope"),
-		).toBe("row");
-		expect(
-			columns.getByRole("row", { name: /id integer No None Yes/ }),
-		).toBeDefined();
-		expect(
-			columns.getByRole("row", { name: /owner_id bigint Yes 42 No/ }),
-		).toBeDefined();
-		const indexes = within(screen.getByRole("table", { name: "Indexes" }));
-		expect(
-			indexes.getByRole("row", { name: /by_owner owner_id, id Yes/ }),
-		).toBeDefined();
-		const foreignKeys = within(
-			screen.getByRole("table", { name: "Foreign keys" }),
-		);
-		const reference = foreignKeys.getByRole("link", {
-			name: "account data.owners",
-		});
-		expect(reference.tabIndex).toBe(0);
-		expect(reference.getAttribute("href")).toBe(referencedPath);
-		fireEvent.click(reference);
-
-		const heading = await screen.findByRole("heading", {
-			name: "account data.owners",
-		});
-		expect(document.activeElement).toBe(heading);
-		expect(router.state.location.publicHref).toBe(referencedPath);
-		expect(
-			await screen.findByText("Estimated row count unknown"),
-		).toBeDefined();
-		expect(fetchMock).toHaveBeenLastCalledWith(
-			`/api${referencedPath}`,
-			expect.objectContaining({ method: "GET" }),
-		);
-		expect(screen.getByText("No columns found.")).toBeDefined();
-		expect(screen.getByText("No indexes found.")).toBeDefined();
-		expect(screen.getByText("No foreign keys found.")).toBeDefined();
-	});
+			const heading = await screen.findByRole("heading", {
+				name: "account data.owners",
+			});
+			expect(document.activeElement).toBe(heading);
+			expect(router.state.location.publicHref).toBe(referencedPath);
+			expect(
+				await screen.findByText("Estimated row count unknown"),
+			).toBeDefined();
+			expect(screen.getByText("View")).toBeDefined();
+			expect(fetchMock).toHaveBeenLastCalledWith(
+				`/api${referencedPath}`,
+				expect.objectContaining({ method: "GET" }),
+			);
+			expect(screen.getByText("No columns found.")).toBeDefined();
+			expect(screen.getByText("No indexes found.")).toBeDefined();
+			expect(screen.getByText("No foreign keys found.")).toBeDefined();
+		},
+	);
 
 	it.each([
 		["timeout", "Could not load table. (timeout)"],

@@ -20,7 +20,7 @@ const view = {
 } satisfies Table;
 const schema = "sales.data";
 
-it("returns only schema and table names and kinds in the summary", async () => {
+it("returns only table names, kinds and row estimates grouped by schema", async () => {
 	const getStructure = vi.fn(async () => ({
 		schemas: [{ name: schema, tables: [table, view] }],
 	}));
@@ -32,8 +32,8 @@ it("returns only schema and table names and kinds in the summary", async () => {
 			{
 				name: schema,
 				tables: [
-					{ name: table.name, kind: table.kind },
-					{ name: view.name, kind: view.kind },
+					{ name: table.name, kind: table.kind, estimatedRows: 100 },
+					{ name: view.name, kind: view.kind, estimatedRows: null },
 				],
 			},
 		],

@@ -116,7 +116,10 @@ it("reuses the catalog for encoded table names, and returns 404 for an unknown s
 
 	expect(await (await get("structure")).json()).toEqual({
 		schemas: [
-			{ name: schema, tables: [{ name: table.name, kind: table.kind }] },
+			{
+				name: schema,
+				tables: [{ name: table.name, kind: table.kind, estimatedRows: 25 }],
+			},
 		],
 	});
 	expect(await (await get(tablePath)).json()).toEqual(table);

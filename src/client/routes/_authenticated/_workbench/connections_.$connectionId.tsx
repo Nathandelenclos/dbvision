@@ -1,4 +1,9 @@
-import { createFileRoute, Outlet, useMatch } from "@tanstack/react-router";
+import {
+	createFileRoute,
+	Outlet,
+	useChildMatches,
+	useMatch,
+} from "@tanstack/react-router";
 import { ConnectionWorkspace } from "../../../features/structure/index.ts";
 
 export const Route = createFileRoute(
@@ -8,14 +13,38 @@ export const Route = createFileRoute(
 });
 
 function Workspace() {
+	const { session } = Route.useRouteContext();
+	const { connectionId } = Route.useParams();
+	const overview = useChildMatches({
+		select: (matches) => matches.length === 0,
+	});
 	const edit = useMatch({
 		from: "/_authenticated/_workbench/connections_/$connectionId/edit",
 		shouldThrow: false,
 	});
+	const table = useMatch({
+		from: "/_authenticated/_workbench/connections_/$connectionId/tables/$schema/$table",
+		shouldThrow: false,
+	});
 	if (edit) return <Outlet />;
 	return (
-		<ConnectionWorkspace>
-			<Outlet />
-		</ConnectionWorkspace>
+		// One landmark for the overview and the child pages, so it survives navigation.
+		<main className="mx-auto max-w-screen-2xl p-3 md:p-6">
+			{overview ? (
+				<ConnectionWorkspace
+					userId={session.user.id}
+					connectionId={connectionId}
+				/>
+			) : (
+				<>
+					{!table && (
+						<h1 className="mb-5 text-page-title font-semibold">
+							Connection workspace
+						</h1>
+					)}
+					<Outlet />
+				</>
+			)}
+		</main>
 	);
 }

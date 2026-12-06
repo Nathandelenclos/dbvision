@@ -12,6 +12,7 @@ import {
 import { afterEach, expect, test, vi } from "vitest";
 import { App, createAppRouter } from "../../router.tsx";
 import { type Session, sessionQuery, signUpOpenQuery } from "../auth/index.ts";
+import { connectionQuery } from "../connections/index.ts";
 import { structureQuery, tableQuery } from "../structure/index.ts";
 import { tabStorageKey } from "./tabs.ts";
 
@@ -52,6 +53,21 @@ function visit(path: string, signedIn = true) {
 	});
 	queryClient.setQueryData(sessionQuery.queryKey, signedIn ? session : null);
 	queryClient.setQueryData(signUpOpenQuery.queryKey, false);
+	queryClient.setQueryData(connectionQuery(userId, connectionId).queryKey, {
+		id: connectionId,
+		name: "Reporting",
+		engine: "sqlite",
+		aiDataMode: "schema",
+		host: null,
+		port: null,
+		database: null,
+		user: null,
+		ssl: null,
+		file: "reporting.sqlite",
+		hasPassword: false,
+		createdAt: "2026-01-01T00:00:00Z",
+		updatedAt: "2026-01-01T00:00:00Z",
+	});
 	queryClient.setQueryData(structureQuery(userId, connectionId).queryKey, {
 		schemas: [
 			{
@@ -59,6 +75,7 @@ function visit(path: string, signedIn = true) {
 				tables: ["accounts", "orders"].map((name) => ({
 					name,
 					kind: "base table" as const,
+					estimatedRows: null,
 				})),
 			},
 		],
