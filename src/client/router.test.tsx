@@ -683,31 +683,32 @@ describe("table detail", () => {
 				hasMore: false,
 			}),
 		);
-		visit(`${path}/data`, { session: ada });
+		const router = visit(`${path}/data`, { session: ada });
 		const originalGrid = await screen.findByRole("grid");
-		fireEvent.click(screen.getByRole("button", { name: "10" }));
+		fireEvent.keyDown(originalGrid, { key: "ArrowRight" });
+		fireEvent.keyDown(originalGrid, { key: "Enter" });
 		expect(screen.getByText("owner_id · Row 1")).toBeDefined();
-		fireEvent.click(screen.getByRole("button", { name: "Add filter" }));
-		fireEvent.change(screen.getByLabelText("Column"), {
-			target: { value: "owner_id" },
-		});
+		fireEvent.click(screen.getByRole("button", { name: "Filter by owner_id" }));
+		expect((screen.getByLabelText("Column") as HTMLSelectElement).value).toBe(
+			"owner_id",
+		);
 		fireEvent.change(screen.getByLabelText("Operator"), {
 			target: { value: "like" },
 		});
 		const value = "literal % ' value";
 		fireEvent.change(screen.getByLabelText("Value"), { target: { value } });
+		fireEvent.click(screen.getByRole("button", { name: "Apply filter" }));
+		await screen.findByRole("button", { name: /Edit filter: owner_id/ });
 		fireEvent.click(screen.getByRole("button", { name: "Add filter" }));
 		fireEvent.change(
-			within(screen.getByRole("group", { name: "Filter 2" })).getByLabelText(
-				"Operator",
-			),
+			within(screen.getByRole("dialog")).getByLabelText("Operator"),
 			{
 				target: { value: "is-not-null" },
 			},
 		);
-		fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
-		await waitFor(() => expect(rowsRequests()).toHaveLength(2));
-		expect(rowsRequests()[1]).toMatchObject({
+		fireEvent.click(screen.getByRole("button", { name: "Apply filter" }));
+		await waitFor(() => expect(rowsRequests()).toHaveLength(3));
+		expect(rowsRequests()[2]).toMatchObject({
 			offset: 0,
 			filters: [
 				{ column: "owner_id", operator: "like", value },
@@ -716,11 +717,18 @@ describe("table detail", () => {
 		});
 		expect(await screen.findByRole("grid")).not.toBe(originalGrid);
 		expect(screen.queryByText("owner_id · Row 1")).toBeNull();
+		expect(router.state.location.search).toMatchObject({
+			filters: rowsRequests()[2].filters,
+		});
 
 		const sortHeader = screen.getByRole("button", { name: "Sort by owner_id" });
 		for (const direction of ["asc", "desc"]) {
 			fireEvent.click(screen.getByRole("button", { name: "Sort by owner_id" }));
-			await screen.findByRole("grid");
+			await waitFor(() =>
+				expect(router.state.location.search).toMatchObject({
+					sort: { column: "owner_id", direction },
+				}),
+			);
 			// The header stays mounted, so keyboard focus survives a sort.
 			expect(screen.getByRole("button", { name: "Sort by owner_id" })).toBe(
 				sortHeader,
@@ -734,6 +742,9 @@ describe("table detail", () => {
 			});
 		}
 		fireEvent.click(screen.getByRole("button", { name: "Sort by owner_id" }));
+		await waitFor(() =>
+			expect(router.state.location.search).not.toHaveProperty("sort"),
+		);
 		const defaultSort = await screen.findByRole("button", {
 			name: "Sort by owner_id",
 		});
@@ -755,6 +766,155 @@ describe("table detail", () => {
 		expect(rowsRequests()[0].orderBy).toEqual([]);
 	});
 
+	it("restores filter chips from the URL and lets a keyboard user edit and remove them", async () => {
+		const filters = [{ column: "id", operator: "eq", value: 1 }];
+		const sort = { column: "owner_id", direction: "desc" };
+		serveData(() =>
+			Response.json({
+				columns: resultColumns,
+				rows: [[1, "10"]],
+				hasMore: false,
+			}),
+		);
+		const router = visit(
+			`${path}/data?filters=${encodeURIComponent(JSON.stringify(filters))}&sort=${encodeURIComponent(JSON.stringify(sort))}`,
+			{ session: ada },
+		);
+		await screen.findByRole("grid");
+		expect(rowsRequests()[0]).toMatchObject({
+			filters,
+			orderBy: [sort, { column: "id", direction: "asc" }],
+		});
+		const edit = screen.getByRole("button", {
+			name: "Edit filter: id · Equals · 1",
+		});
+		edit.focus();
+		fireEvent.click(edit);
+		const dialog = screen.getByRole("dialog", { name: "Edit filter" });
+		expect(dialog.contains(document.activeElement)).toBe(true);
+		fireEvent.keyDown(document.activeElement ?? dialog, { key: "Escape" });
+		await waitFor(() => expect(document.activeElement).toBe(edit));
+
+		fireEvent.click(edit);
+		fireEvent.change(screen.getByLabelText("Value"), {
+			target: { value: "2" },
+		});
+		fireEvent.click(screen.getByRole("button", { name: "Apply filter" }));
+		const remove = await screen.findByRole("button", {
+			name: "Remove filter: id · Equals · 2",
+		});
+		expect(rowsRequests().at(-1)?.filters).toEqual([
+			{ column: "id", operator: "eq", value: "2" },
+		]);
+		fireEvent.click(remove);
+		await waitFor(() =>
+			expect(router.state.location.search).not.toHaveProperty("filters"),
+		);
+		expect(rowsRequests().at(-1)?.filters).toEqual([]);
+		expect(document.activeElement).toBe(
+			screen.getByRole("button", { name: "Add filter" }),
+		);
+	});
+
+	it("opens a foreign key as a link to the referenced table filtered by its value", async () => {
+		vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(160);
+		serveData(() =>
+			Response.json({
+				columns: resultColumns,
+				rows: [[1, "10"]],
+				hasMore: false,
+			}),
+		);
+		visit(`${path}/data`, { session: ada });
+		const grid = await screen.findByRole("grid");
+		const reference = within(grid).getByRole("link", { name: "10" });
+		const href = new URL(
+			reference.getAttribute("href") ?? "",
+			window.location.origin,
+		);
+		expect(href.pathname).toBe(`${referencedPath}/data`);
+		expect(JSON.parse(href.searchParams.get("filters") ?? "")).toEqual([
+			{ column: "id", operator: "eq", value: "10" },
+		]);
+		fireEvent.click(reference);
+		await waitFor(() =>
+			expect(rowsRequests().at(-1)).toMatchObject({
+				schema: "account data",
+				table: "owners",
+				offset: 0,
+				filters: [{ column: "id", operator: "eq", value: "10" }],
+			}),
+		);
+	});
+
+	it("keeps paging in the mobile view and inspects a row in a keyboard-dismissable sheet", async () => {
+		vi.stubGlobal("matchMedia", (query: string) => ({
+			matches: query === "(width < 48rem)",
+			addEventListener: vi.fn(),
+			removeEventListener: vi.fn(),
+		}));
+		onTestFinished(() => {
+			vi.unstubAllGlobals();
+		});
+		vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(160);
+		const writeText = vi.fn().mockResolvedValue(undefined);
+		Object.defineProperty(navigator, "clipboard", {
+			configurable: true,
+			value: { writeText },
+		});
+		onTestFinished(() => {
+			Reflect.deleteProperty(navigator, "clipboard");
+		});
+		const page = vi
+			.fn()
+			.mockReturnValueOnce(
+				Response.json({
+					columns: resultColumns,
+					rows: Array.from({ length: 100 }, (_, index) => [index + 1, "10"]),
+					hasMore: true,
+				}),
+			)
+			.mockReturnValueOnce(
+				Response.json({
+					columns: resultColumns,
+					rows: [[101, null]],
+					hasMore: false,
+				}),
+			);
+		serveData(page);
+		visit(`${path}/data`, { session: ada });
+		const grid = await screen.findByRole("grid");
+		const data = within(screen.getByRole("region", { name: "Table data" }));
+		expect(data.getByText("100 rows loaded · About 1,200 rows")).toBeDefined();
+		fireEvent.click(data.getByRole("button", { name: "Load more" }));
+		expect(
+			await data.findByText("101 rows loaded · About 1,200 rows"),
+		).toBeDefined();
+		expect(rowsRequests().map(({ offset }) => offset)).toEqual([0, 100]);
+
+		grid.focus();
+		fireEvent.keyDown(grid, { key: "ArrowRight" });
+		fireEvent.keyDown(grid, { key: "Enter" });
+		const inspector = screen.getByRole("dialog", { name: "Row 1" });
+		expect(within(inspector).getByText("bigint")).toBeDefined();
+		expect(
+			within(inspector).getByRole("link", { name: "account data.owners" }),
+		).toBeDefined();
+		fireEvent.click(
+			within(inspector).getByRole("button", { name: "Copy JSON" }),
+		);
+		expect(writeText).toHaveBeenLastCalledWith(
+			JSON.stringify({ id: 1, owner_id: "10" }, null, 2),
+		);
+		fireEvent.click(
+			within(inspector).getByRole("button", { name: "Copy cell" }),
+		);
+		expect(writeText).toHaveBeenLastCalledWith("10");
+		fireEvent.keyDown(document.activeElement ?? inspector, { key: "Escape" });
+		await waitFor(() => expect(document.activeElement).toBe(grid));
+		expect(screen.queryByRole("dialog")).toBeNull();
+	});
+
 	it("caps sort and filter entries at the API limit", async () => {
 		const primaryKey = Array.from({ length: 17 }, (_, index) => `id${index}`);
 		serveData(
@@ -770,11 +930,17 @@ describe("table detail", () => {
 				})),
 			},
 		);
-		visit(`${path}/data`, { session: ada });
+		const filters = primaryKey
+			.slice(0, 16)
+			.map((column) => ({ column, operator: "eq", value: "" }));
+		visit(
+			`${path}/data?filters=${encodeURIComponent(JSON.stringify(filters))}`,
+			{ session: ada },
+		);
 		const addFilter = await screen.findByRole("button", { name: "Add filter" });
-		for (let index = 0; index < 16; index++) fireEvent.click(addFilter);
-		expect((addFilter as HTMLButtonElement).disabled).toBe(true);
-		fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+		expect(addFilter.getAttribute("aria-disabled")).toBe("true");
+		fireEvent.click(addFilter);
+		expect(screen.queryByRole("dialog")).toBeNull();
 		await waitFor(() => expect(rowsRequests().at(-1).filters).toHaveLength(16));
 		expect(
 			rowsRequests()
