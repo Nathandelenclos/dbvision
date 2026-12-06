@@ -7,12 +7,15 @@ function fromEnvironment(name: string) {
 	return value;
 }
 
-const email = fromEnvironment("SMOKE_EMAIL");
-const password = fromEnvironment("SMOKE_PASSWORD");
-
 test("the first account can be created, then signs in to the main page", async ({
 	page,
 }) => {
+	const email = fromEnvironment("SMOKE_EMAIL");
+	const password = fromEnvironment("SMOKE_PASSWORD");
+	const passwordInput = page
+		.getByLabel("Password")
+		.and(page.locator('input[type="password"]'));
+
 	// Precondition: a fresh volume, so sign-up is open.
 	await page.goto("/");
 	await expect(
@@ -25,7 +28,9 @@ test("the first account can be created, then signs in to the main page", async (
 
 	await page.getByLabel("Name").fill("Image Smoke Test");
 	await page.getByLabel("Email").fill(email);
-	await page.getByLabel("Password").fill(password);
+	// Playwright's fill action can include its value in the error call log.
+	await passwordInput.focus();
+	await page.keyboard.insertText(password);
 	await page.getByRole("button", { name: "Create account" }).click();
 
 	const home = page.getByRole("heading", { name: "DBVision", exact: true });
@@ -38,7 +43,8 @@ test("the first account can be created, then signs in to the main page", async (
 		page.getByRole("heading", { name: "Sign in to DBVision" }),
 	).toBeVisible();
 	await page.getByLabel("Email").fill(email);
-	await page.getByLabel("Password").fill(password);
+	await passwordInput.focus();
+	await page.keyboard.insertText(password);
 	await page.getByRole("button", { name: "Sign in" }).click();
 
 	await expect(home).toBeVisible();

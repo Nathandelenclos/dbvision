@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+set +x
 set -euo pipefail
 
 if [[ $# != 1 && ( $# != 3 || ( ${3-} != upgrade && ${3-} != rollback ) ) ]]; then
@@ -110,7 +111,7 @@ request "$base_url/" | grep -F '<div id="root"></div>' >/dev/null
 password=$(openssl rand -hex 24)
 if [[ $mode == smoke ]]; then
   # The browser creates the first account (sign-up closes after it) and signs in again.
-  SMOKE_BASE_URL=$base_url SMOKE_EMAIL=$email SMOKE_PASSWORD=$password \
+  DEBUG='' PWDEBUG=0 SMOKE_BASE_URL=$base_url SMOKE_EMAIL=$email SMOKE_PASSWORD=$password \
     pnpm exec playwright test --config e2e/playwright.config.ts
   endpoint=sign-in name=
 else

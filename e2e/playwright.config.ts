@@ -12,7 +12,9 @@ export default defineConfig({
 	reporter: "list",
 	use: {
 		baseURL: process.env.SMOKE_BASE_URL,
-		// No trace or video: they would record the throwaway password typed in the forms.
+		// Traces can record the throwaway password typed in the forms.
+		trace: "off",
+		video: "off",
 		screenshot: "only-on-failure",
 	},
 	projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
