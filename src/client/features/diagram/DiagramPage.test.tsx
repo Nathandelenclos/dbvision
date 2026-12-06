@@ -110,7 +110,7 @@ function server(
 
 async function openDiagram() {
 	fireEvent.click(await screen.findByRole("link", { name: "Diagram" }));
-	return within(await screen.findByRole("main", { name: "Diagram" }));
+	return within(await screen.findByRole("region", { name: "Diagram" }));
 }
 
 it("lays out composite, self and cross-schema foreign keys and links a table to its page", async () => {
@@ -346,7 +346,7 @@ it("keeps the filter for an unknown schema so the user can leave it", async () =
 		params: { connectionId: "reporting" },
 		search: { schema: "gone" },
 	});
-	const main = within(await screen.findByRole("main", { name: "Diagram" }));
+	const main = within(await screen.findByRole("region", { name: "Diagram" }));
 	expect(await main.findByText(/Schema not found/)).toBeDefined();
 	expect(main.getByRole("combobox", { name: "Schema" })).toBeDefined();
 });

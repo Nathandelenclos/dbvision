@@ -60,9 +60,9 @@ export function DiagramPage({
 		schemas.length > 1 || (schema !== undefined && !selected);
 
 	return (
-		<main
+		<section
 			aria-labelledby={headingId}
-			className="flex h-full min-h-96 flex-col bg-card"
+			className="flex min-h-96 flex-1 flex-col bg-card"
 		>
 			<div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-3 py-1.5">
 				<h1 id={headingId} className="text-view-title font-semibold">
@@ -197,7 +197,7 @@ export function DiagramPage({
 					/>
 				)}
 			</div>
-		</main>
+		</section>
 	);
 }
 
