@@ -8,7 +8,7 @@ Explore any database from your browser: schema, data and SQL. Let AI clients con
 
 Documentation: [dbvision.delenclosnathan.fr](https://dbvision.delenclosnathan.fr).
 
-Status: early development.
+DBVision is self-hosted. Stable releases start at 1.0.0 and follow Semantic Versioning.
 
 ## Install with Docker
 
