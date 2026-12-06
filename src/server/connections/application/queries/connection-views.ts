@@ -25,6 +25,12 @@ export interface ConnectionViews {
 	get(userId: string, id: string): Promise<ConnectionView | undefined>;
 }
 
+/** Read port: where every stored connection points, for all accounts. It carries no secret and no owner. */
+export type ReadConnectionTargets = () => Pick<
+	ConnectionView,
+	"engine" | "host" | "port" | "database" | "user"
+>[];
+
 export interface ConnectionQueryDeps {
 	views: ConnectionViews;
 }

@@ -8,7 +8,7 @@ import {
 	isSignUpOpen,
 	loadAuthSecret,
 } from "./auth/auth.ts";
-import { readDrizzleConnectionTargets } from "./connections/infrastructure/drizzle-connection-views.ts";
+import { createDrizzleConnectionTargets } from "./connections/infrastructure/drizzle-connection-views.ts";
 import { loadMasterKeys } from "./crypto/master-key.ts";
 import { resealSecrets } from "./crypto/reseal.ts";
 import { createSecretBox } from "./crypto/secret-box.ts";
@@ -42,7 +42,7 @@ if (demoMode) {
 	const problem = demoStartupProblem(
 		{
 			accounts: await countAccounts(db),
-			connections: readDrizzleConnectionTargets(db),
+			connections: createDrizzleConnectionTargets(db)(),
 		},
 		allowSignUp,
 	);
