@@ -1,0 +1,14 @@
+---
+title: Generated Charts
+description: Render validated ECharts visualizations from AI chat responses and query results.
+---
+
+DBVision can generate interactive charts from your data using ECharts, both inside AI chat conversations and from query results.
+
+## Validated chart specifications
+
+Rather than executing arbitrary chart code from an LLM, DBVision validates a declarative chart specification with Zod before rendering it with ECharts in the browser.
+
+## Chart types
+
+The chart renderer supports common analytical visualizations (such as bar, line, and pie charts) built from column mappings on query result rows, with light and dark theme adaptation.

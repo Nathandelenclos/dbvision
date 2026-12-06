@@ -1,0 +1,20 @@
+{
+  "pages": [
+    "index",
+    "install",
+    "first-run",
+    "---Explore & Query---",
+    "explorer-and-data",
+    "sql-editor",
+    "diagram",
+    "---AI & MCP---",
+    "chat-and-ai-keys",
+    "charts",
+    "mcp",
+    "---Operations & Security---",
+    "security",
+    "upgrades-and-backups",
+    "troubleshooting",
+    "contributing"
+  ]
+}
