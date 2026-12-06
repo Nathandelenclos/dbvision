@@ -1,28 +1,41 @@
-import { useId } from "react";
+import { type ReactNode, useId } from "react";
 import { Card, CardContent } from "../../components/ui/card.tsx";
 import { Label } from "../../components/ui/label.tsx";
+import { NativeSelect } from "../../components/ui/native-select.tsx";
 import { useTheme } from "../../lib/theme.ts";
 
-export function AccountSettings({ email }: { email: string }) {
+export function AccountSettings({
+	email,
+	backLink,
+}: {
+	email: string;
+	backLink?: ReactNode;
+}) {
 	const { preference, setPreference } = useTheme();
 	const headingId = useId();
 	const themeId = useId();
 
 	return (
-		<section aria-labelledby={headingId} className="grid gap-3">
-			<h2 id={headingId} className="text-view-title font-semibold">
-				Account and appearance
-			</h2>
+		<main
+			aria-labelledby={headingId}
+			className="mx-auto grid max-w-3xl gap-6 p-4 sm:p-6"
+		>
+			<header className="flex flex-wrap items-center justify-between gap-3">
+				<h1 id={headingId} className="text-page-title font-semibold">
+					Account and appearance
+				</h1>
+				{backLink}
+			</header>
 			<Card className="rounded-lg py-4 shadow-none">
 				<CardContent className="grid gap-4 px-4">
 					<p className="wrap-anywhere text-muted-foreground">
 						Signed in as <bdi className="text-foreground">{email}</bdi>
 					</p>
-					<div className="grid gap-2 border-t pt-4 sm:flex sm:items-center sm:justify-between">
+					<div className="grid gap-2 border-t pt-4 sm:grid-cols-[1fr_auto] sm:items-center">
 						<Label htmlFor={themeId}>Theme</Label>
-						<select
+						<NativeSelect
 							id={themeId}
-							className="h-7 rounded-md border border-input bg-background px-3 max-sm:min-h-11"
+							className="sm:min-w-36"
 							value={preference}
 							onChange={(event) => {
 								const { value } = event.currentTarget;
@@ -38,10 +51,10 @@ export function AccountSettings({ email }: { email: string }) {
 							<option value="system">System</option>
 							<option value="light">Light</option>
 							<option value="dark">Dark</option>
-						</select>
+						</NativeSelect>
 					</div>
 				</CardContent>
 			</Card>
-		</section>
+		</main>
 	);
 }

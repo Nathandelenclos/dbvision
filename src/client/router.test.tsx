@@ -119,6 +119,47 @@ describe("protected pages", () => {
 		expect(router.state.location.pathname).toBe("/settings/ai");
 	});
 
+	it("opens the account and appearance page on its own route, apart from AI settings", async () => {
+		const router = visit("/settings/account", {
+			session: ada,
+			connections: [reporting],
+		});
+
+		expect(
+			await screen.findByRole("heading", {
+				name: "Account and appearance",
+				level: 1,
+			}),
+		).toBeDefined();
+		expect(screen.getByText("ada@example.com")).toBeDefined();
+		expect(screen.getByLabelText("Theme")).toBeDefined();
+		expect(document.title).toBe("Account and appearance | DBVision");
+		expect(screen.queryByLabelText("API key")).toBeNull();
+		fireEvent.click(screen.getByRole("link", { name: "Back to home" }));
+		await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+	});
+
+	it("keeps only the AI settings on /settings/ai", async () => {
+		serverAnswers(200, {
+			configured: false,
+			provider: null,
+			model: null,
+			baseUrl: null,
+			hasKey: false,
+		});
+		visit("/settings/ai", { session: ada, connections: [reporting] });
+
+		expect(
+			await screen.findByRole("heading", { name: "AI settings", level: 1 }),
+		).toBeDefined();
+		expect(await screen.findByLabelText("API key")).toBeDefined();
+		expect(screen.queryByLabelText("Theme")).toBeNull();
+		expect(
+			screen.queryByRole("heading", { name: "Account and appearance" }),
+		).toBeNull();
+		expect(document.title).toBe("AI settings | DBVision");
+	});
+
 	it("opens MCP client settings from the signed-in home", async () => {
 		serverAnswers(200, []);
 		const router = visit("/", { session: ada, connections: [reporting] });
@@ -139,6 +180,7 @@ describe("protected pages", () => {
 		"/connections/reporting/tables/sales/items",
 		"/connections/reporting/diagram?schema=sales",
 		"/settings/ai",
+		"/settings/account",
 		"/settings/mcp-clients",
 	])(
 		"sends a visitor from %s to sign-in, remembering the path",
@@ -220,6 +262,24 @@ describe("protected pages", () => {
 			"/api/connections/reporting/structure",
 			expect.objectContaining({ method: "GET" }),
 		);
+	});
+
+	it("points an empty connection to the SQL editor", async () => {
+		fetchMock.mockImplementation(async (url: string) => {
+			if (url === "/api/connections/reporting")
+				return Response.json({ name: "Reporting" });
+			return Response.json({ schemas: [{ name: "public", tables: [] }] });
+		});
+		visit("/connections/reporting", { session: ada });
+
+		expect(await screen.findByText("No tables or views found.")).toBeDefined();
+		const openSql = screen.getAllByRole("link", { name: "Open SQL editor" });
+		expect(openSql.at(-1)?.getAttribute("href")).toBe(
+			"/connections/reporting/sql",
+		);
+		expect(
+			screen.queryByRole("table", { name: "Tables and views" }),
+		).toBeNull();
 	});
 
 	it("lists data links, estimates and shortcuts on a direct connection visit", async () => {
@@ -793,6 +853,59 @@ describe("table detail", () => {
 		expect(await screen.findByText("No rows found.")).toBeDefined();
 		expect(screen.getByText(/No primary key/)).toBeDefined();
 		expect(rowsRequests()[0].orderBy).toEqual([]);
+	});
+
+	it("offers to clear the filters when none of them matches a row", async () => {
+		const filters = [{ column: "id", operator: "eq", value: 99 }];
+		serveData(() =>
+			Response.json({ columns: resultColumns, rows: [], hasMore: false }),
+		);
+		const router = visit(
+			`${path}/data?filters=${encodeURIComponent(JSON.stringify(filters))}`,
+			{ session: ada },
+		);
+
+		expect(await screen.findByText("No rows found.")).toBeDefined();
+		expect(
+			screen.getByText("No row matches the current filters."),
+		).toBeDefined();
+		fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+		await waitFor(() =>
+			expect(router.state.location.search).not.toHaveProperty("filters"),
+		);
+		expect(rowsRequests().at(-1)?.filters).toEqual([]);
+	});
+
+	it("shows an empty table without a clear action when no filter is set", async () => {
+		serveData(() =>
+			Response.json({ columns: resultColumns, rows: [], hasMore: false }),
+		);
+		visit(`${path}/data`, { session: ada });
+
+		expect(
+			await screen.findByText("This table has no rows yet."),
+		).toBeDefined();
+		expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+	});
+
+	it("keeps the sort and filter controls usable after a query returns no rows", async () => {
+		serveData(() =>
+			Response.json({ columns: resultColumns, rows: [], hasMore: false }),
+		);
+		const router = visit(`${path}/data`, { session: ada });
+		await screen.findByText("No rows found.");
+
+		const sort = screen.getByRole("button", { name: "Sort by owner_id" });
+		sort.focus();
+		fireEvent.click(sort);
+		await waitFor(() =>
+			expect(router.state.location.search).toMatchObject({
+				sort: { column: "owner_id", direction: "asc" },
+			}),
+		);
+		expect(document.activeElement).toBe(sort);
+		fireEvent.click(screen.getByRole("button", { name: "Filter by owner_id" }));
+		expect(screen.getByRole("dialog")).toBeDefined();
 	});
 
 	it("restores filter chips from the URL and lets a keyboard user edit and remove them", async () => {

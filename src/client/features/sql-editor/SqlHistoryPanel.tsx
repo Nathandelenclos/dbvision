@@ -1,5 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
+import { HistoryIcon } from "lucide-react";
 import { Button } from "../../components/ui/button.tsx";
+import { EmptyState } from "../../components/ui/empty-state.tsx";
 import {
 	SheetClose,
 	SheetContent,
@@ -51,9 +53,16 @@ export function SqlHistoryPanel({
 					className="text-ui-sm text-muted-foreground empty:hidden"
 				>
 					{history.isPending && "Loading query history…"}
-					{history.isSuccess && entries.length === 0 && "No queries yet."}
 					{history.isFetchingNextPage && "Loading older queries…"}
 				</div>
+				{history.isSuccess && entries.length === 0 && (
+					<EmptyState
+						role="status"
+						icon={HistoryIcon}
+						title="No queries yet."
+						description="Queries you run on this connection are listed here."
+					/>
+				)}
 				{history.isError && (
 					<p role="alert" className="text-ui-sm text-destructive">
 						Could not load query history.

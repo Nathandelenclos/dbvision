@@ -10,6 +10,7 @@ import {
 import { useId, useMemo, useRef, useState } from "react";
 import type { DriverErrorCode } from "../../../server/target-databases/domain/port.ts";
 import { Button } from "../../components/ui/button.tsx";
+import { EmptyState } from "../../components/ui/empty-state.tsx";
 import { Input } from "../../components/ui/input.tsx";
 import { Kbd } from "../../components/ui/kbd.tsx";
 import { Label } from "../../components/ui/label.tsx";
@@ -422,9 +423,10 @@ export function SqlEditorPage({
 											</div>
 										)}
 										{!result && !execution.isPending && !errorLabel && (
-											<p className="px-3 py-2 text-ui-sm text-muted-foreground">
-												Run a query to see its results.
-											</p>
+											<EmptyState
+												icon={PlayIcon}
+												title="Run a query to see its results."
+											/>
 										)}
 									</section>
 								}

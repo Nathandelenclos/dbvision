@@ -1,25 +1,39 @@
 import { Link } from "@tanstack/react-router";
 import { XIcon } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { type Ref, useEffect, useImperativeHandle, useRef } from "react";
 import { Button } from "../../components/ui/button.tsx";
 import { cn } from "../../lib/utils.ts";
 import type { WorkbenchTab } from "./tabs.ts";
 import { useWorkbenchTabs } from "./useWorkbenchTabs.ts";
+
+export type TabStripHandle = {
+	userId: string;
+	connectionId: string;
+	discard: (id: string) => void;
+};
 
 export function TabStrip({
 	userId,
 	connectionId,
 	active,
 	title,
+	ref,
 	focusView,
 }: {
 	userId: string;
 	connectionId: string;
 	active?: WorkbenchTab;
 	title?: string;
+	ref: Ref<TabStripHandle>;
 	focusView: () => void;
 }) {
-	const { tabs, close } = useWorkbenchTabs(userId, connectionId, active, title);
+	const { tabs, close, discard } = useWorkbenchTabs(
+		userId,
+		connectionId,
+		active,
+		title,
+	);
+	useImperativeHandle(ref, () => ({ userId, connectionId, discard }));
 	const strip = useRef<HTMLElement>(null);
 
 	useEffect(() => {

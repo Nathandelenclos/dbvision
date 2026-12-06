@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Eye, MessageSquare, Network, Table2, Terminal } from "lucide-react";
 import { Button } from "../../components/ui/button.tsx";
+import { EmptyState } from "../../components/ui/empty-state.tsx";
 import { formatNumber } from "../../lib/format.ts";
 import { connectionQuery } from "../connections/index.ts";
 import { structureError, structureQuery } from "./api.ts";
@@ -72,7 +73,22 @@ export function ConnectionWorkspace({
 				</p>
 			)}
 			{tables?.length === 0 && (
-				<p className="text-muted-foreground">No tables or views found.</p>
+				<EmptyState
+					icon={Table2}
+					title="No tables or views found."
+					description="Tables and views this connection can read appear here."
+					action={
+						<Button asChild variant="outline" className="min-h-11 md:min-h-7">
+							<Link
+								to="/connections/$connectionId/sql"
+								params={{ connectionId }}
+							>
+								<Terminal aria-hidden="true" />
+								Open SQL editor
+							</Link>
+						</Button>
+					}
+				/>
 			)}
 			{tables && tables.length > 0 && (
 				<table className="w-full text-left text-ui [&_td]:px-2 [&_th]:px-2 [&_tr]:border-b">

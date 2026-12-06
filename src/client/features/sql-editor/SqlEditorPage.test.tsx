@@ -9,6 +9,7 @@ import {
 	render,
 	screen,
 	waitFor,
+	within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App, createAppRouter } from "../../router.tsx";
@@ -313,6 +314,18 @@ it("offers AI settings before submitting a request when a key is missing", async
 		}).disabled,
 	).toBe(true);
 	expect(generateQuery).not.toHaveBeenCalled();
+});
+
+it("explains the empty results and the empty query history", async () => {
+	const { run } = await openEditor();
+	expect(screen.getByText("Run a query to see its results.")).toBeDefined();
+	fireEvent.click(screen.getByRole("button", { name: "History" }));
+	const history = await screen.findByRole("dialog", { name: "Query history" });
+	expect(await within(history).findByText("No queries yet.")).toBeDefined();
+	fireEvent.keyDown(history, { key: "Escape" });
+	fireEvent.click(run);
+	expect(await screen.findByText("1 row · 1 ms")).toBeDefined();
+	expect(screen.queryByText("Run a query to see its results.")).toBeNull();
 });
 
 it("keeps the result count visible on mobile and handles a forbidden history request", async () => {

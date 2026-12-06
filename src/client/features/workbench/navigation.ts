@@ -7,6 +7,7 @@ import {
 	PlugIcon,
 	SparklesIcon,
 	TerminalIcon,
+	UserRoundIcon,
 } from "lucide-react";
 import { connectionHref, type WorkbenchTab } from "./tabs.ts";
 
@@ -34,6 +35,12 @@ export const workspaceLinks = [
 	},
 ];
 
+export const accountLink = {
+	label: "Account and appearance",
+	icon: UserRoundIcon,
+	href: "/settings/account",
+};
+
 export const applicationLinks = [
 	{ label: "MCP clients", icon: PlugIcon, href: "/settings/mcp-clients" },
 	{ label: "AI settings", icon: SparklesIcon, href: "/settings/ai" },
@@ -52,10 +59,10 @@ export function workbenchLinks(
 	}));
 }
 
-export function pageTitle(pathname: string, connectionId?: string) {
-	if (connectionId) return "Connection workspace";
+export function pageTitle(pathname: string) {
 	if (pathname === "/connections/new") return "New connection";
 	return (
-		applicationLinks.find((item) => item.href === pathname)?.label ?? "DBVision"
+		[...applicationLinks, accountLink].find((item) => item.href === pathname)
+			?.label ?? "DBVision"
 	);
 }

@@ -28,8 +28,14 @@ import { CommandPalette } from "./CommandPalette.tsx";
 import { ExplorerPanel } from "./ExplorerPanel.tsx";
 import { pageTitle } from "./navigation.ts";
 import { StatusBar } from "./StatusBar.tsx";
-import { TabStrip } from "./TabStrip.tsx";
-import { tabForUrl } from "./tabs.ts";
+import { TabStrip, type TabStripHandle } from "./TabStrip.tsx";
+import {
+	closeTab,
+	readTabs,
+	tabForUrl,
+	tabStorageKey,
+	writeTabs,
+} from "./tabs.ts";
 import { WorkbenchViewContext } from "./viewContext.ts";
 
 const mobileQuery = "(width < 48rem)";
@@ -80,7 +86,32 @@ export function WorkbenchShell({
 	);
 	const [title, setTitle] = useState<{ href: string; text?: string }>();
 	const [status, setStatus] = useState<{ href: string; text?: string }>();
-	const view = useMemo(() => ({ href, setTitle, setStatus }), [href]);
+	const tabStrip = useRef<TabStripHandle>(null);
+	const view = useMemo(
+		() => ({
+			href,
+			setTitle,
+			setStatus,
+			discardTab(id: string) {
+				if (!connectionId) return;
+				const current = tabStrip.current;
+				if (
+					current?.userId === userId &&
+					current.connectionId === connectionId
+				) {
+					current.discard(id);
+				} else {
+					// The mutation can outlive the connection's mounted tab strip.
+					const key = tabStorageKey(userId, connectionId);
+					const tabs = readTabs(key, connectionId);
+					if (tabs.some((tab) => tab.id === id)) {
+						writeTabs(key, closeTab(tabs, id).tabs);
+					}
+				}
+			},
+		}),
+		[href, connectionId, userId],
+	);
 	const [drawerRoute, setDrawerRoute] = useState<string>();
 	const [collapsed, setCollapsed] = useState(false);
 	const [paletteOpen, setPaletteOpen] = useState(false);
@@ -207,6 +238,7 @@ export function WorkbenchShell({
 					connectionId={connectionId}
 					active={active}
 					title={title?.href === href ? title.text : undefined}
+					ref={tabStrip}
 					focusView={focusView}
 				/>
 			)}

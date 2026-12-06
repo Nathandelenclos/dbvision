@@ -1,10 +1,12 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
+import { TableIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import type {
 	Filter,
 	Table,
 } from "../../../server/target-databases/domain/port.ts";
 import { Button } from "../../components/ui/button.tsx";
+import { EmptyState } from "../../components/ui/empty-state.tsx";
 import {
 	ResizableHandle,
 	ResizablePanel,
@@ -113,10 +115,11 @@ export function TableData({
 		!phone &&
 		typeof ResizeObserver !== "undefined" &&
 		typeof window.matchMedia === "function";
+	const empty = columns !== undefined && rows.length === 0;
 	const grid = gridColumns.current && (
 		<ResultGrid
 			key={JSON.stringify(filters)}
-			fill
+			fill={!empty}
 			columns={gridColumns.current.map((column) => ({
 				...column,
 				primaryKey: detail.primaryKey.includes(column.name),
@@ -164,6 +167,34 @@ export function TableData({
 			}}
 		/>
 	);
+	const gridContent = (
+		<>
+			{grid}
+			{empty && (
+				<EmptyState
+					icon={TableIcon}
+					title="No rows found."
+					description={
+						filters.length > 0
+							? "No row matches the current filters."
+							: "This table has no rows yet."
+					}
+					action={
+						filters.length > 0 && (
+							<Button
+								type="button"
+								variant="outline"
+								className="min-h-11 md:min-h-7"
+								onClick={() => applyFilters([])}
+							>
+								Clear filters
+							</Button>
+						)
+					}
+				/>
+			)}
+		</>
+	);
 
 	return (
 		<section
@@ -193,7 +224,7 @@ export function TableData({
 					<ResizablePanelGroup orientation="horizontal">
 						<ResizablePanel id="data-grid" minSize={200}>
 							<div ref={gridPane} className="flex h-full min-w-0 flex-col">
-								{grid}
+								{gridContent}
 							</div>
 						</ResizablePanel>
 						{inspector && (
@@ -213,7 +244,7 @@ export function TableData({
 				) : (
 					<>
 						<div ref={gridPane} className="flex min-w-0 flex-1 flex-col">
-							{grid}
+							{gridContent}
 						</div>
 						{inspector &&
 							(phone ? (
@@ -250,12 +281,7 @@ export function TableData({
 				<div role="status" className="text-sm text-muted-foreground">
 					{result.isPending && "Loading rows…"}
 					{result.isFetchingNextPage && "Loading more rows… "}
-					{columns && (
-						<>
-							{rows.length === 0 && <p>No rows found.</p>}
-							{`${loaded} · ${estimate}`}
-						</>
-					)}
+					{columns && <>{`${loaded} · ${estimate}`}</>}
 				</div>
 				{result.hasNextPage && !result.isFetchNextPageError && (
 					<Button

@@ -18,6 +18,11 @@ export function tableHref(connectionId: string, schema: string, table: string) {
 	return `${connectionHref(connectionId)}/tables/${encodeURIComponent(schema)}/${encodeURIComponent(table)}`;
 }
 
+/** Id of the tab that shows one saved conversation, or the new one. */
+export function chatTabId(conversationId?: string) {
+	return `chat:${conversationId || "new"}`;
+}
+
 export function tabForUrl(
 	connectionId: string,
 	href: string,
@@ -55,7 +60,7 @@ export function tabForUrl(
 			}
 			case "chat":
 				return {
-					id: `chat:${url.searchParams.get("conversation") || "new"}`,
+					id: chatTabId(url.searchParams.get("conversation") ?? undefined),
 					kind: "chat",
 					title: "Chat",
 					href,

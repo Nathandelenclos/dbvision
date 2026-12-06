@@ -41,5 +41,9 @@ export function useWorkbenchTabs(
 		return next.neighbor?.id;
 	}
 
-	return { tabs, close };
+	function discard(id: string) {
+		setTabs((previous) => closeTab(previous, id).tabs);
+	}
+
+	return { tabs, close, discard };
 }

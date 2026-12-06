@@ -19,7 +19,7 @@ import {
 } from "../../components/ui/tooltip.tsx";
 import { type ThemePreference, useTheme } from "../../lib/theme.ts";
 import { cn } from "../../lib/utils.ts";
-import { applicationLinks, workbenchLinks } from "./navigation.ts";
+import { accountLink, applicationLinks, workbenchLinks } from "./navigation.ts";
 import type { WorkbenchTab } from "./tabs.ts";
 
 const activityStyle =
@@ -110,9 +110,12 @@ export function ActivityBar({
 	const primaryLinks = mobile
 		? applicationLinks.filter(({ href }) => href === "/connections")
 		: applicationLinks;
-	const accountLinks = mobile
-		? applicationLinks.filter(({ href }) => href !== "/connections")
-		: [];
+	const accountLinks = [
+		accountLink,
+		...(mobile
+			? applicationLinks.filter(({ href }) => href !== "/connections")
+			: []),
+	];
 	return (
 		<nav
 			aria-label="Workbench"
@@ -146,26 +149,37 @@ export function ActivityBar({
 				<ActivityLink key={item.label} mobile={mobile} {...item} />
 			))}
 			<DropdownMenu>
-				<DropdownMenuTrigger asChild>
-					<Button
-						type="button"
-						variant="ghost"
-						size="icon-sm"
-						aria-label="Account"
-						className={cn(
-							activityStyle,
-							mobile && "sticky right-0 bg-background",
-						)}
-					>
-						<UserRoundIcon aria-hidden="true" />
-						{mobile && <span>Account</span>}
-					</Button>
-				</DropdownMenuTrigger>
+				<Tooltip>
+					<TooltipTrigger asChild>
+						<DropdownMenuTrigger asChild>
+							<Button
+								type="button"
+								variant="ghost"
+								size="icon-sm"
+								aria-label="Account"
+								className={cn(
+									activityStyle,
+									mobile && "sticky right-0 bg-background",
+								)}
+							>
+								<UserRoundIcon aria-hidden="true" />
+								{mobile && <span>Account</span>}
+							</Button>
+						</DropdownMenuTrigger>
+					</TooltipTrigger>
+					<TooltipContent side={mobile ? "top" : "right"}>
+						Account
+					</TooltipContent>
+				</Tooltip>
 				<DropdownMenuContent side={mobile ? "top" : "right"} align="end">
 					<DropdownMenuLabel>{email}</DropdownMenuLabel>
 					<DropdownMenuSeparator />
 					{accountLinks.map(({ href, label }) => (
-						<DropdownMenuItem asChild key={href}>
+						<DropdownMenuItem
+							asChild
+							key={href}
+							className={mobile ? "min-h-11" : undefined}
+						>
 							<Link to={href}>{label}</Link>
 						</DropdownMenuItem>
 					))}
