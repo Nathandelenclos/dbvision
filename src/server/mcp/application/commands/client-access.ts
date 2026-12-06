@@ -1,4 +1,5 @@
 import type { ConnectionViews } from "../../../connections/application/index.ts";
+import type { RequireFeature } from "../../../demo/application/index.ts";
 import type {
 	ClientGrantScope,
 	ClientNotFound,
@@ -20,9 +21,12 @@ export async function grantAccess(
 			scope: ClientGrantScope,
 			connectionIds: readonly string[],
 		) => Promise<GrantDecision>;
+		/** Refuses the grant on a public demo, before it does anything (ADR-0019). */
+		requireFeature: RequireFeature;
 	},
 	input: ClientGrantScope & { readonly connectionIds: readonly string[] },
 ) {
+	deps.requireFeature("mcp");
 	const scope = { userId: input.userId, clientId: input.clientId };
 	const owned = new Set(
 		(await deps.connections.list(input.userId)).map(({ id }) => id),
@@ -33,6 +37,10 @@ export async function grantAccess(
 	return deps.completeConsent(scope, selected);
 }
 
-export function revokeClient(grants: GrantRepository, scope: ClientGrantScope) {
-	return grants.revoke(scope);
+export function revokeClient(
+	deps: { grants: GrantRepository; requireFeature: RequireFeature },
+	scope: ClientGrantScope,
+) {
+	deps.requireFeature("mcp");
+	return deps.grants.revoke(scope);
 }

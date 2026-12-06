@@ -70,7 +70,7 @@ export function chatRoutes(deps: ChatDeps<Response>) {
 				: c.json({ error: "Connection not found" }, 404);
 		})
 		.get("/:id/chat/conversations/:conversationId", async (c) => {
-			const conversation = await getConversation(deps.conversations, {
+			const conversation = await getConversation(deps, {
 				userId: c.get("user").id,
 				connectionId: c.req.param("id"),
 				conversationId: c.req.param("conversationId"),
@@ -80,7 +80,7 @@ export function chatRoutes(deps: ChatDeps<Response>) {
 				: c.json({ error: "Conversation not found" }, 404);
 		})
 		.delete("/:id/chat/conversations/:conversationId", async (c) => {
-			const removed = await deleteConversation(deps.conversations, {
+			const removed = await deleteConversation(deps, {
 				userId: c.get("user").id,
 				connectionId: c.req.param("id"),
 				conversationId: c.req.param("conversationId"),

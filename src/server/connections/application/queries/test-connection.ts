@@ -1,3 +1,4 @@
+import type { RequireFeature } from "../../../demo/application/index.ts";
 import {
 	type ConnectionSettings,
 	type DatabaseDriver,
@@ -44,16 +45,19 @@ export interface ConnectionTestDeps extends DriverDeps {
 	probeDriver: (driver: DatabaseDriver) => Promise<void>;
 	/** Engines that have a driver adapter. */
 	supportedEngines: () => readonly Engine[];
+	/** Refuses the test on a public demo, before it does anything (ADR-0019). */
+	requireFeature: RequireFeature;
 }
 
 /** Tests settings that are not saved, as a form holds them. */
 export async function testConnection(
 	deps: Pick<
 		ConnectionTestDeps,
-		"createDriver" | "supportedEngines" | "probeDriver"
+		"createDriver" | "supportedEngines" | "probeDriver" | "requireFeature"
 	>,
 	{ password = null, ...fields }: TestConnection,
 ): Promise<ConnectionTestResult> {
+	deps.requireFeature("connection-tests");
 	const target = supportedTarget(fields, deps.supportedEngines());
 	return test(deps, driverSettings(target, password));
 }
@@ -67,6 +71,7 @@ export async function testSavedConnection(
 	deps: ConnectionTestDeps,
 	{ userId, id, password, ...changes }: TestSavedConnection,
 ): Promise<ConnectionTestResult | undefined> {
+	deps.requireFeature("connection-tests");
 	const stored = await deps.connections.find(userId, id);
 	if (!stored) return undefined;
 	const target = changedTarget(

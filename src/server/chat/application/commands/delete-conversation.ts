@@ -1,9 +1,10 @@
 import type { ConversationScope } from "../../domain/conversation.ts";
-import type { ConversationRepository } from "../../domain/conversation-repository.ts";
+import type { ChatDeps } from "./answer-chat.ts";
 
 export function deleteConversation(
-	conversations: ConversationRepository,
+	deps: Pick<ChatDeps<unknown>, "conversations" | "requireFeature">,
 	scope: ConversationScope,
 ) {
-	return conversations.remove(scope);
+	deps.requireFeature("ai");
+	return deps.conversations.remove(scope);
 }

@@ -73,15 +73,11 @@ export function llmSettingsRoutes(
 			},
 		)
 		.delete("/", (c) => {
-			deleteLlmSettings(deps.repository, c.get("user").id);
+			deleteLlmSettings(deps, c.get("user").id);
 			return c.body(null, 204);
 		})
 		.post("/test", async (c) => {
-			const result = await testLlmSettings(
-				deps.repository,
-				deps.testProvider,
-				c.get("user").id,
-			);
+			const result = await testLlmSettings(deps, c.get("user").id);
 			if ("error" in result) return c.json(result, 409);
 			return c.json(
 				result.ok

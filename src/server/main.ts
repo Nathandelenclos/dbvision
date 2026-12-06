@@ -11,6 +11,8 @@ import { loadMasterKeys } from "./crypto/master-key.ts";
 import { resealSecrets } from "./crypto/reseal.ts";
 import { createSecretBox } from "./crypto/secret-box.ts";
 import { openDatabaseForStartup } from "./db/index.ts";
+import { demoModeFrom, demoStartupProblem } from "./demo/application/index.ts";
+import { readDrizzleDemoSeed } from "./demo/infrastructure/drizzle-demo-seed.ts";
 import { withSpa } from "./http/spa.ts";
 import { createDrizzleGrants } from "./mcp/infrastructure/drizzle-grants.ts";
 import { createUnusedClientPurge } from "./mcp/infrastructure/drizzle-unused-clients.ts";
@@ -27,19 +29,30 @@ import {
 } from "./target-databases/infrastructure/registry.ts";
 
 validateSqliteConfiguration();
+// Read once: a public demo is a different instance, not a setting to change while it runs (ADR-0019).
+const demoMode = demoModeFrom(process.env.DBVISION_DEMO_MODE);
 const retentionDays = executionLogDays(process.env.DBVISION_EXECUTION_LOG_DAYS);
 // `/data` in the image; `./data` in development.
 const dataDir = dataDirectory();
 // Backs up before pending migrations, then migrates before the server listens; either failure stops startup.
 const db = await openDatabaseForStartup(dataDir);
-startExecutionRetention(
-	createDrizzleExecutionLog(db).purgeBatchBefore,
-	retentionDays,
-);
-startUnusedClientRetention(createUnusedClientPurge(db));
 const allowSignUp = process.env.DBVISION_ALLOW_SIGNUP === "true";
+if (demoMode) {
+	const problem = demoStartupProblem(readDrizzleDemoSeed(db), allowSignUp);
+	if (problem) throw new Error(problem);
+	console.log(
+		"Demo mode is on. The instance is read-only, with AI, MCP and SQL history off.",
+	);
+} else {
+	// A demo writes no execution log and registers no OAuth client, so it has nothing to sweep.
+	startExecutionRetention(
+		createDrizzleExecutionLog(db).purgeBatchBefore,
+		retentionDays,
+	);
+	startUnusedClientRetention(createUnusedClientPurge(db));
+}
 const publicUrl = process.env.BETTER_AUTH_URL;
-if (!publicUrl)
+if (!publicUrl && !demoMode)
 	console.warn("BETTER_AUTH_URL is unset. OAuth for MCP is disabled.");
 // Generates or checks the key that encrypts stored secrets, so a bad key stops startup.
 const { current, previous } = loadMasterKeys(dataDir, process.env);
@@ -49,6 +62,7 @@ const auth = await createAuthForStartup(
 	{
 		secret: loadAuthSecret(dataDir, process.env.BETTER_AUTH_SECRET),
 		allowSignUp,
+		demoMode,
 		publicUrl,
 		hasMcpGrant: createDrizzleGrants(db).hasGrant,
 	},
@@ -70,7 +84,8 @@ const app = createApp({
 	secretBox,
 	executionHistoryCutoff: () => executionLogCutoff(retentionDays),
 	allowPrivateLlmUrls: process.env.DBVISION_LLM_ALLOW_PRIVATE_URLS === "true",
-	isSignUpOpen: () => isSignUpOpen(db, allowSignUp),
+	isSignUpOpen: () => isSignUpOpen(db, allowSignUp, demoMode),
+	demoMode,
 });
 
 // The built SPA. In development it does not exist: Vite serves the client and proxies /api here.

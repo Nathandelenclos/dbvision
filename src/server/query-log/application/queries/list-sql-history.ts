@@ -1,3 +1,4 @@
+import type { RequireFeature } from "../../../demo/application/index.ts";
 import type { ExecutionRecord } from "../../domain/execution.ts";
 
 export type SqlHistoryRecord = Pick<
@@ -27,16 +28,17 @@ interface SqlHistoryDeps {
 	readSqlHistory: ReadSqlHistory;
 	open: (sealed: NonNullable<SqlHistoryRecord["statement"]>) => string;
 	cutoff: () => Date;
+	/** Refuses the read on a public demo, before it does anything (ADR-0019). */
+	requireFeature: RequireFeature;
 }
 
 type Statement =
 	| { state: "complete" | "truncated"; text: string }
 	| { state: "unreadable" };
 
-export function listSqlHistory(
-	{ readSqlHistory, open, cutoff }: SqlHistoryDeps,
-	request: HistoryRequest,
-) {
+export function listSqlHistory(deps: SqlHistoryDeps, request: HistoryRequest) {
+	deps.requireFeature("sql-history");
+	const { readSqlHistory, open, cutoff } = deps;
 	const { limit } = request;
 	const rows = readSqlHistory({
 		...request,

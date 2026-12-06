@@ -24,6 +24,7 @@ export function newSecret() {
 /** The whole API on a temporary metadata database, closed when the current test ends. */
 export function startApp({
 	allowSignUp = false,
+	demoMode = false,
 	dataDir = newDataDir(),
 	secret = newSecret(),
 	publicUrl,
@@ -32,6 +33,7 @@ export function startApp({
 	createDriver,
 }: {
 	allowSignUp?: boolean;
+	demoMode?: boolean;
 	dataDir?: string;
 	secret?: string;
 	publicUrl?: string;
@@ -46,12 +48,14 @@ export function startApp({
 		auth: createAuth(db, {
 			secret,
 			allowSignUp,
+			demoMode,
 			publicUrl,
 			hasMcpGrant: createDrizzleGrants(db).hasGrant,
 		}),
 		db,
 		secretBox,
-		isSignUpOpen: () => isSignUpOpen(db, allowSignUp),
+		isSignUpOpen: () => isSignUpOpen(db, allowSignUp, demoMode),
+		demoMode,
 		supportedEngines,
 		createDriver,
 	});

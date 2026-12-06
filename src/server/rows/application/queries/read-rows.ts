@@ -16,10 +16,15 @@ interface RowsDependencies {
 		| { structure: DatabaseStructure; driver: Pick<DatabaseDriver, "readPage"> }
 		| undefined
 	>;
+	/** Largest page the instance reads, when it caps pages. A public demo does (ADR-0019). */
+	maxPageRows?: number;
 }
 
 export async function readRows(
-	{ getStructureWithDriver }: RowsDependencies,
+	{
+		getStructureWithDriver,
+		maxPageRows = Number.POSITIVE_INFINITY,
+	}: RowsDependencies,
 	{
 		userId,
 		connectionId,
@@ -47,7 +52,7 @@ export async function readRows(
 
 	const { columns, rows, truncated } = await target.driver.readPage(
 		{ schema, name: table },
-		page,
+		{ ...page, limit: Math.min(page.limit, maxPageRows) },
 		detail,
 	);
 	return { columns, rows, hasMore: truncated };

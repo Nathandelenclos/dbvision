@@ -6,6 +6,7 @@ import { validator } from "hono/validator";
 import { z } from "zod";
 import type { Auth, SessionVariables } from "../../auth/auth.ts";
 import type { ConnectionViews } from "../../connections/application/index.ts";
+import type { RequireFeature } from "../../demo/application/index.ts";
 import {
 	type GrantDecision,
 	grantAccess,
@@ -42,6 +43,7 @@ export function mcpClientRoutes(
 			oauthQuery: string,
 			request: Request,
 		) => Promise<GrantDecision>;
+		requireFeature: RequireFeature;
 	},
 ) {
 	return new Hono<{ Variables: SessionVariables }>()
@@ -79,6 +81,7 @@ export function mcpClientRoutes(
 				const result = await grantAccess(
 					{
 						connections: deps.connections,
+						requireFeature: deps.requireFeature,
 						completeConsent: (scope, selected) =>
 							deps.completeConsent(scope, selected, oauthQuery, c.req.raw),
 					},
@@ -92,9 +95,9 @@ export function mcpClientRoutes(
 				return c.json({ error: refusal.message }, refusal.status);
 			},
 		)
-		.get("/clients", (c) => c.json(listClients(deps.grants, c.get("user").id)))
+		.get("/clients", (c) => c.json(listClients(deps, c.get("user").id)))
 		.delete("/clients/:clientId", (c) => {
-			const result = revokeClient(deps.grants, {
+			const result = revokeClient(deps, {
 				userId: c.get("user").id,
 				clientId: c.req.param("clientId"),
 			});

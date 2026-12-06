@@ -1,3 +1,4 @@
+import type { RequireFeature } from "../../../demo/application/index.ts";
 import type {
 	LlmSettings,
 	LlmSettingsRepository,
@@ -46,10 +47,15 @@ export function requireLlm(
 }
 
 export async function testLlmSettings(
-	repository: LlmSettingsRepository,
-	testProvider: (settings: LlmSettings) => Promise<ProviderTest>,
+	deps: {
+		repository: LlmSettingsRepository;
+		testProvider: (settings: LlmSettings) => Promise<ProviderTest>;
+		/** Refuses the test on a public demo, before it does anything (ADR-0019). */
+		requireFeature: RequireFeature;
+	},
 	userId: string,
 ): Promise<ProviderTest | LlmNotConfigured> {
-	const llm = requireLlm(repository, userId);
-	return llm.ok ? testProvider(llm.settings) : { error: llm.error };
+	deps.requireFeature("ai");
+	const llm = requireLlm(deps.repository, userId);
+	return llm.ok ? deps.testProvider(llm.settings) : { error: llm.error };
 }

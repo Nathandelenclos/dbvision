@@ -8,6 +8,7 @@ import type {
 	ConnectionViews,
 	OpenDriver,
 } from "../../../connections/application/index.ts";
+import type { RequireFeature } from "../../../demo/application/index.ts";
 import { queryLimits } from "../../../query/application/index.ts";
 import type {
 	DatabaseDriver,
@@ -50,6 +51,8 @@ export interface ChartSuggestionDeps {
 	>;
 	selectTable(engine: Engine, table: TableRef): string;
 	getProposer(userId: string): ProposeCharts | undefined;
+	/** Refuses the suggestion on a public demo, before it does anything (ADR-0019). */
+	requireFeature: RequireFeature;
 }
 
 type ChartSuggestions =
@@ -109,6 +112,7 @@ export async function suggestCharts(
 		connectionId,
 	}: { source: ChartSource; userId: string; connectionId: string },
 ): Promise<ChartSuggestions> {
+	deps.requireFeature("ai");
 	const connection = await deps.findConnection(userId, connectionId);
 	if (!connection) return { error: "connection-not-found" } as const;
 
