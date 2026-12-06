@@ -110,7 +110,9 @@ function server(
 
 async function openDiagram() {
 	fireEvent.click(await screen.findByRole("link", { name: "Diagram" }));
-	return within(await screen.findByRole("region", { name: "Diagram" }));
+	const region = await screen.findByRole("region", { name: "Diagram" });
+	expect(screen.getByRole("main").contains(region)).toBe(true);
+	return within(region);
 }
 
 it("lays out composite, self and cross-schema foreign keys and links a table to its page", async () => {
@@ -148,6 +150,7 @@ it("lays out composite, self and cross-schema foreign keys and links a table to 
 	});
 	expect(within(columns).getByText("<b>parent</b>").tagName).not.toBe("B");
 	expect(within(columns).getAllByText("integer")).toHaveLength(2);
+	expect(within(columns).getAllByTitle("integer")).toHaveLength(2);
 	expect(within(columns).getByTitle("Primary key").textContent).toBe("PK");
 	expect(canvas.getByRole("button", { name: /zoom in/i })).toBeDefined();
 	expect(canvas.getAllByLabelText("Foreign key")).toHaveLength(3);
@@ -205,6 +208,7 @@ it("asks users to filter before fetching an oversized diagram and syncs the filt
 		},
 	});
 	expect(await main.findByText("No tables found.")).toBeDefined();
+	expect(main.queryByRole("button", { name: "Relations" })).toBeNull();
 	expect(router.state.location.search).toEqual({ schema: target.schema });
 	fireEvent.click(main.getByRole("button", { name: "Show all schemas" }));
 	await vi.waitFor(() =>
@@ -275,13 +279,27 @@ it("cancels the pending layout when the filter changes and when the page unmount
 });
 
 it("lists every table and relation in the side panel and toggles it", async () => {
+	vi.stubGlobal("matchMedia", () => ({
+		matches: false,
+		addEventListener: vi.fn(),
+		removeEventListener: vi.fn(),
+	}));
 	server(() => Response.json({ tables: [table, target], relations }));
 	vi.mocked(layoutDiagram).mockReturnValue(new Promise(() => {}));
 	visit();
 	const main = await openDiagram();
+	const toggle = await main.findByRole("button", { name: "Relations" });
+	expect(toggle.getAttribute("aria-expanded")).toBe("false");
+	expect(
+		main.queryByRole("complementary", { name: "Diagram details" }),
+	).toBeNull();
+	fireEvent.click(toggle);
 	const panel = within(
 		await main.findByRole("complementary", { name: "Diagram details" }),
 	);
+	expect(
+		document.getElementById(toggle.getAttribute("aria-controls") ?? ""),
+	).toBe(main.getByRole("complementary", { name: "Diagram details" }));
 	expect(
 		panel.getByRole("heading", { name: "Foreign key relations (2)" }),
 	).toBeDefined();
@@ -296,7 +314,6 @@ it("lists every table and relation in the side panel and toggles it", async () =
 	]);
 	expect(main.getByText("2 tables · 2 relations")).toBeDefined();
 
-	const toggle = main.getByRole("button", { name: "Relations" });
 	expect(toggle.getAttribute("aria-expanded")).toBe("true");
 	fireEvent.click(toggle);
 	expect(toggle.getAttribute("aria-expanded")).toBe("false");

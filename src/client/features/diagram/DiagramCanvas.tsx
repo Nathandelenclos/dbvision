@@ -17,7 +17,7 @@ import { useEffect, useState } from "react";
 import { useTheme } from "../../lib/theme.ts";
 import type { Diagram, DiagramTable } from "./api.ts";
 import { DiagramMessage } from "./DiagramMessage.tsx";
-import { makeDiagramGraph, rowHeight } from "./graph.ts";
+import { headerHeight, makeDiagramGraph, rowHeight } from "./graph.ts";
 import { layoutDiagram } from "./layout.ts";
 import { TableLink } from "./TableLink.tsx";
 
@@ -29,7 +29,6 @@ function TableCard({
 	positionAbsoluteX,
 	positionAbsoluteY,
 	width = 0,
-	height = 0,
 }: NodeProps<TableNode>) {
 	const { getViewport, setCenter } = useReactFlow();
 	const { schema, name, columns, connectionId } = data;
@@ -62,7 +61,7 @@ function TableCard({
 						) {
 							void setCenter(
 								positionAbsoluteX + width / 2,
-								positionAbsoluteY + height / 2,
+								positionAbsoluteY + headerHeight / 2,
 								{ zoom: getViewport().zoom },
 							);
 						}
@@ -82,7 +81,10 @@ function TableCard({
 							<span className="min-w-0 flex-1 truncate font-mono" title={name}>
 								{name}
 							</span>
-							<span className="shrink-0 font-mono whitespace-nowrap text-muted-foreground">
+							<span
+								className="min-w-0 truncate font-mono text-muted-foreground"
+								title={type}
+							>
 								{type}
 							</span>
 							{primaryKey && (
@@ -137,9 +139,10 @@ const flowTokens = [
 	"[--xy-controls-button-border-color:var(--input)]",
 	"[--xy-controls-box-shadow:none]",
 	"[--xy-attribution-background-color:var(--card)]",
-	"[&_button]:size-11 md:[&_button]:size-7",
-	// The library's attribution link is #999, below AA on both surfaces.
-	"[&_[class*=attribution]]:text-ui-xs [&_[class*=attribution]_a]:text-muted-foreground",
+	// React Flow's unlayered CSS otherwise takes precedence over these utilities.
+	"[&_.react-flow__controls-button]:size-11! md:[&_.react-flow__controls-button]:size-7!",
+	"[&_.react-flow__attribution]:text-ui-xs! [&_.react-flow__attribution_a]:text-muted-foreground!",
+	"[&_.react-flow__attribution_a]:inline-flex [&_.react-flow__attribution_a]:min-h-11 [&_.react-flow__attribution_a]:items-center md:[&_.react-flow__attribution_a]:min-h-6",
 	"[&_button:focus-visible]:-outline-offset-2",
 ].join(" ");
 

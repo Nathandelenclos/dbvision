@@ -6,6 +6,7 @@ import { PanelRight } from "lucide-react";
 import { useId, useState } from "react";
 import { Button } from "../../components/ui/button.tsx";
 import { Label } from "../../components/ui/label.tsx";
+import { NativeSelect } from "../../components/ui/native-select.tsx";
 import { driverErrorLabel } from "../../lib/driver-request-error.ts";
 import { structureQuery } from "../structure/index.ts";
 import { diagramQuery } from "./api.ts";
@@ -50,12 +51,23 @@ export function DiagramPage({
 			<Button
 				type="button"
 				variant="outline"
+				className="h-11 md:h-7"
 				onClick={() => onSchemaChange(undefined)}
 			>
 				Show all schemas
 			</Button>
 		);
-	const showPanel = panelOpen && diagram.data !== undefined;
+	const tooManyTables =
+		(count ?? 0) > tableLimit ||
+		(diagram.data?.tables.length ?? 0) > tableLimit;
+	const panelDiagram =
+		structure.isSuccess &&
+		count !== undefined &&
+		!tooManyTables &&
+		diagram.isSuccess &&
+		diagram.data.tables.length > 0
+			? diagram.data
+			: undefined;
 	const filterVisible =
 		schemas.length > 1 || (schema !== undefined && !selected);
 
@@ -69,13 +81,13 @@ export function DiagramPage({
 					Diagram
 				</h1>
 				{filterVisible && (
-					<div className="flex items-center gap-2">
+					<div className="grid min-w-0 max-w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-2">
 						<Label htmlFor={selectId} className="text-ui">
 							Schema
 						</Label>
-						<select
+						<NativeSelect
 							id={selectId}
-							className="h-11 max-w-full rounded-md border border-input bg-card px-2 text-ui md:h-7"
+							className="truncate"
 							value={schema === undefined ? "" : JSON.stringify(schema)}
 							disabled={!structure.isSuccess}
 							onChange={(event) => {
@@ -97,27 +109,27 @@ export function DiagramPage({
 									{name}
 								</option>
 							))}
-						</select>
+						</NativeSelect>
 					</div>
 				)}
 				{diagram.data && (
-					<>
-						<p className="text-ui-sm text-muted-foreground">
-							{plural(diagram.data.tables.length, "table")} ·{" "}
-							{plural(diagram.data.relations.length, "relation")}
-						</p>
-						<Button
-							type="button"
-							variant="outline"
-							className="ml-auto h-11 md:h-7"
-							aria-expanded={showPanel}
-							aria-controls={panelId}
-							onClick={() => setPanelOpen((open) => !open)}
-						>
-							<PanelRight aria-hidden />
-							Relations
-						</Button>
-					</>
+					<p className="text-ui-sm text-muted-foreground">
+						{plural(diagram.data.tables.length, "table")} ·{" "}
+						{plural(diagram.data.relations.length, "relation")}
+					</p>
+				)}
+				{panelDiagram && (
+					<Button
+						type="button"
+						variant="outline"
+						className="ml-auto h-11 md:h-7"
+						aria-expanded={panelOpen}
+						aria-controls={panelId}
+						onClick={() => setPanelOpen((open) => !open)}
+					>
+						<PanelRight aria-hidden />
+						Relations
+					</Button>
 				)}
 			</div>
 			<div className="flex min-h-0 flex-1 flex-col md:flex-row">
@@ -131,6 +143,7 @@ export function DiagramPage({
 								<Button
 									type="button"
 									variant="outline"
+									className="h-11 md:h-7"
 									onClick={() => void structure.refetch()}
 								>
 									Retry
@@ -143,8 +156,7 @@ export function DiagramPage({
 						<DiagramMessage kind="empty" action={allSchemas}>
 							Schema not found. Choose another schema or refresh the structure.
 						</DiagramMessage>
-					) : count > tableLimit ||
-						(diagram.data?.tables.length ?? 0) > tableLimit ? (
+					) : tooManyTables ? (
 						<DiagramMessage kind="empty">
 							The diagram supports at most {tableLimit} tables. Choose a schema
 							with fewer tables.
@@ -158,6 +170,7 @@ export function DiagramPage({
 								<Button
 									type="button"
 									variant="outline"
+									className="h-11 md:h-7"
 									onClick={() => void diagram.refetch()}
 								>
 									Retry
@@ -189,10 +202,11 @@ export function DiagramPage({
 						</CatchBoundary>
 					)}
 				</div>
-				{showPanel && diagram.data.tables.length > 0 && (
+				{panelDiagram && (
 					<DiagramPanel
 						id={panelId}
-						diagram={diagram.data}
+						hidden={!panelOpen}
+						diagram={panelDiagram}
 						connectionId={connectionId}
 					/>
 				)}

@@ -14,23 +14,26 @@ function Columns({ columns }: { columns: string[] }) {
 /** Text access to everything the canvas draws: the relations and the tables. */
 export function DiagramPanel({
 	id,
+	hidden,
 	diagram,
 	connectionId,
 }: {
 	id: string;
+	hidden: boolean;
 	diagram: Diagram;
 	connectionId: string;
 }) {
 	return (
 		<aside
 			id={id}
+			hidden={hidden}
 			aria-label="Diagram details"
 			className="min-h-0 shrink-0 overflow-auto border-t bg-card text-ui max-h-2/5 md:max-h-none md:w-72 md:border-t-0 md:border-l"
 		>
 			<section aria-labelledby={`${id}-relations`}>
 				<h2
 					id={`${id}-relations`}
-					className="sticky top-0 border-b bg-card px-3 py-2 text-ui font-semibold"
+					className="border-b px-3 py-2 text-ui font-semibold"
 				>
 					Foreign key relations{" "}
 					<span className="font-normal text-muted-foreground">
@@ -79,7 +82,7 @@ export function DiagramPanel({
 			<section aria-labelledby={`${id}-tables`}>
 				<h2
 					id={`${id}-tables`}
-					className="sticky top-0 border-y bg-card px-3 py-2 text-ui font-semibold"
+					className="border-y px-3 py-2 text-ui font-semibold"
 				>
 					Tables{" "}
 					<span className="font-normal text-muted-foreground">
@@ -96,7 +99,7 @@ export function DiagramPanel({
 								connectionId={connectionId}
 								schema={schema}
 								table={name}
-								className={`${linkClass} flex min-h-11 items-center md:min-h-7`}
+								className={`${linkClass} flex min-h-11 min-w-11 flex-1 items-center md:min-h-7`}
 							/>
 							<span className="shrink-0 text-ui-sm text-muted-foreground">
 								{columns.length} {columns.length === 1 ? "column" : "columns"}
