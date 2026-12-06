@@ -220,6 +220,11 @@ describe("home", () => {
 		expect(
 			await screen.findByRole("link", { name: "Reporting" }),
 		).toBeDefined();
+		await waitFor(() =>
+			expect(document.activeElement).toBe(
+				screen.getByRole("heading", { name: "DBVision" }),
+			),
+		);
 		expect(
 			screen.getByRole("heading", { name: "Your connections" }),
 		).toBeDefined();

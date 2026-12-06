@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
+import { useRef } from "react";
 import { Button } from "../../components/ui/button.tsx";
 import { connectionsQuery } from "./api.ts";
 import { ConnectionFormPanel } from "./ConnectionFormPanel.tsx";
@@ -9,13 +10,20 @@ import { SetupPanel } from "./SetupPanel.tsx";
 
 /** The landing page: the first connection form on a new instance, the connections afterwards. */
 export function HomePage({ userId, email }: { userId: string; email: string }) {
+	const heading = useRef<HTMLHeadingElement>(null);
 	const connections = useQuery(connectionsQuery(userId));
 	const firstRun = connections.isSuccess && connections.data.length === 0;
 
 	return (
 		<main className="mx-auto grid max-w-5xl gap-6 p-6">
 			<header className="grid gap-1">
-				<h1 className="text-page-title font-semibold">DBVision</h1>
+				<h1
+					ref={heading}
+					tabIndex={-1}
+					className="text-page-title font-semibold"
+				>
+					DBVision
+				</h1>
 				<p className="text-reading">
 					Explore any database: schema, data and SQL.
 				</p>
@@ -36,7 +44,12 @@ export function HomePage({ userId, email }: { userId: string; email: string }) {
 								role is enough.
 							</p>
 						</div>
-						<ConnectionFormPanel userId={userId} />
+						<ConnectionFormPanel
+							userId={userId}
+							onSaved={() => {
+								setTimeout(() => heading.current?.focus());
+							}}
+						/>
 					</section>
 				) : (
 					<section aria-labelledby="your-connections" className="grid gap-4">
@@ -54,7 +67,7 @@ export function HomePage({ userId, email }: { userId: string; email: string }) {
 								</Link>
 							</Button>
 						</div>
-						<ConnectionList userId={userId} />
+						<ConnectionList userId={userId} pageHeading={heading} />
 					</section>
 				)}
 				<SetupPanel />

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { DatabaseIcon, EllipsisIcon, PlusIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { type RefObject, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "../../components/ui/button.tsx";
 import { ConfirmDialog } from "../../components/ui/confirm-dialog.tsx";
@@ -19,12 +19,18 @@ import { EngineIcon } from "./EngineIcon.tsx";
 import type { SavedConnection } from "./form-settings.ts";
 import { describeTarget, engineLabel } from "./target.ts";
 
-export function ConnectionList({ userId }: { userId: string }) {
+export function ConnectionList({
+	userId,
+	pageHeading,
+}: {
+	userId: string;
+	pageHeading: RefObject<HTMLHeadingElement | null>;
+}) {
 	const queryClient = useQueryClient();
 	const connections = useQuery(connectionsQuery(userId));
 	const [deleting, setDeleting] = useState<SavedConnection>();
 	const triggers = useRef(new Map<string, HTMLButtonElement>());
-	const newConnection = useRef<HTMLAnchorElement>(null);
+	const confirmed = useRef(false);
 	const deletion = useMutation({
 		mutationFn: (connection: SavedConnection) =>
 			deleteConnection(connection.id),
@@ -43,11 +49,14 @@ export function ConnectionList({ userId }: { userId: string }) {
 	function changeDialog(open: boolean) {
 		if (open || !deleting) return;
 		const { id } = deleting;
+		const returnToRow = !confirmed.current;
+		confirmed.current = false;
 		setDeleting(undefined);
-		// The menu that opened the dialog is gone: put the focus back on its button.
-		setTimeout(() =>
-			(triggers.current.get(id) ?? newConnection.current)?.focus(),
-		);
+		// The confirmed row can disappear when the list refreshes.
+		setTimeout(() => {
+			const trigger = returnToRow ? triggers.current.get(id) : undefined;
+			(trigger ?? pageHeading.current)?.focus();
+		});
 	}
 
 	if (connections.isPending) {
@@ -88,7 +97,7 @@ export function ConnectionList({ userId }: { userId: string }) {
 					</p>
 				</div>
 				<Button asChild>
-					<Link ref={newConnection} to="/connections/new">
+					<Link to="/connections/new">
 						<PlusIcon aria-hidden="true" />
 						New connection
 					</Link>
@@ -169,7 +178,11 @@ export function ConnectionList({ userId }: { userId: string }) {
 				title={`Delete ${deleting?.name ?? "connection"}?`}
 				description="The saved settings and open tabs for this connection are removed. The database itself is not touched."
 				confirmLabel="Delete connection"
-				onConfirm={() => deleting && deletion.mutate(deleting)}
+				onConfirm={() => {
+					if (!deleting) return;
+					confirmed.current = true;
+					deletion.mutate(deleting);
+				}}
 			/>
 		</>
 	);

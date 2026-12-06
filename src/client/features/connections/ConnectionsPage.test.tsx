@@ -171,6 +171,9 @@ describe("connections", () => {
 		renderConnections();
 
 		const { trigger, dialog } = await askToDelete("Reporting");
+		expect(document.activeElement).toBe(
+			within(dialog).getByRole("button", { name: "Cancel" }),
+		);
 		expect(fetch).toHaveBeenCalledTimes(1);
 		fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
 		expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -184,6 +187,11 @@ describe("connections", () => {
 
 		await waitFor(() => expect(screen.queryByText("Reporting")).toBeNull());
 		expect(screen.getByText("Archive")).toBeDefined();
+		await waitFor(() =>
+			expect(document.activeElement).toBe(
+				screen.getByRole("heading", { name: "Connections" }),
+			),
+		);
 		expect(await screen.findByText("Deleted Reporting")).toBeDefined();
 		expect(fetch.mock.calls.map(([url, init]) => [url, init.method])).toEqual([
 			["/api/connections", "GET"],
