@@ -14,9 +14,9 @@ type Block =
 	| { kind: "list"; line: number; ordered: boolean; items: string[] };
 
 const fence = /^\s{0,3}```/;
-const heading = /^\s{0,3}#{1,6}\s+(.*?)\s*$/;
-const bullet = /^\s{0,3}[-*+]\s+(.*)$/;
-const numbered = /^\s{0,3}\d{1,9}[.)]\s+(.*)$/;
+const heading = /^\s{0,3}#{1,6}\s+(.*)$/s;
+const bullet = /^\s{0,3}[-*+]\s+(.*)$/s;
+const numbered = /^\s{0,3}\d{1,9}[.)]\s+(.*)$/s;
 
 function parseBlocks(source: string): Block[] {
 	const lines = source.replace(/\r\n?/g, "\n").split("\n");
@@ -47,7 +47,7 @@ function parseBlocks(source: string): Block[] {
 		const title = heading.exec(line)?.[1];
 		if (title !== undefined) {
 			endParagraph();
-			blocks.push({ kind: "heading", line: index, text: title });
+			blocks.push({ kind: "heading", line: index, text: title.trimEnd() });
 			continue;
 		}
 		const item = bullet.exec(line) ?? numbered.exec(line);
@@ -77,12 +77,13 @@ function parseBlocks(source: string): Block[] {
 	return blocks;
 }
 
-// Each alternative stops at the next delimiter or line end, so scanning stays
-// near-linear on hostile input.
+// Stop at the next opening parenthesis too, so unfinished links cannot consume later candidates.
 const inlinePattern =
-	/`([^`]+)`|\*\*(.+?)\*\*|\*([^*\s][^*]*)\*|\[([^[\]]+)\]\(([^)\s]+)\)/;
+	/`([^`]+)`|\*\*(.+?)\*\*|\*([^*\s][^*]*)\*|\[([^[\]]+)\]\(([^()\s]+)\)/;
 
 function safeHref(value: string) {
+	if (!/^https?:\/\/[^/]/i.test(value) || /[\\\p{Cc}]/u.test(value))
+		return undefined;
 	try {
 		const url = new URL(value);
 		return url.protocol === "https:" || url.protocol === "http:"
@@ -93,15 +94,13 @@ function safeHref(value: string) {
 	}
 }
 
-function lineBreaks(text: string, offset: number): ReactNode[] {
-	const nodes: ReactNode[] = [];
+function appendText(nodes: ReactNode[], text: string, offset: number) {
 	let position = offset;
 	text.split("\n").forEach((part, index) => {
 		if (index > 0) nodes.push(<br key={`br-${position - 1}`} />);
 		if (part) nodes.push(part);
 		position += part.length + 1;
 	});
-	return nodes;
 }
 
 function renderInline(text: string, offset = 0): ReactNode[] {
@@ -113,9 +112,8 @@ function renderInline(text: string, offset = 0): ReactNode[] {
 		if (!match) break;
 		const [, code, bold, italic, label, target] = match;
 		if (match.index > 0)
-			nodes.push(...lineBreaks(rest.slice(0, match.index), position));
+			appendText(nodes, rest.slice(0, match.index), position);
 		const key = position + match.index;
-		const inner = position + match.index;
 		if (code !== undefined) {
 			nodes.push(
 				<code
@@ -128,11 +126,11 @@ function renderInline(text: string, offset = 0): ReactNode[] {
 		} else if (bold !== undefined) {
 			nodes.push(
 				<strong key={key} className="font-semibold">
-					{renderInline(bold, inner + 2)}
+					{renderInline(bold, key + 2)}
 				</strong>,
 			);
 		} else if (italic !== undefined) {
-			nodes.push(<em key={key}>{renderInline(italic, inner + 1)}</em>);
+			nodes.push(<em key={key}>{renderInline(italic, key + 1)}</em>);
 		} else if (label !== undefined && target !== undefined) {
 			const href = safeHref(target);
 			nodes.push(
@@ -144,7 +142,7 @@ function renderInline(text: string, offset = 0): ReactNode[] {
 						rel="noreferrer noopener"
 						className="text-link underline underline-offset-2 wrap-anywhere"
 					>
-						{renderInline(label, inner + 1)}
+						{renderInline(label, key + 1)}
 					</a>
 				) : (
 					label
@@ -155,7 +153,7 @@ function renderInline(text: string, offset = 0): ReactNode[] {
 		rest = rest.slice(length);
 		position += length;
 	}
-	if (rest) nodes.push(...lineBreaks(rest, position));
+	if (rest) appendText(nodes, rest, position);
 	return nodes;
 }
 

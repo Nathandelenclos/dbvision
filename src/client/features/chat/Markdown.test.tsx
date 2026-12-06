@@ -1,4 +1,5 @@
 import { cleanup, render } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it } from "vitest";
 import { Markdown } from "./Markdown.tsx";
 
@@ -76,6 +77,12 @@ it.each([
 	"[x](//evil.example/path)",
 	"[x](/relative)",
 	"[x](file:///etc/passwd)",
+	"[x](javascript&#58;example)",
+	"[x](javascript%3Aexample)",
+	"[x](java\tscript:example)",
+	"[x](https:example.com)",
+	"[x](https:\\example.com)",
+	"[x](https://example.com\\path)",
 ])("never turns %s into a link", (text) => {
 	const root = html(text);
 	expect(root.querySelector("a")).toBeNull();
@@ -120,6 +127,23 @@ it("leaves unmatched markers as text", () => {
 	expect(root.textContent).toBe(
 		"2 * 3 * 4, **open, `tick, [no](link and a_b_c",
 	);
+});
+
+it("keeps a safe link after an unfinished link on the same line", () => {
+	const root = html(
+		"[unfinished](https://example.com/[docs](https://docs.example.com)",
+	);
+	expect(root.querySelector("a")?.textContent).toBe("docs");
+	expect(root.querySelector("a")?.getAttribute("href")).toBe(
+		"https://docs.example.com",
+	);
+});
+
+it("renders line breaks in a long paragraph without a variadic call", () => {
+	const text = `${"word\n".repeat(75_000)}**end**`;
+	const markup = renderToStaticMarkup(<Markdown text={text} />);
+	expect(markup).toContain("word<br/>");
+	expect(markup).toContain(">end</strong>");
 });
 
 it("handles long hostile input in linear time", () => {
