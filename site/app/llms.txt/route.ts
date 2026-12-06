@@ -5,7 +5,7 @@ export const dynamic = "force-static";
 
 export function GET() {
   const pages = source.getPages().map(({ data, url }) => {
-    const title = data.title.replace(/[\[\]]/g, "\\$&");
+    const title = data.title.replace(/[\\[\]]/g, "\\$&");
     return `- [${title}](${siteUrl}${publishedPath(url)}): ${data.description?.replace(/\s+/g, " ").trim() ?? ""}`;
   });
   const index = [

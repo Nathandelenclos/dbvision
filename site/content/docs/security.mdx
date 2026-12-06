@@ -9,7 +9,7 @@ DBVision is designed for self-hosted deployments with read-only target database 
 
 - **Audited execution layer:** All target queries pass through the driver port (`SELECT` / `WITH ... SELECT` only). Write queries and multi-statement batches are rejected.
 - **PostgreSQL:** Use a [dedicated read-only role](https://github.com/Nathandelenclos/dbvision/blob/main/docs/guides/postgresql-read-only-role.md) with `SELECT` grants only.
-- **MySQL:** DBVision inspects `SHOW GRANTS` and refuses accounts with write privileges or `GRANT OPTION`.
+- **MySQL:** DBVision inspects `SHOW GRANTS` and refuses accounts with global write privileges, `GRANT OPTION`, `PROXY`, or write privileges on the `mysql`, `sys` and `performance_schema` schemas. Use a dedicated account with `SELECT` only; queries also run in read-only transactions.
 - **SQL Server:** DBVision checks effective server and database permissions and refuses write-capable logins.
 - **SQLite:** Targets are opened read-only and restricted to `DBVISION_SQLITE_DIR` with symlink and path-traversal checks.
 

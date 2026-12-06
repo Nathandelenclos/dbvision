@@ -20,7 +20,7 @@ DBVision runs as a single Node.js process inside one container:
 | Engine | Driver | Notes |
 | --- | --- | --- |
 | PostgreSQL | `pg` | Dedicated read-only role recommended |
-| MySQL | `mysql2` | Refuses accounts with write privileges on `mysql` or target schemas |
+| MySQL | `mysql2` | Refuses accounts with global write privileges or write privileges on system schemas |
 | SQL Server | `mssql` | Refuses write-capable logins; cursor reads for `SELECT` queries |
 | SQLite | `better-sqlite3` | Requires `DBVISION_SQLITE_DIR` to be set |
 

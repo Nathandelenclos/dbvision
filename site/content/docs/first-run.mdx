@@ -29,7 +29,7 @@ Use a dedicated read-only role for PostgreSQL targets. Grant `CONNECT` on the da
 
 ### MySQL
 
-Connect with a user that only has `SELECT` (and `SHOW VIEW` where needed) privileges. DBVision inspects grants and refuses accounts with write privileges.
+Connect with a dedicated user that only has `SELECT` (and `SHOW VIEW` where needed) privileges. DBVision inspects `SHOW GRANTS` and refuses accounts with global write privileges, `GRANT OPTION`, `PROXY`, or write privileges on the `mysql`, `sys` and `performance_schema` schemas. Queries run in read-only transactions.
 
 ### SQL Server
 
