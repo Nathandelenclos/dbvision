@@ -58,7 +58,7 @@ export function ConnectionList({ userId }: { userId: string }) {
 					<div key={row} className="flex items-center gap-3 p-3">
 						<Skeleton className="size-8" />
 						<div className="grid flex-1 gap-1.5">
-							<Skeleton className="h-3.5 w-1/3" />
+							<Skeleton className="h-3 w-1/3" />
 							<Skeleton className="h-3 w-2/3" />
 						</div>
 					</div>
@@ -134,7 +134,7 @@ export function ConnectionList({ userId }: { userId: string }) {
 										variant="ghost"
 										size="icon-sm"
 										aria-label={`Actions for ${name}`}
-										className="relative size-8"
+										className="relative size-11 md:size-8"
 									>
 										<EllipsisIcon aria-hidden="true" />
 									</Button>

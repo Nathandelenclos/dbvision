@@ -28,7 +28,10 @@ export function SetupPanel() {
 			<section className="grid gap-2 rounded-md border bg-card p-4">
 				<div className="flex flex-wrap items-center justify-between gap-2">
 					<h2 className="font-semibold">AI key</h2>
-					<p className="flex items-center gap-1 text-ui-sm text-muted-foreground">
+					<p
+						role="status"
+						className="flex items-center gap-1 text-ui-sm text-muted-foreground"
+					>
 						<Icon
 							aria-hidden="true"
 							className={`size-4 ${status.done ? "text-success" : ""}`}
