@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { createSecretBox } from "../../../crypto/secret-box.ts";
+import { everyFeature } from "../../../demo/application/index.ts";
 import {
 	type DatabaseDriver,
 	DriverError,
@@ -53,6 +54,7 @@ function start(
 			openSecret,
 			createDriver,
 			supportedEngines: () => ["postgres", "sqlite"] as const,
+			requireFeature: everyFeature,
 		},
 		createDriver,
 		openSecret,

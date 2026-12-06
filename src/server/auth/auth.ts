@@ -10,11 +10,12 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { symmetricDecrypt } from "better-auth/crypto";
 import { jwt } from "better-auth/plugins";
-import { inArray } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import { createMiddleware } from "hono/factory";
 import { readOrCreateSecretFile } from "../crypto/secret-file.ts";
 import type { MetadataDatabase } from "../db/index.ts";
 import * as schema from "../db/schema.ts";
+import { demoAuthPaths } from "../demo/application/index.ts";
 import { withDeferredMcpConsent } from "./mcp-consent.ts";
 
 export type AuthOptions = {
@@ -23,6 +24,8 @@ export type AuthOptions = {
 	hasMcpGrant: (userId: string, clientId: string) => boolean;
 	/** Keeps sign-up open after the first user (`DBVISION_ALLOW_SIGNUP=true`). */
 	allowSignUp: boolean;
+	/** A public demo (`DBVISION_DEMO_MODE=true`): one shared account that nobody can change (ADR-0019). */
+	demoMode?: boolean;
 };
 
 /** The token signing key is replaced every 90 days; Better Auth keeps publishing the old one for its 30-day grace period. */
@@ -88,6 +91,18 @@ function registrationPolicy() {
 	});
 }
 
+/**
+ * A demo keeps signing in, reading the current session and signing out. Every other Better
+ * Auth endpoint is refused before it runs: sign-up, profile, email and password changes,
+ * password resets, session listing and revocation, account deletion.
+ */
+function demoPolicy() {
+	return createAuthMiddleware(async (ctx) => {
+		if (!demoAuthPaths.has(ctx.path))
+			throw new APIError("FORBIDDEN", { message: "Unavailable in demo mode" });
+	});
+}
+
 export function createAuth(db: MetadataDatabase, options: AuthOptions) {
 	const publicUrl = options.publicUrl
 		? URL.parse(options.publicUrl)
@@ -101,6 +116,9 @@ export function createAuth(db: MetadataDatabase, options: AuthOptions) {
 		);
 	}
 	const baseURL = publicUrl?.origin;
+	const demoMode = options.demoMode ?? false;
+	// A demo serves no OAuth and no MCP, whatever its origin.
+	const oauth = Boolean(baseURL) && !demoMode;
 	return betterAuth({
 		baseURL,
 		database: (authOptions: BetterAuthOptions) =>
@@ -110,6 +128,9 @@ export function createAuth(db: MetadataDatabase, options: AuthOptions) {
 			),
 		secret: options.secret,
 		emailAndPassword: { enabled: true },
+		advanced: demoMode
+			? { disableOriginCheck: false, disableCSRFCheck: false }
+			: undefined,
 		disabledPaths: [
 			"/token",
 			"/oauth2/create-client",
@@ -117,20 +138,23 @@ export function createAuth(db: MetadataDatabase, options: AuthOptions) {
 			"/oauth2/delete-consent",
 			"/oauth2/update-consent",
 		],
-		logger: baseURL
-			? undefined
-			: {
-					log(level, message, ...args) {
-						// main.ts already logs why this deployment has no configured origin.
-						if (
-							level === "warn" &&
-							message.startsWith("[better-auth] Base URL is not set.")
-						)
-							return;
-						console[level](message, ...args);
+		// Better Auth can log untrusted URLs and raw adapter errors.
+		logger: demoMode
+			? { disabled: true }
+			: baseURL
+				? undefined
+				: {
+						log(level, message, ...args) {
+							// main.ts already logs why this deployment has no configured origin.
+							if (
+								level === "warn" &&
+								message.startsWith("[better-auth] Base URL is not set.")
+							)
+								return;
+							console[level](message, ...args);
+						},
 					},
-				},
-		plugins: baseURL
+		plugins: oauth
 			? [
 					jwt({
 						disableSettingJwtHeader: true,
@@ -152,13 +176,17 @@ export function createAuth(db: MetadataDatabase, options: AuthOptions) {
 					}),
 				]
 			: [],
-		hooks: baseURL ? { before: registrationPolicy() } : undefined,
+		hooks: demoMode
+			? { before: demoPolicy() }
+			: oauth
+				? { before: registrationPolicy() }
+				: undefined,
 		databaseHooks: {
 			user: {
 				create: {
 					// ponytail: count then insert is not atomic; two simultaneous first sign-ups can both pass.
 					before: async () => {
-						if (!(await isSignUpOpen(db, options.allowSignUp))) {
+						if (!(await isSignUpOpen(db, options.allowSignUp, demoMode))) {
 							throw new APIError("FORBIDDEN", { message: "Sign-up is closed" });
 						}
 					},
@@ -176,8 +204,8 @@ export async function createAuthForStartup(
 	warn: (message: string) => void,
 ): Promise<Auth> {
 	const auth = createAuth(db, options);
-	// Without a public origin the jwt plugin is not mounted and never reads `jwks`.
-	if (!options.publicUrl) return auth;
+	// Without a public origin, or on a demo, the jwt plugin is not mounted and never reads `jwks`.
+	if (!options.publicUrl || options.demoMode) return auth;
 
 	const { jwks } = schema;
 	const rows = db
@@ -309,9 +337,40 @@ export function protectMcp(
 	};
 }
 
-/** Sign-up is open until the first user exists, then only when explicitly allowed. */
-export async function isSignUpOpen(db: MetadataDatabase, allowSignUp: boolean) {
-	return allowSignUp || (await db.$count(schema.user)) === 0;
+/** How many accounts can sign in. */
+export function countAccounts(db: MetadataDatabase) {
+	return db.$count(schema.user);
+}
+
+/** Checks the same credential identity as Better Auth's email sign-in, without reading the hash. */
+export function hasEmailPasswordAccount(db: MetadataDatabase): boolean {
+	const { account, user } = schema;
+	return Boolean(
+		db
+			.select({ id: account.id })
+			.from(account)
+			.innerJoin(user, eq(user.id, account.userId))
+			.where(
+				and(
+					eq(account.providerId, "credential"),
+					eq(account.accountId, user.id),
+					ne(account.password, ""),
+				),
+			)
+			.get(),
+	);
+}
+
+/**
+ * Sign-up is open until the first user exists, then only when explicitly allowed. A demo
+ * never opens it, even on an empty database.
+ */
+export async function isSignUpOpen(
+	db: MetadataDatabase,
+	allowSignUp: boolean,
+	demoMode = false,
+) {
+	return !demoMode && (allowSignUp || (await countAccounts(db)) === 0);
 }
 
 const minSecretLength = 32;

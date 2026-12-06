@@ -5,6 +5,7 @@ import { llmKeyAssociatedData } from "../../crypto/llm-key-context.ts";
 import { createSecretBox } from "../../crypto/secret-box.ts";
 import { openDatabase } from "../../db/index.ts";
 import { llmSettings, user } from "../../db/schema.ts";
+import { everyFeature } from "../../demo/application/index.ts";
 import { newDataDir } from "../../testing/app.ts";
 import { saveLlmSettings } from "../application/commands/settings.ts";
 import { requireLlm } from "../application/index.ts";
@@ -28,7 +29,12 @@ it("stores only a sealed key and removes the settings when their owner is delete
 	});
 
 	await saveLlmSettings(
-		{ repository, seal: box.seal, validateCompatibleUrl: async () => false },
+		{
+			repository,
+			seal: box.seal,
+			validateCompatibleUrl: async () => false,
+			requireFeature: everyFeature,
+		},
 		{ userId, provider: "openai", model: "test-model", baseUrl: null, apiKey },
 	);
 

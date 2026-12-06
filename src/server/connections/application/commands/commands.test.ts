@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
+import { everyFeature } from "../../../demo/application/index.ts";
 import {
 	type Connection,
 	InvalidConnectionError,
@@ -50,6 +51,7 @@ function start() {
 		supportedEngines: () => ["postgres", "sqlite"] as const,
 		createId: () => "connection-id",
 		drivers: { evict },
+		requireFeature: everyFeature,
 	};
 	return { deps, connections, passwords, evict };
 }

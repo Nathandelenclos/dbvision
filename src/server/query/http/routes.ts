@@ -6,7 +6,11 @@ import { z } from "zod";
 import type { SessionVariables } from "../../auth/auth.ts";
 import { driverErrorResponse } from "../../http/driver-errors.ts";
 import { DriverError } from "../../target-databases/domain/port.ts";
-import { queryLimits, sqlStatementSchema } from "../application/limits.ts";
+import {
+	type QueryCaps,
+	queryLimits,
+	sqlStatementSchema,
+} from "../application/limits.ts";
 import { executeQuery } from "../application/queries/execute-query.ts";
 import { getCompletions } from "../application/queries/get-completions.ts";
 
@@ -32,6 +36,7 @@ export function queryRoutes(
 	openDriver: Parameters<typeof executeQuery>[0],
 	structure: Parameters<typeof getCompletions>[0],
 	now: () => number,
+	caps?: QueryCaps,
 ) {
 	return new Hono<{ Variables: SessionVariables }>()
 		.onError((error, c) => {
@@ -63,11 +68,20 @@ export function queryRoutes(
 						origin: "sql-editor",
 					},
 					now,
+					caps,
 				);
-				if ("error" in result) {
-					return c.json({ error: "Connection not found" }, 404);
+				if (result.error === undefined) return c.json(result);
+				const { error } = result;
+				switch (error) {
+					case "too-many-queries":
+						return c.json({ error: "Too many queries are running" }, 429, {
+							"Retry-After": "1",
+						});
+					case "connection-not-found":
+						return c.json({ error: "Connection not found" }, 404);
+					default:
+						return error satisfies never;
 				}
-				return c.json(result);
 			},
 		)
 		.get("/:id/completions", async (c) => {

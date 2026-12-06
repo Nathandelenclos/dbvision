@@ -1,7 +1,10 @@
 import { eq, sql } from "drizzle-orm";
 import type { MetadataDatabase } from "../../db/index.ts";
 import { connection as table } from "../../db/schema.ts";
-import type { ConnectionViews } from "../application/queries/connection-views.ts";
+import type {
+	ConnectionViews,
+	ReadConnectionTargets,
+} from "../application/queries/connection-views.ts";
 import { ownedConnection } from "./owned-connection.ts";
 
 // The password column is only tested for presence, so a stored secret never leaves the database here.
@@ -42,4 +45,20 @@ export function createDrizzleConnectionViews(
 				.get();
 		},
 	};
+}
+
+export function createDrizzleConnectionTargets(
+	db: MetadataDatabase,
+): ReadConnectionTargets {
+	return () =>
+		db
+			.select({
+				engine: table.engine,
+				host: table.host,
+				port: table.port,
+				database: table.database,
+				user: table.username,
+			})
+			.from(table)
+			.all();
 }

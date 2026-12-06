@@ -80,3 +80,24 @@ it.each([
 		expect(deps.readPage).not.toHaveBeenCalled();
 	},
 );
+
+it.each([
+	[500, 100],
+	[20, 20],
+])(
+	"reads a page of %i rows as %i on an instance that caps pages at 100",
+	async (limit, read) => {
+		const deps = setup();
+
+		await readRows(
+			{ ...deps, pageCaps: { maxRows: 100, timeoutMs: 2000 } },
+			{ ...input, limit },
+		);
+
+		expect(deps.readPage).toHaveBeenCalledWith(
+			expect.anything(),
+			{ limit: read, offset: 2, timeoutMs: 2000 },
+			table,
+		);
+	},
+);

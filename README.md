@@ -51,6 +51,7 @@ Open [http://localhost:3000](http://localhost:3000). Both methods persist data u
 | `DBVISION_MASTER_KEY` | generated | Key that encrypts stored secrets (connection passwords, LLM keys): the base64 encoding of 32 bytes, generate one with `openssl rand -base64 32`. When unset, DBVision generates one on first start and stores it in `<DBVISION_DATA_DIR>/master-key` (mode 0600). |
 | `DBVISION_PREVIOUS_MASTER_KEY` | unset | Previous key, for reading during rotation only. Use the same encoding as `DBVISION_MASTER_KEY` and remove it after a successful rotation. |
 | `DBVISION_ALLOW_SIGNUP` | `false` | Sign-up is open until the first account exists. Set `true` to let more people create an account. |
+| `DBVISION_DEMO_MODE` | `false` | Set `true` only for a public demo with a shared account ([ADR-0019](docs/adr/0019-run-the-public-demo-as-a-read-only-shared-account-enforced-by-the-server.md)). The instance becomes read-only on one seeded connection, with AI, MCP and SQL history off, and it refuses to start on any other metadata database. |
 | `DBVISION_LLM_ALLOW_PRIVATE_URLS` | `false` | Allow OpenAI-compatible API endpoints on private networks or loopback (for example, a local Ollama server). Enable only when you trust users to reach those endpoints. |
 | `DBVISION_EXECUTION_LOG_DAYS` | `30` | Days to keep execution records. Accepts an integer from 1 to 3650. |
 | `PORT` | `3000` | HTTP port. |

@@ -19,10 +19,11 @@ export interface UpdateConnection extends Partial<TargetFields> {
 export async function updateConnection(
 	deps: Pick<
 		ConnectionCommandDeps,
-		"repository" | "supportedEngines" | "drivers"
+		"repository" | "supportedEngines" | "drivers" | "requireFeature"
 	>,
 	{ userId, id, name, aiDataMode, password, ...changes }: UpdateConnection,
 ): Promise<boolean> {
+	deps.requireFeature("connection-changes");
 	const updated = await deps.repository.update(userId, id, (current) => {
 		const target = changedTarget(
 			current.target,

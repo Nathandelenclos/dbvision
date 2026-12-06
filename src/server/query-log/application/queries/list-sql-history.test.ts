@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import { createSecretBox } from "../../../crypto/secret-box.ts";
+import { everyFeature } from "../../../demo/application/index.ts";
 import { listSqlHistory, type SqlHistoryRecord } from "./list-sql-history.ts";
 
 it("opens only the returned page and preserves incomplete and unreadable entries", () => {
@@ -34,7 +35,12 @@ it("opens only the returned page and preserves incomplete and unreadable entries
 	const cutoff = new Date("2026-11-05T12:00:00Z");
 	const before = { id: "5", createdAt };
 	const page = listSqlHistory(
-		{ readSqlHistory, open, cutoff: () => cutoff },
+		{
+			readSqlHistory,
+			open,
+			cutoff: () => cutoff,
+			requireFeature: everyFeature,
+		},
 		{ userId: "ada", connectionId: "shop", limit: 3, before },
 	);
 
@@ -68,7 +74,12 @@ it("marks absent statements unreadable and ends the last page", () => {
 	]);
 	const open = vi.fn();
 	const page = listSqlHistory(
-		{ readSqlHistory, open, cutoff: () => new Date(0) },
+		{
+			readSqlHistory,
+			open,
+			cutoff: () => new Date(0),
+			requireFeature: everyFeature,
+		},
 		{ userId: "ada", connectionId: "shop", limit: 1 },
 	);
 	expect(page.entries[0]?.statement).toEqual({ state: "unreadable" });

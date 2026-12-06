@@ -1,5 +1,6 @@
 import { llmKeyAssociatedData } from "../../../crypto/llm-key-context.ts";
 import type { createSecretBox } from "../../../crypto/secret-box.ts";
+import type { RequireFeature } from "../../../demo/application/index.ts";
 import type {
 	LlmSettingsRepository,
 	LlmTarget,
@@ -11,6 +12,8 @@ export interface LlmSettingsCommands {
 	repository: LlmSettingsRepository;
 	seal: ReturnType<typeof createSecretBox>["seal"];
 	validateCompatibleUrl: (baseUrl: string) => Promise<boolean>;
+	/** Refuses the command on a public demo, before it does anything (ADR-0019). */
+	requireFeature: RequireFeature;
 }
 
 type SaveResult =
@@ -21,9 +24,11 @@ type SaveResult =
 	  };
 
 export async function saveLlmSettings(
-	{ repository, seal, validateCompatibleUrl }: LlmSettingsCommands,
+	deps: LlmSettingsCommands,
 	{ userId, provider, model, baseUrl, apiKey }: SaveLlmSettings,
 ): Promise<SaveResult> {
+	deps.requireFeature("ai");
+	const { repository, seal, validateCompatibleUrl } = deps;
 	const endpoint = provider === "openai-compatible" ? baseUrl : null;
 	if (
 		provider === "openai-compatible" &&
@@ -57,8 +62,9 @@ export async function saveLlmSettings(
 }
 
 export function deleteLlmSettings(
-	repository: LlmSettingsRepository,
+	deps: Pick<LlmSettingsCommands, "repository" | "requireFeature">,
 	userId: string,
 ): void {
-	repository.delete(userId);
+	deps.requireFeature("ai");
+	deps.repository.delete(userId);
 }

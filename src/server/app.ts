@@ -17,6 +17,12 @@ import { createDrizzleConnectionViews } from "./connections/infrastructure/drizz
 import { probeDriver } from "./connections/infrastructure/probe-driver.ts";
 import type { createSecretBox } from "./crypto/secret-box.ts";
 import type { MetadataDatabase } from "./db/index.ts";
+import {
+	demoFeatures,
+	demoLimits,
+	everyFeature,
+} from "./demo/application/index.ts";
+import { demoGate } from "./demo/http/gate.ts";
 import { diagramRoutes } from "./diagram/http/routes.ts";
 import { requireLlm } from "./llm/application/index.ts";
 import { llmSettingsRoutes } from "./llm/http/routes.ts";
@@ -28,6 +34,7 @@ import { resolveGrant } from "./mcp/application/queries/resolve-grant.ts";
 import { mcpClientRoutes } from "./mcp/http/clients.ts";
 import { createMcpServerHandler } from "./mcp/http/server.ts";
 import { createDrizzleGrants } from "./mcp/infrastructure/drizzle-grants.ts";
+import { cappedQueries } from "./query/application/index.ts";
 import { queryRoutes } from "./query/http/routes.ts";
 import {
 	auditedDriver,
@@ -46,6 +53,7 @@ import {
 	availableEngines,
 	createDriver as createEngineDriver,
 } from "./target-databases/infrastructure/registry.ts";
+import { dataResult } from "./tools/application/index.ts";
 import { createToolConnections } from "./tools/infrastructure/connections.ts";
 
 export interface AppDeps {
@@ -53,6 +61,8 @@ export interface AppDeps {
 	db: MetadataDatabase;
 	secretBox: ReturnType<typeof createSecretBox>;
 	isSignUpOpen: () => Promise<boolean>;
+	/** A public demo: read-only on its seeded connection, with AI, MCP and SQL history off (ADR-0019). */
+	demoMode?: boolean;
 	executionHistoryCutoff?: () => Date;
 	allowPrivateLlmUrls?: boolean;
 	/** Engines a connection may use. Defaults to the engines that have a driver adapter. */
@@ -61,17 +71,23 @@ export interface AppDeps {
 	createDriver?: DriverFactory;
 }
 
-/** Public routes first; every other `/api/*` route requires a session. */
+/**
+ * Public routes first; every other `/api/*` route requires a session. On a demo, a gate in
+ * front of all of them answers only the routes the demo policy lists.
+ */
 export function createApp({
 	auth,
 	db,
 	secretBox,
 	isSignUpOpen,
+	demoMode = false,
 	executionHistoryCutoff = executionLogCutoff,
 	allowPrivateLlmUrls = false,
 	supportedEngines = availableEngines,
 	createDriver = createEngineDriver,
 }: AppDeps) {
+	// The first statement of every use case a demo turns off.
+	const requireFeature = demoMode ? demoFeatures : everyFeature;
 	const repository = createDrizzleConnectionRepository(db, secretBox);
 	const views = createDrizzleConnectionViews(db);
 	// Stored passwords are unsealed by the use cases that open a driver, nowhere else.
@@ -84,8 +100,13 @@ export function createApp({
 	const recorder = { insert, createId: randomUUID, seal: secretBox.seal };
 	const drivers = createConnectionDrivers(
 		driverDeps,
-		(driver, scope) =>
-			auditedDriver(driver, scope, (entry) => recordExecution(recorder, entry)),
+		// A demo keeps no execution log: every visitor is the same account, and their statements must not pile up on disk.
+		demoMode
+			? (driver) => driver
+			: (driver, scope) =>
+					auditedDriver(driver, scope, (entry) =>
+						recordExecution(recorder, entry),
+					),
 		(userId, connectionId) => {
 			structure.evict({ userId, connectionId });
 		},
@@ -103,7 +124,19 @@ export function createApp({
 			append: true,
 		});
 	});
-	if (typeof auth.options.baseURL === "string" && auth.options.baseURL) {
+	if (demoMode) {
+		app.use("/api/*", demoGate());
+		app.onError((_error, c) => {
+			console.error(JSON.stringify({ event: "demo-request-failed" }));
+			return c.json({ error: "Internal Server Error" }, 500);
+		});
+	}
+	// A demo serves no MCP endpoint and no OAuth discovery, whatever its origin.
+	if (
+		!demoMode &&
+		typeof auth.options.baseURL === "string" &&
+		auth.options.baseURL
+	) {
 		const authServerMetadata = oauthProviderAuthServerMetadata(auth);
 		const resource = new URL("/mcp", auth.options.baseURL);
 		const mcp = protectMcp(
@@ -128,6 +161,8 @@ export function createApp({
 			);
 	}
 	const modelFor = (userId: string) => {
+		// A demo loads no provider key.
+		if (demoMode) return undefined;
 		const llm = requireLlm(llmSettings, userId);
 		return llm.ok
 			? () =>
@@ -144,12 +179,15 @@ export function createApp({
 			.on(["POST", "GET"], "/api/auth/*", (c) => auth.handler(c.req.raw))
 			// Lets the sign-in page hide the sign-up link once sign-up is closed.
 			.get("/api/sign-up", async (c) => c.json({ open: await isSignUpOpen() }))
+			// Lets the client explain what a demo turns off, before and after sign-in.
+			.get("/api/capabilities", (c) => c.json({ demoMode }))
 			.use("/api/*", requireSession(auth))
 			.route(
 				"/api/mcp",
 				mcpClientRoutes(auth, {
 					grants,
 					connections: views,
+					requireFeature,
 					async completeConsent(scope, connectionIds, oauthQuery, request) {
 						if (!oauthClientExists(db, scope.clientId))
 							return { ok: false, error: "client-not-found" };
@@ -182,6 +220,7 @@ export function createApp({
 					readSqlHistory,
 					open: secretBox.open,
 					cutoff: executionHistoryCutoff,
+					requireFeature,
 				}),
 			)
 			.route(
@@ -190,6 +229,7 @@ export function createApp({
 					repository: llmSettings,
 					seal: secretBox.seal,
 					validateCompatibleUrl: compatibleEndpoint.validate,
+					requireFeature,
 					testProvider: (settings) =>
 						testProvider(secretBox, compatibleEndpoint.fetch, settings),
 				}),
@@ -205,6 +245,7 @@ export function createApp({
 					supportedEngines,
 					createId: randomUUID,
 					drivers,
+					requireFeature,
 				}),
 			)
 			.route(
@@ -213,9 +254,21 @@ export function createApp({
 					...structure,
 					ownsConnection: async ({ userId, connectionId }) =>
 						(await views.get(userId, connectionId)) !== undefined,
+					requireFeature,
 				}),
 			)
-			.route("/api/connections", rowsRoutes(structure))
+			.route(
+				"/api/connections",
+				rowsRoutes({
+					...structure,
+					pageCaps: demoMode
+						? {
+								maxRows: demoLimits.maxRows,
+								timeoutMs: demoLimits.queryTimeoutMs,
+							}
+						: undefined,
+				}),
+			)
 			.route("/api/connections", diagramRoutes(structure))
 			.route(
 				"/api/connections",
@@ -224,6 +277,7 @@ export function createApp({
 					openDriver: drivers.open,
 					getStructureWithDriver: structure.getStructureWithDriver,
 					selectTable,
+					requireFeature,
 					getProposer: (userId) => {
 						const model = modelFor(userId);
 						return model && ((input) => proposeChartsWithAiSdk(model(), input));
@@ -236,6 +290,7 @@ export function createApp({
 					getStructure: structure.getStructure,
 					findConnectionEngine: async ({ userId, connectionId }) =>
 						(await views.get(userId, connectionId))?.engine,
+					requireFeature,
 					getGenerator: (userId) => {
 						const model = modelFor(userId);
 						return model && ((input) => generateSqlWithAiSdk(model(), input));
@@ -249,6 +304,7 @@ export function createApp({
 					connections: toolConnections,
 					conversations: createDrizzleConversationRepository(db, secretBox),
 					createId: randomUUID,
+					requireFeature,
 					getAnswer: (userId) => {
 						const model = modelFor(userId);
 						return model && ((input) => streamChatWithAiSdk(model(), input));
@@ -257,7 +313,23 @@ export function createApp({
 			)
 			.route(
 				"/api/connections",
-				queryRoutes(drivers.open, structure, () => performance.now()),
+				queryRoutes(
+					drivers.open,
+					structure,
+					() => performance.now(),
+					demoMode
+						? cappedQueries({
+								maxRows: demoLimits.maxRows,
+								timeoutMs: demoLimits.queryTimeoutMs,
+								concurrency: demoLimits.concurrentQueries,
+								// The row and byte caps that results handed to AI tools already have.
+								trim(result) {
+									const capped = dataResult(result, demoLimits.maxRows);
+									return capped.ok ? capped.value : result;
+								},
+							})
+						: undefined,
+				),
 			)
 	);
 }

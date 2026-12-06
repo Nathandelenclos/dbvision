@@ -16,10 +16,12 @@ interface RowsDependencies {
 		| { structure: DatabaseStructure; driver: Pick<DatabaseDriver, "readPage"> }
 		| undefined
 	>;
+	/** Page limits for a public demo (ADR-0019). */
+	pageCaps?: { maxRows: number; timeoutMs: number };
 }
 
 export async function readRows(
-	{ getStructureWithDriver }: RowsDependencies,
+	{ getStructureWithDriver, pageCaps }: RowsDependencies,
 	{
 		userId,
 		connectionId,
@@ -47,7 +49,13 @@ export async function readRows(
 
 	const { columns, rows, truncated } = await target.driver.readPage(
 		{ schema, name: table },
-		page,
+		pageCaps
+			? {
+					...page,
+					limit: Math.min(page.limit, pageCaps.maxRows),
+					timeoutMs: pageCaps.timeoutMs,
+				}
+			: page,
 		detail,
 	);
 	return { columns, rows, hasMore: truncated };

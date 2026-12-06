@@ -11,7 +11,6 @@ import { assembleStructure, readCatalog } from "./introspection.ts";
 import { pageQuery } from "./page.ts";
 import { toResultSet, types } from "./values.ts";
 
-// ponytail: fixed timeout for paged reads; add it to PageRequest if a caller needs another one.
 const pageTimeoutMs = 30_000;
 
 /** Rows as arrays, through the extended query protocol, which accepts one statement only. */
@@ -193,8 +192,10 @@ export const createPostgresDriver: DriverFactory<
 			requireInteger("limit", page.limit, 1, Number.MAX_SAFE_INTEGER);
 			requireInteger("offset", page.offset, 0, Number.MAX_SAFE_INTEGER);
 			const query = pageQuery(table, page);
+			const timeoutMs = page.timeoutMs ?? pageTimeoutMs;
+			requireInteger("timeoutMs", timeoutMs, 1, 2_147_483_647);
 			const { fields, rows, typeNames } = await withClient((client) =>
-				readOnly(client, pageTimeoutMs, () =>
+				readOnly(client, timeoutMs, () =>
 					run(client, statement(query.text, query.values)),
 				),
 			);

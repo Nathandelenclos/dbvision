@@ -1,4 +1,5 @@
 import type { ConnectionViews } from "../../../connections/application/index.ts";
+import type { RequireFeature } from "../../../demo/application/index.ts";
 import type {
 	ToolConnections,
 	ToolContext,
@@ -30,6 +31,8 @@ export interface ChatDeps<Reply> {
 	conversations: ConversationRepository;
 	createId(): string;
 	getAnswer(userId: string): StreamAnswer<Reply> | undefined;
+	/** Refuses the chat on a public demo, before it does anything (ADR-0019). */
+	requireFeature: RequireFeature;
 }
 
 export async function answerChat<Reply>(
@@ -48,6 +51,7 @@ export async function answerChat<Reply>(
 		signal: AbortSignal;
 	},
 ) {
+	deps.requireFeature("ai");
 	const connection = await deps.findConnection(userId, connectionId);
 	if (!connection) return { error: "connection-not-found" } as const;
 
