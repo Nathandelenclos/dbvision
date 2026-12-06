@@ -72,6 +72,7 @@ jobs:
       - uses: ./.github/actions/setup
       # Coverage thresholds live in vite.config.ts.
       - run: pnpm test --coverage
+      - run: bash .github/scripts/release-notes.test.sh
 
   integration:
     needs: changes
