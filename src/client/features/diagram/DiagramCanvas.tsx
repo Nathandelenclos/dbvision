@@ -138,6 +138,8 @@ const flowTokens = [
 	"[--xy-controls-box-shadow:none]",
 	"[--xy-attribution-background-color:var(--card)]",
 	"[&_button]:size-11 md:[&_button]:size-7",
+	// The library's attribution link is #999, below AA on both surfaces.
+	"[&_[class*=attribution]]:text-ui-xs [&_[class*=attribution]_a]:text-muted-foreground",
 	"[&_button:focus-visible]:-outline-offset-2",
 ].join(" ");
 

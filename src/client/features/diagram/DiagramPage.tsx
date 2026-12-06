@@ -28,6 +28,7 @@ export function DiagramPage({
 }) {
 	const selectId = useId();
 	const panelId = useId();
+	const headingId = useId();
 	// Open by default only where it leaves the canvas wide enough to read.
 	const [panelOpen, setPanelOpen] = useState(
 		() => window.matchMedia?.("(width >= 96rem)").matches ?? true,
@@ -49,12 +50,14 @@ export function DiagramPage({
 		schemas.length > 1 || (schema !== undefined && !selected);
 
 	return (
-		<section
-			aria-label="Diagram"
+		<main
+			aria-labelledby={headingId}
 			className="flex h-full min-h-96 flex-col bg-card"
 		>
 			<div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-3 py-1.5">
-				<h1 className="text-view-title font-semibold">Diagram</h1>
+				<h1 id={headingId} className="text-view-title font-semibold">
+					Diagram
+				</h1>
 				{filterVisible && (
 					<div className="flex items-center gap-2">
 						<Label htmlFor={selectId} className="text-ui">
@@ -62,7 +65,7 @@ export function DiagramPage({
 						</Label>
 						<select
 							id={selectId}
-							className="h-7 max-w-full rounded-md border border-input bg-card px-2 text-ui max-md:h-11"
+							className="h-11 max-w-full rounded-md border border-input bg-card px-2 text-ui md:h-7"
 							value={schema === undefined ? "" : JSON.stringify(schema)}
 							disabled={!structure.isSuccess}
 							onChange={(event) => {
@@ -96,7 +99,7 @@ export function DiagramPage({
 						<Button
 							type="button"
 							variant="outline"
-							className="ml-auto max-md:h-11"
+							className="ml-auto h-11 md:h-7"
 							aria-expanded={showPanel}
 							aria-controls={panelId}
 							onClick={() => setPanelOpen((open) => !open)}
@@ -182,7 +185,7 @@ export function DiagramPage({
 					/>
 				)}
 			</div>
-		</section>
+		</main>
 	);
 }
 

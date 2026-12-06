@@ -25,7 +25,7 @@ export function DiagramPanel({
 		<aside
 			id={id}
 			aria-label="Diagram details"
-			className="min-h-0 shrink-0 overflow-auto border-t bg-card text-ui max-md:max-h-2/5 md:w-72 md:border-t-0 md:border-l"
+			className="min-h-0 shrink-0 overflow-auto border-t bg-card text-ui max-h-2/5 md:max-h-none md:w-72 md:border-t-0 md:border-l"
 		>
 			<section aria-labelledby={`${id}-relations`}>
 				<h2
@@ -90,13 +90,13 @@ export function DiagramPanel({
 					{diagram.tables.map(({ schema, name, columns }) => (
 						<li
 							key={JSON.stringify([schema, name])}
-							className="flex items-baseline justify-between gap-2 border-b px-3 py-1.5 wrap-anywhere"
+							className="flex items-center justify-between gap-2 border-b px-3 wrap-anywhere"
 						>
 							<TableLink
 								connectionId={connectionId}
 								schema={schema}
 								table={name}
-								className={linkClass}
+								className={`${linkClass} flex min-h-11 items-center md:min-h-7`}
 							/>
 							<span className="shrink-0 text-ui-sm text-muted-foreground">
 								{columns.length} {columns.length === 1 ? "column" : "columns"}
