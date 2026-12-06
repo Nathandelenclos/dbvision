@@ -6,3 +6,4 @@ coverage/
 .claude/worktrees/
 .claude/settings.local.json
 data/
+test-results/

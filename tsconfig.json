@@ -14,5 +14,5 @@
 		"noUncheckedIndexedAccess": true,
 		"skipLibCheck": true
 	},
-	"include": ["src", ".github/scripts", "vite.config.ts"]
+	"include": ["src", "e2e", ".github/scripts", "vite.config.ts"]
 }

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+set +x
 set -euo pipefail
 
 if [[ $# != 1 && ( $# != 3 || ( ${3-} != upgrade && ${3-} != rollback ) ) ]]; then
@@ -108,9 +109,18 @@ wait_for_health
 request "$base_url/api/health" | jq -e '.status == "ok"' >/dev/null
 request "$base_url/" | grep -F '<div id="root"></div>' >/dev/null
 password=$(openssl rand -hex 24)
-printf '{"name":"Image Smoke Test","email":"%s","password":"%s"}' "$email" "$password" \
+if [[ $mode == smoke ]]; then
+  # The browser creates the first account (sign-up closes after it) and signs in again.
+  DEBUG='' PWDEBUG=0 SMOKE_BASE_URL=$base_url SMOKE_EMAIL=$email SMOKE_PASSWORD=$password \
+    pnpm exec playwright test --config e2e/playwright.config.ts
+  endpoint=sign-in name=
+else
+  endpoint=sign-up name='"name":"Image Smoke Test",'
+fi
+# The cookie jar carries the session that check_persistence reads after the restart.
+printf '{%s"email":"%s","password":"%s"}' "$name" "$email" "$password" \
   | request --cookie-jar "$cookies" --header "Origin: $base_url" \
-    --header 'Content-Type: application/json' --data-binary @- "$base_url/api/auth/sign-up/email" \
+    --header 'Content-Type: application/json' --data-binary @- "$base_url/api/auth/$endpoint/email" \
   | jq -e --arg email "$email" '.user.email == $email' >/dev/null
 unset password
 original_key=$(key_digest)
