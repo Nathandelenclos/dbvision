@@ -10,6 +10,7 @@ import {
 	within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sqlDraftKey } from "../../lib/workbench-storage.ts";
 import { App, createAppRouter } from "../../router.tsx";
 import { type Session, sessionQuery } from "../auth/index.ts";
 import { capabilitiesQuery } from "../demo/index.ts";
@@ -134,6 +135,18 @@ describe("SQL editor in a demo", () => {
 		expect(await screen.findByText("1 row · 3 ms")).toBeDefined();
 	});
 
+	it("validates the demo limits before running a preset", async () => {
+		await openEditor(true);
+		fireEvent.change(screen.getByLabelText("Row limit"), {
+			target: { value: "101" },
+		});
+
+		fireEvent.click(screen.getByRole("button", { name: "Browse customers" }));
+
+		expect(runQuery).not.toHaveBeenCalled();
+		expect(editorText()).toBe("");
+	});
+
 	it("tells the visitor the demo is busy when the concurrency cap answers 429", async () => {
 		runQuery.mockImplementation(() =>
 			Response.json({ error: "Too many queries are running" }, { status: 429 }),
@@ -169,8 +182,18 @@ describe("SQL editor in a demo", () => {
 
 		fireEvent.click(screen.getByRole("button", { name: monthly.title }));
 
-		expect(await within(chart).findByRole("figure")).toBeDefined();
-		expect(within(chart).getByText("Orders per month")).toBeDefined();
+		const figure = await within(chart).findByRole("figure");
+		expect(
+			within(figure).getByText("Orders per month", { selector: "figcaption" }),
+		).toBeDefined();
+		expect(
+			await within(figure).findByRole("img", { name: "Orders per month" }),
+		).toBeDefined();
+		expect(
+			within(figure).getByRole("button", {
+				name: "View full-size chart of Orders per month",
+			}),
+		).toBeDefined();
 		expect(
 			within(chart).queryByRole("button", { name: "Suggest charts" }),
 		).toBeNull();
@@ -194,6 +217,20 @@ describe("SQL editor in a demo", () => {
 });
 
 describe("SQL editor outside a demo", () => {
+	it("keeps the regular failure message for a rate-limited SQL query", async () => {
+		runQuery.mockImplementation(() =>
+			Response.json({ error: "Too many requests" }, { status: 429 }),
+		);
+		sessionStorage.setItem(sqlDraftKey("visitor", "shop", "1"), "SELECT 1");
+		await openEditor(false);
+
+		fireEvent.click(screen.getByRole("button", { name: "Run" }));
+
+		expect((await screen.findByRole("alert")).textContent).toBe(
+			"Could not run query.",
+		);
+	});
+
 	it("keeps AI generation, history and the usual limits", async () => {
 		await openEditor(false);
 

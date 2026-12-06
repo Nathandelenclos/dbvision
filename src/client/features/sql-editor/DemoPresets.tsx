@@ -18,7 +18,8 @@ export function DemoPresets({
 			<p className="text-ui-sm text-muted-foreground">
 				Pick an example, or write your own read-only SQL on the sample shop
 				database. Results stop at {demoLimits.maxRows} rows and{" "}
-				{demoLimits.queryTimeoutMs / 1000} seconds.
+				{demoLimits.queryTimeoutMs / 1000} seconds. The demo does not keep SQL
+				history.
 			</p>
 			<ul className="mt-2 flex gap-2 overflow-x-auto pb-1 lg:flex-wrap">
 				{demoPresets.map(({ id, title, sql }) => (
@@ -26,7 +27,7 @@ export function DemoPresets({
 						<Button
 							type="button"
 							variant="outline"
-							className="h-11 lg:h-7"
+							className="h-11 focus-visible:-outline-offset-2 lg:h-7"
 							disabled={disabled}
 							onClick={() => onPick(sql)}
 						>

@@ -1,5 +1,5 @@
-import type { ResultSet } from "../../../server/target-databases/domain/port.ts";
 import { Chart, ChartErrorBoundary } from "../charts/index.ts";
+import type { executeSql } from "./api.ts";
 import { demoPresets } from "./demo-presets.ts";
 
 /** Draws the checked-in chart of an example query once its result is in, without an AI call. */
@@ -8,7 +8,7 @@ export function DemoChart({
 	result,
 }: {
 	sql: string | undefined;
-	result: ResultSet | undefined;
+	result: Awaited<ReturnType<typeof executeSql>> | undefined;
 }) {
 	const chart = demoPresets.find((preset) => preset.sql === sql)?.chart;
 	if (!chart || !result) {

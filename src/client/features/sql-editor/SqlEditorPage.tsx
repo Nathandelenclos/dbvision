@@ -132,7 +132,8 @@ export function SqlEditorPage({
 			? queryErrors[driverCode as DriverErrorCode]
 			: executionError instanceof RequestError && executionError.status === 413
 				? executionError.message
-				: executionError instanceof RequestError &&
+				: demo &&
+						executionError instanceof RequestError &&
 						executionError.status === 429
 					? "The demo is busy. Wait a few seconds, then run the query again."
 					: "Could not run query.");
@@ -166,9 +167,9 @@ export function SqlEditorPage({
 	useViewStatus(resultCount ? `${resultCount} in ${duration}` : undefined);
 
 	function runPreset(sql: string) {
+		if (running.current || !form.current?.reportValidity()) return;
 		setLoadedStatement({ sql });
 		updateDraft(sql);
-		if (running.current) return;
 		running.current = true;
 		execution.mutate({
 			sql,
