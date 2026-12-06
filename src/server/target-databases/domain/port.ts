@@ -118,6 +118,8 @@ export interface TableRef {
 export interface PageRequest {
 	limit: number;
 	offset: number;
+	/** Server-assigned PostgreSQL statement timeout override, in milliseconds. */
+	timeoutMs?: number;
 	orderBy?: Sort[];
 	/** Combined with AND. */
 	filters?: Filter[];

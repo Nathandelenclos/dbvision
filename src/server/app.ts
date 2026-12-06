@@ -124,7 +124,13 @@ export function createApp({
 			append: true,
 		});
 	});
-	if (demoMode) app.use("/api/*", demoGate());
+	if (demoMode) {
+		app.use("/api/*", demoGate());
+		app.onError((_error, c) => {
+			console.error(JSON.stringify({ event: "demo-request-failed" }));
+			return c.json({ error: "Internal Server Error" }, 500);
+		});
+	}
 	// A demo serves no MCP endpoint and no OAuth discovery, whatever its origin.
 	if (
 		!demoMode &&
@@ -255,7 +261,12 @@ export function createApp({
 				"/api/connections",
 				rowsRoutes({
 					...structure,
-					maxPageRows: demoMode ? demoLimits.maxRows : undefined,
+					pageCaps: demoMode
+						? {
+								maxRows: demoLimits.maxRows,
+								timeoutMs: demoLimits.queryTimeoutMs,
+							}
+						: undefined,
 				}),
 			)
 			.route("/api/connections", diagramRoutes(structure))

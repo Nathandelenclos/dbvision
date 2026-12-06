@@ -17,10 +17,11 @@ type LlmSettingsView =
 	  };
 
 export function getLlmSettings(
-	repository: LlmSettingsRepository,
+	deps: { repository: LlmSettingsRepository; requireFeature: RequireFeature },
 	userId: string,
 ): LlmSettingsView {
-	const settings = repository.get(userId);
+	deps.requireFeature("ai");
+	const settings = deps.repository.get(userId);
 	if (!settings) {
 		return {
 			configured: false,

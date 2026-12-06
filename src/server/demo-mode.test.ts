@@ -78,7 +78,16 @@ async function startDemo({ publicUrl }: { publicUrl?: string } = {}) {
 	};
 	const createDriver = vi.fn(() => driver);
 	const app = startApp({ ...shared, publicUrl, demoMode: true, createDriver });
-	const visit = async () => cookieFrom(await signIn(app, visitor));
+	const visit = async () =>
+		cookieFrom(
+			publicUrl
+				? await app.request(`${publicUrl}/api/auth/sign-in/email`, {
+						method: "POST",
+						headers: { "content-type": "application/json", origin: publicUrl },
+						body: JSON.stringify(visitor),
+					})
+				: await signIn(app, visitor),
+		);
 	return {
 		app,
 		dataDir,
@@ -137,6 +146,27 @@ describe("a regular instance", () => {
 		expect(settings.status).toBe(200);
 	});
 
+	it("keeps the normal SQL request body limit", async () => {
+		const app = startApp({
+			createDriver: () => ({
+				...stubDriver(),
+				execute: async () => resultOf([[1]]),
+			}),
+		});
+		const cookie = cookieFrom(await signUp(app, credentials("ada")));
+		const saved = await post(app, "/api/connections", seeded, cookie);
+		const { id } = (await saved.json()) as { id: string };
+
+		const response = await post(
+			app,
+			`/api/connections/${id}/query`,
+			{ sql: `SELECT '${"x".repeat(32 * 1024)}'` },
+			cookie,
+		);
+
+		expect(response.status).toBe(200);
+	});
+
 	it("serves MCP when it has a public origin", async () => {
 		const app = startApp({ publicUrl: origin });
 
@@ -165,6 +195,19 @@ describe("a demo", () => {
 		expect(await current.json()).toMatchObject({
 			user: { email: "visitor@example.com" },
 		});
+	});
+
+	it("rejects an untrusted login callback without logging its URL", async () => {
+		const { app, visitor } = await startDemo();
+		using error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+		const response = await post(app, "/api/auth/sign-in/email", {
+			...visitor,
+			callbackURL: "https://untrusted.example.test/return",
+		});
+
+		expect(response.status).toBe(403);
+		expect(error).not.toHaveBeenCalled();
 	});
 
 	it("lists the seeded connection", async () => {
@@ -306,7 +349,7 @@ describe("a demo", () => {
 		expect(result.truncated).toBe(true);
 	});
 
-	it("caps a page of rows at 100", async () => {
+	it("caps a page of rows at 100 and gives PostgreSQL two seconds", async () => {
 		const { app, visit, path, readPage } = await startDemo();
 
 		await post(
@@ -318,7 +361,7 @@ describe("a demo", () => {
 
 		expect(readPage).toHaveBeenCalledExactlyOnceWith(
 			{ schema: "public", name: "orders" },
-			{ limit: 100, offset: 0 },
+			{ limit: 100, offset: 0, timeoutMs: 2000 },
 			orders,
 		);
 	});

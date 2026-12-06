@@ -59,17 +59,17 @@ The same flag and the same refusals as B. The visitor writes any statement. The 
 
 Option C, approved by the coordinator under the maintainer's V1 mandate on 2026-12-06 (DBV-57). It is the only option that meets criterion 5 without failing criteria 1 to 3. The cost is that criterion 4 depends in part on the database role, which the deployment pull request must prove in CI before the demo is published.
 
-`DBVISION_DEMO_MODE=true` turns it on. `main.ts` reads it once. Any value other than `true`, `false` or unset stops startup, so a typo cannot start a full instance in place of a demo. A demo also refuses to start with `DBVISION_ALLOW_SIGNUP=true`, or when its metadata database does not hold exactly one account and one connection to `postgres:5432/shop` as `dbvision_reader`. The rules live in the `demo` slice (`src/server/demo/`, ADR-0011).
+`DBVISION_DEMO_MODE=true` turns it on. `main.ts` reads it once. Any value other than `true`, `false` or unset stops startup, so a typo cannot start a full instance in place of a demo. A demo also refuses to start with `DBVISION_ALLOW_SIGNUP=true`, or when its metadata database does not hold exactly one user with an email and password credential and one connection to `postgres:5432/shop` as `dbvision_reader`. The rules live in the `demo` slice (`src/server/demo/`, ADR-0011).
 
 Three layers enforce it:
 
 1. **A route allowlist.** On a demo, a gate in front of `/api/*` answers only the listed routes and refuses the rest with 403 `unavailable-in-demo`, before session or route code runs. The list holds health, capabilities, the sign-up status, three auth routes, and the reads of a connection: list, detail, structure, table, diagram, completions, rows and query. The gate also refuses a request body over 32 KiB. A route added later is closed on a demo until it is listed (criterion 7).
 2. **A check at the start of each use case a demo turns off.** Connection create, update, delete and both tests, structure refresh, AI settings, chat, SQL generation, chart suggestions, MCP client access and SQL history each call `requireFeature` before they read or write anything, open a secret, or reach a database or a provider. A regular instance passes a function that returns. A demo passes one that throws. The allowlist refuses these requests first, so the throw marks a defect in the allowlist and answers 500.
-3. **Composition.** On a demo the composition root loads no provider key, mounts neither `/mcp` nor OAuth discovery, gives Better Auth no OAuth, JWT or client metadata plugin, wraps no driver in the execution log and starts no retention job.
+3. **Composition.** On a demo the composition root loads no provider key, mounts neither `/mcp` nor OAuth discovery, gives Better Auth no OAuth, JWT or client metadata plugin, wraps no driver in the execution log and starts no retention job. Master key rotation rebuilds the demo seed offline.
 
-Better Auth keeps email sign-in, the current session and sign-out. A hook refuses every other endpoint before it runs, and sign-up stays closed even on an empty database.
+Better Auth keeps email sign-in, the current session and sign-out. A hook refuses every other endpoint before it runs, and sign-up stays closed even on an empty database. Better Auth's raw logs are disabled in demo mode.
 
-SQL runs with these caps, whatever the request asks for: 100 rows, the 64 KiB result cap that AI tool results already have, a 2 second timeout, and four statements at once for the whole instance. A fifth gets 429 at once. A page of table rows holds at most 100 rows.
+SQL runs with these caps, whatever the request asks for: 100 rows, the 64 KiB serialized row budget that AI tool results already use, a PostgreSQL statement timeout of up to 2 seconds, and four executions at once for the whole instance. A fifth gets 429 at once. Page reads also pass a 2 second statement timeout and hold at most 100 rows.
 
 `GET /api/capabilities` returns `{ demoMode }` without a session, so the client can explain the restrictions before and after sign-in.
 
@@ -88,13 +88,13 @@ These hold on a demo only. The ADRs stay in force everywhere else.
 - No visitor request makes the application open a connection, call a provider or fetch a URL other than the seeded database.
 - The published password keeps working until the next reset: no visitor can change the account or end another visitor's session.
 - The visitor writes SQL and browses real tables.
-- A regular instance takes the same code paths as before, with one function call added to 19 use cases.
+- A regular instance takes the same code paths as before, with one function call added to 20 use cases.
 
 ### Negative
 
 - The demo shows neither AI, MCP nor SQL history.
 - The application caps do not make arbitrary SQL safe. Writes, `COPY ... PROGRAM`, server file reads and extensions are stopped by the Postgres role only. Publishing the demo before that role exists and is tested would expose the database.
-- The page reads keep the adapter's 30 second timeout. Only the role's own timeouts shorten it.
+- The serialized row budget applies after the driver receives the result. The driver can buffer a larger result and its column metadata in Node before serialization. The deployment needs resource isolation and must verify it against oversized results before publication.
 - The four statement slots are shared. One visitor can hold them and make the others get 429 until the proxy rate limit applies.
 - A demo keeps no application record of what visitors ran.
 - The allowlist is one more list to maintain. A new read route stays closed on a demo until someone adds it, and a wrong entry opens a route.
@@ -104,6 +104,7 @@ These hold on a demo only. The ADRs stay in force everywhere else.
 ### Follow-up
 
 - Second pull request of DBV-57 (implementation agent): client banner and disabled controls, the Compose file, the read-only role and the CI test that proves writes, DDL, `COPY ... PROGRAM`, `pg_read_file`, `lo_import`, `dblink`, temp tables and `SET ROLE` fail for it, the reset job and the proxy limits.
+- Verify that the demo's PostgreSQL and ingress log configuration excludes visitor statements, cookies and credentials, including on errors and timeouts.
 - Maintainer: approve the host firewall rules for the demo stack.
 
 ## Links

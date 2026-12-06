@@ -15,6 +15,37 @@ const unreachable: ServerConnectionSettings<"postgres"> = {
 };
 
 describe("createPostgresDriver", () => {
+	it.each([
+		[{}, "30000"],
+		[{ timeoutMs: 2000 }, "2000"],
+	])(
+		"sets PostgreSQL's statement timeout for a page with options %j",
+		async (options, timeout) => {
+			const query = vi.fn(async () => ({ fields: [], rows: [] }));
+			using connect = vi
+				.spyOn(pg.Pool.prototype, "connect")
+				.mockImplementation(async () => ({ query, release: vi.fn() }));
+			const driver = createPostgresDriver(unreachable);
+			try {
+				await driver.readPage(
+					{ schema: "public", name: "orders" },
+					{
+						limit: 100,
+						offset: 0,
+						...options,
+					},
+				);
+				expect(connect).toHaveBeenCalledOnce();
+				expect(query).toHaveBeenNthCalledWith(
+					2,
+					expect.stringContaining("statement_timeout"),
+					[timeout],
+				);
+			} finally {
+				await driver.close();
+			}
+		},
+	);
 	it.each<[SslMode, pg.PoolConfig["ssl"]]>([
 		["disable", false],
 		["require", { rejectUnauthorized: false }],

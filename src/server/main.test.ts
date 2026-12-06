@@ -1,11 +1,14 @@
 import { randomBytes } from "node:crypto";
 import { serve } from "@hono/node-server";
+import { hashPassword } from "better-auth/crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSecretBox, type SealedSecret } from "./crypto/secret-box.ts";
 import { type MetadataDatabase, openDatabase } from "./db/index.ts";
 import {
+	account,
 	connection,
 	execution,
+	llmSettings,
 	oauthClient,
 	oauthConsent,
 	user,
@@ -239,10 +242,20 @@ describe("demo mode", () => {
 	};
 
 	/** The metadata database a demo deployment prepares: one visitor and one connection. */
-	function seedDemo(...targets: Partial<typeof shop>[]) {
+	async function seedDemo(...targets: Partial<typeof shop>[]) {
+		const password = await hashPassword(newSecret());
 		const db = openDatabase(process.env.DBVISION_DATA_DIR ?? "");
 		db.insert(user)
 			.values({ id: "visitor", name: "Visitor", email: "visitor@example.test" })
+			.run();
+		db.insert(account)
+			.values({
+				id: "credential",
+				accountId: "visitor",
+				userId: "visitor",
+				providerId: "credential",
+				password,
+			})
 			.run();
 		for (const [index, target] of targets.entries())
 			db.insert(connection)
@@ -263,7 +276,7 @@ describe("demo mode", () => {
 	});
 
 	it("starts on the prepared seed", async () => {
-		seedDemo({});
+		await seedDemo({});
 
 		await start();
 
@@ -271,17 +284,17 @@ describe("demo mode", () => {
 	});
 
 	it("says the instance is a demo", async () => {
-		seedDemo({});
+		await seedDemo({});
 
 		await start();
 
 		expect(console.log).toHaveBeenCalledWith(
-			"Demo mode is on. The instance is read-only, with AI, MCP and SQL history off.",
+			JSON.stringify({ event: "demo-mode-enabled" }),
 		);
 	});
 
 	it("sweeps nothing", async () => {
-		seedDemo({});
+		await seedDemo({});
 		const db = openDatabase(process.env.DBVISION_DATA_DIR ?? "");
 		db.insert(oauthClient)
 			.values({
@@ -299,6 +312,36 @@ describe("demo mode", () => {
 		expect(after.select().from(oauthClient).all()).toHaveLength(1);
 	});
 
+	it("does not start without an email and password account", async () => {
+		await seedDemo({});
+		openDatabase(process.env.DBVISION_DATA_DIR ?? "")
+			.delete(account)
+			.run();
+		closeDatabases();
+
+		await expect(start()).rejects.toThrow("seeded email and password account");
+		expect(serve).not.toHaveBeenCalled();
+	});
+
+	it("starts without opening disabled AI keys even when a previous master key is set", async () => {
+		await seedDemo({});
+		configureKeys(randomBytes(32), randomBytes(32));
+		const unrelatedBox = createSecretBox(randomBytes(32));
+		openDatabase(process.env.DBVISION_DATA_DIR ?? "")
+			.insert(llmSettings)
+			.values({
+				userId: "visitor",
+				provider: "openai",
+				model: "test-model",
+				apiKey: unrelatedBox.seal(newSecret()),
+			})
+			.run();
+		closeDatabases();
+
+		await start();
+		expect(serve).toHaveBeenCalledOnce();
+	});
+
 	it.each([
 		["an empty database", [], /exactly one seeded account, found 0/],
 		[
@@ -312,14 +355,14 @@ describe("demo mode", () => {
 			/seeded connection to reach postgres:\/\/dbvision_reader@postgres:5432\/shop/,
 		],
 	] as const)("does not start on %s", async (_seed, targets, problem) => {
-		if (targets.length > 0) seedDemo(...targets);
+		if (targets.length > 0) await seedDemo(...targets);
 
 		await expect(start()).rejects.toThrow(problem);
 		expect(serve).not.toHaveBeenCalled();
 	});
 
 	it("does not start with sign-up left open", async () => {
-		seedDemo({});
+		await seedDemo({});
 		vi.stubEnv("DBVISION_ALLOW_SIGNUP", "true");
 
 		await expect(start()).rejects.toThrow(/DBVISION_ALLOW_SIGNUP/);

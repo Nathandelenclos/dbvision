@@ -22,7 +22,10 @@ import {
 	deleteLlmSettings,
 	saveLlmSettings,
 } from "./llm/application/commands/settings.ts";
-import { testLlmSettings } from "./llm/application/queries/settings.ts";
+import {
+	getLlmSettings,
+	testLlmSettings,
+} from "./llm/application/queries/settings.ts";
 import {
 	grantAccess,
 	revokeClient,
@@ -100,6 +103,7 @@ const restricted: [string, RestrictedFeature, Run][] = [
 			}),
 	],
 	["deleting AI settings", "ai", (deps) => deleteLlmSettings(deps, "visitor")],
+	["reading AI settings", "ai", (deps) => getLlmSettings(deps, "visitor")],
 	["testing the AI provider", "ai", (deps) => testLlmSettings(deps, "visitor")],
 	[
 		"chatting",

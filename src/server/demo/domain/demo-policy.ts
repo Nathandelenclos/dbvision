@@ -101,6 +101,7 @@ export const demoFeatures: RequireFeature = (feature) => {
 /** What the metadata database of a demo holds when the instance starts. */
 export interface DemoSeed {
 	readonly accounts: number;
+	readonly hasEmailPasswordAccount: boolean;
 	readonly connections: readonly {
 		readonly engine: string;
 		readonly host: string | null;
@@ -131,6 +132,8 @@ export function demoStartupProblem(
 		return "DBVISION_ALLOW_SIGNUP cannot be true in demo mode: the demo has one seeded account.";
 	if (seed.accounts !== 1)
 		return `Demo mode needs exactly one seeded account, found ${seed.accounts}.`;
+	if (!seed.hasEmailPasswordAccount)
+		return "Demo mode needs a seeded email and password account.";
 	const [connection, ...others] = seed.connections;
 	if (!connection || others.length > 0)
 		return `Demo mode needs exactly one seeded connection, found ${seed.connections.length}.`;

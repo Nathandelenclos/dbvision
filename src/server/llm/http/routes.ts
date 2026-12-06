@@ -50,7 +50,7 @@ export function llmSettingsRoutes(
 			console.error("LLM settings request failed");
 			return c.json({ error: "Internal Server Error" }, 500);
 		})
-		.get("/", (c) => c.json(getLlmSettings(deps.repository, c.get("user").id)))
+		.get("/", (c) => c.json(getLlmSettings(deps, c.get("user").id)))
 		.put(
 			"/",
 			validator("json", (input, c) => {

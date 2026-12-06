@@ -5,6 +5,7 @@ import { createApp } from "./app.ts";
 import {
 	countAccounts,
 	createAuthForStartup,
+	hasEmailPasswordAccount,
 	isSignUpOpen,
 	loadAuthSecret,
 } from "./auth/auth.ts";
@@ -42,14 +43,13 @@ if (demoMode) {
 	const problem = demoStartupProblem(
 		{
 			accounts: await countAccounts(db),
+			hasEmailPasswordAccount: hasEmailPasswordAccount(db),
 			connections: createDrizzleConnectionTargets(db)(),
 		},
 		allowSignUp,
 	);
 	if (problem) throw new Error(problem);
-	console.log(
-		"Demo mode is on. The instance is read-only, with AI, MCP and SQL history off.",
-	);
+	console.log(JSON.stringify({ event: "demo-mode-enabled" }));
 } else {
 	// A demo writes no execution log and registers no OAuth client, so it has nothing to sweep.
 	startExecutionRetention(
@@ -75,7 +75,8 @@ const auth = await createAuthForStartup(
 	},
 	console.warn,
 );
-if (previous) {
+// Rebuild the demo seed for rotation. Never open disabled-feature secrets at startup.
+if (previous && !demoMode) {
 	const { resealed, skipped } = resealSecrets(db.$client, secretBox);
 	console.log(
 		`Re-sealed ${resealed} secrets with the current master key. Remove DBVISION_PREVIOUS_MASTER_KEY and restart.`,

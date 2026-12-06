@@ -89,11 +89,14 @@ it.each([
 	async (limit, read) => {
 		const deps = setup();
 
-		await readRows({ ...deps, maxPageRows: 100 }, { ...input, limit });
+		await readRows(
+			{ ...deps, pageCaps: { maxRows: 100, timeoutMs: 2000 } },
+			{ ...input, limit },
+		);
 
 		expect(deps.readPage).toHaveBeenCalledWith(
 			expect.anything(),
-			{ limit: read, offset: 2 },
+			{ limit: read, offset: 2, timeoutMs: 2000 },
 			table,
 		);
 	},

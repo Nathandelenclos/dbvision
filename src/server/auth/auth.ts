@@ -10,7 +10,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { symmetricDecrypt } from "better-auth/crypto";
 import { jwt } from "better-auth/plugins";
-import { inArray } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import { createMiddleware } from "hono/factory";
 import { readOrCreateSecretFile } from "../crypto/secret-file.ts";
 import type { MetadataDatabase } from "../db/index.ts";
@@ -128,6 +128,9 @@ export function createAuth(db: MetadataDatabase, options: AuthOptions) {
 			),
 		secret: options.secret,
 		emailAndPassword: { enabled: true },
+		advanced: demoMode
+			? { disableOriginCheck: false, disableCSRFCheck: false }
+			: undefined,
 		disabledPaths: [
 			"/token",
 			"/oauth2/create-client",
@@ -135,19 +138,22 @@ export function createAuth(db: MetadataDatabase, options: AuthOptions) {
 			"/oauth2/delete-consent",
 			"/oauth2/update-consent",
 		],
-		logger: baseURL
-			? undefined
-			: {
-					log(level, message, ...args) {
-						// main.ts already logs why this deployment has no configured origin.
-						if (
-							level === "warn" &&
-							message.startsWith("[better-auth] Base URL is not set.")
-						)
-							return;
-						console[level](message, ...args);
+		// Better Auth can log untrusted URLs and raw adapter errors.
+		logger: demoMode
+			? { disabled: true }
+			: baseURL
+				? undefined
+				: {
+						log(level, message, ...args) {
+							// main.ts already logs why this deployment has no configured origin.
+							if (
+								level === "warn" &&
+								message.startsWith("[better-auth] Base URL is not set.")
+							)
+								return;
+							console[level](message, ...args);
+						},
 					},
-				},
 		plugins: oauth
 			? [
 					jwt({
@@ -334,6 +340,25 @@ export function protectMcp(
 /** How many accounts can sign in. */
 export function countAccounts(db: MetadataDatabase) {
 	return db.$count(schema.user);
+}
+
+/** Checks the same credential identity as Better Auth's email sign-in, without reading the hash. */
+export function hasEmailPasswordAccount(db: MetadataDatabase): boolean {
+	const { account, user } = schema;
+	return Boolean(
+		db
+			.select({ id: account.id })
+			.from(account)
+			.innerJoin(user, eq(user.id, account.userId))
+			.where(
+				and(
+					eq(account.providerId, "credential"),
+					eq(account.accountId, user.id),
+					ne(account.password, ""),
+				),
+			)
+			.get(),
+	);
 }
 
 /**
