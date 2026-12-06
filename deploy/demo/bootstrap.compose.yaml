@@ -1,0 +1,29 @@
+services:
+  bootstrap:
+    image: "ghcr.io/nathandelenclos/dbvision:${DBVISION_IMAGE_TAG:?Set the released version}@${DBVISION_IMAGE_DIGEST:?Set the signed image digest}"
+    user: "1000:1000"
+    command: ["node", "src/server/demo-bootstrap.ts"]
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    cpus: 0.5
+    mem_limit: 512m
+    pids_limit: 64
+    environment:
+      DBVISION_MASTER_KEY: "${DBVISION_MASTER_KEY:?Set the demo master key}"
+      DEMO_VISITOR_EMAIL: "${DEMO_VISITOR_EMAIL:?Set the visitor email}"
+      DEMO_VISITOR_PASSWORD: "${DEMO_VISITOR_PASSWORD:?Set the visitor password}"
+      DEMO_POSTGRES_READER_PASSWORD: "${DEMO_POSTGRES_READER_PASSWORD:?Set the Postgres reader password}"
+    volumes:
+      - seed:/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+
+volumes:
+  seed:
+    external: true
+    name: "${DEMO_SEED_VOLUME:?Set a new seed volume name}"

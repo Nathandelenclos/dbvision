@@ -1,0 +1,48 @@
+http:
+  routers:
+    dbvision-demo-redirect:
+      rule: "Host(`demo.dbvision.delenclosnathan.fr`)"
+      entryPoints: [web]
+      service: noop@internal
+      middlewares: [dbvision-demo-https]
+      observability:
+        accessLogs: false
+    dbvision-demo-site:
+      rule: "Host(`demo.dbvision.delenclosnathan.fr`)"
+      entryPoints: [websecure]
+      tls:
+        certResolver: letsencrypt
+      service: dbvision-demo@docker
+      observability:
+        accessLogs: false
+    dbvision-demo-api:
+      rule: "Host(`demo.dbvision.delenclosnathan.fr`) && (Path(`/api`) || PathPrefix(`/api/`))"
+      priority: 100
+      entryPoints: [websecure]
+      tls:
+        certResolver: letsencrypt
+      middlewares: [dbvision-demo-api@docker, dbvision-demo-body@docker]
+      observability:
+        accessLogs: false
+    dbvision-demo-login:
+      rule: "Path(`/api/auth/sign-in/email`) && Method(`POST`)"
+      priority: 100
+      parentRefs: [dbvision-demo-api]
+      service: dbvision-demo@docker
+      middlewares:
+        [dbvision-demo-login@docker, dbvision-demo-login-inflight@docker]
+    dbvision-demo-api-rest:
+      rule: "PathPrefix(`/`)"
+      priority: 1
+      parentRefs: [dbvision-demo-api]
+      service: dbvision-demo@docker
+  middlewares:
+    dbvision-demo-https:
+      redirectScheme:
+        scheme: https
+        permanent: true
+  serversTransports:
+    dbvision-demo:
+      forwardingTimeouts:
+        dialTimeout: 3s
+        responseHeaderTimeout: 10s

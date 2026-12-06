@@ -26,6 +26,8 @@ export type AuthOptions = {
 	allowSignUp: boolean;
 	/** A public demo (`DBVISION_DEMO_MODE=true`): one shared account that nobody can change (ADR-0019). */
 	demoMode?: boolean;
+	/** Offline demo bootstrap must not log raw adapter errors. */
+	disableLogging?: boolean;
 };
 
 /** The token signing key is replaced every 90 days; Better Auth keeps publishing the old one for its 30-day grace period. */
@@ -117,6 +119,7 @@ export function createAuth(db: MetadataDatabase, options: AuthOptions) {
 	}
 	const baseURL = publicUrl?.origin;
 	const demoMode = options.demoMode ?? false;
+	const disableLogging = demoMode || options.disableLogging;
 	// A demo serves no OAuth and no MCP, whatever its origin.
 	const oauth = Boolean(baseURL) && !demoMode;
 	return betterAuth({
@@ -139,7 +142,7 @@ export function createAuth(db: MetadataDatabase, options: AuthOptions) {
 			"/oauth2/update-consent",
 		],
 		// Better Auth can log untrusted URLs and raw adapter errors.
-		logger: demoMode
+		logger: disableLogging
 			? { disabled: true }
 			: baseURL
 				? undefined
