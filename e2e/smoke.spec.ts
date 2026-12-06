@@ -1,0 +1,46 @@
+import { expect, test } from "@playwright/test";
+
+function fromEnvironment(name: string) {
+	const value = process.env[name];
+	if (!value)
+		throw new Error(`${name} is required: run scripts/smoke-image.sh.`);
+	return value;
+}
+
+const email = fromEnvironment("SMOKE_EMAIL");
+const password = fromEnvironment("SMOKE_PASSWORD");
+
+test("the first account can be created, then signs in to the main page", async ({
+	page,
+}) => {
+	// Precondition: a fresh volume, so sign-up is open.
+	await page.goto("/");
+	await expect(
+		page.getByRole("heading", { name: "Sign in to DBVision" }),
+	).toBeVisible();
+	await page.getByRole("link", { name: "Create one" }).click();
+	await expect(
+		page.getByRole("heading", { name: "Create your DBVision account" }),
+	).toBeVisible();
+
+	await page.getByLabel("Name").fill("Image Smoke Test");
+	await page.getByLabel("Email").fill(email);
+	await page.getByLabel("Password").fill(password);
+	await page.getByRole("button", { name: "Create account" }).click();
+
+	const home = page.getByRole("heading", { name: "DBVision", exact: true });
+	await expect(home).toBeVisible();
+	await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+
+	// A new session proves the credentials were stored, not only the first session.
+	await page.getByRole("button", { name: "Sign out" }).click();
+	await expect(
+		page.getByRole("heading", { name: "Sign in to DBVision" }),
+	).toBeVisible();
+	await page.getByLabel("Email").fill(email);
+	await page.getByLabel("Password").fill(password);
+	await page.getByRole("button", { name: "Sign in" }).click();
+
+	await expect(home).toBeVisible();
+	await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+});
