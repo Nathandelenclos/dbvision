@@ -85,6 +85,7 @@ it("loads the chart library only for a live chart and offers an accessible full-
 	);
 	const chart = await screen.findByRole("img", { name: "Daily sales" });
 	expect(chart.getAttribute("aria-describedby")).toBeTruthy();
+	expect(rerun).toHaveBeenCalledWith(sql);
 	await waitFor(() =>
 		expect(echarts.setOption).toHaveBeenCalledWith(
 			expect.objectContaining({ animation: false }),
@@ -127,4 +128,67 @@ it("shows a readable error for invalid chart output", () => {
 	expect(screen.getByRole("alert").textContent).toBe(
 		"Could not display this chart.",
 	);
+});
+
+const hostile =
+	"**Total** is `42`.\n\n<script>alert(1)</script> [open](javascript:alert(1)) [docs](https://example.com)";
+
+it("renders Markdown in assistant answers and never in the user's own message", () => {
+	render(
+		<ChatTranscript
+			history={[
+				{
+					id: "question",
+					role: "user",
+					parts: [{ type: "text", text: "Is **this** bold?" }],
+				},
+				{
+					id: "answer",
+					role: "assistant",
+					parts: [{ type: "text", text: hostile }],
+				},
+			]}
+			live={[
+				{
+					id: "live",
+					role: "assistant",
+					parts: [{ type: "text", text: "Live **answer**" }],
+				},
+			]}
+			rerun={vi.fn()}
+		/>,
+	);
+	const [question, answer] = screen.getAllByRole("listitem");
+	expect(question?.querySelector("strong")).toBeNull();
+	expect(question?.textContent).toContain("Is **this** bold?");
+	expect(answer?.querySelector("strong")?.textContent).toBe("Total");
+	expect(answer?.querySelector("code")?.textContent).toBe("42");
+	expect(answer?.querySelector("script")).toBeNull();
+	expect(answer?.textContent).toContain("<script>alert(1)</script>");
+	const links = answer?.querySelectorAll("a") ?? [];
+	expect(links).toHaveLength(1);
+	expect(links[0]?.getAttribute("href")).toBe("https://example.com");
+	expect(screen.getByText("answer").tagName).toBe("STRONG");
+});
+
+it("tells the user from the assistant by label and layout", () => {
+	render(
+		<ChatTranscript
+			history={[
+				{ id: "q", role: "user", parts: [{ type: "text", text: "Hi" }] },
+				{
+					id: "a",
+					role: "assistant",
+					parts: [{ type: "text", text: "Hello" }],
+				},
+			]}
+			live={[]}
+			rerun={vi.fn()}
+		/>,
+	);
+	const [user, assistant] = screen.getAllByRole("listitem");
+	expect(user?.textContent).toContain("You");
+	expect(assistant?.textContent).toContain("Assistant");
+	expect(user?.className).toContain("bg-muted");
+	expect(assistant?.className).not.toContain("bg-muted");
 });
