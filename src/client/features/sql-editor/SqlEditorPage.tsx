@@ -7,6 +7,7 @@ import {
 	DriverRequestError,
 	driverErrorLabel,
 } from "../../lib/driver-request-error.ts";
+import { formatDuration } from "../../lib/format.ts";
 import { RequestError } from "../../lib/request-error.ts";
 import { ChartSuggestions } from "../charts/index.ts";
 import { connectionQuery } from "../connections/index.ts";
@@ -229,7 +230,7 @@ export function SqlEditorPage({
 					<>
 						<p>
 							{result.rows.length} {result.rows.length === 1 ? "row" : "rows"} ·{" "}
-							{result.durationMs} ms
+							{formatDuration(result.durationMs)}
 						</p>
 						{result.truncated && (
 							<p>

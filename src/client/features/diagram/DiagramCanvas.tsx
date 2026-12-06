@@ -13,6 +13,7 @@ import {
 } from "@xyflow/react";
 import type { ElkEdgeSection } from "elkjs";
 import { useEffect, useState } from "react";
+import { useTheme } from "../../lib/theme.ts";
 import type { Diagram, DiagramTable } from "./api.ts";
 import { headerHeight, makeDiagramGraph, rowHeight } from "./graph.ts";
 import { layoutDiagram } from "./layout.ts";
@@ -138,6 +139,7 @@ export function DiagramCanvas({
 	diagram: Diagram;
 	connectionId: string;
 }) {
+	const { theme } = useTheme();
 	const [layout, setLayout] = useState<Layout>();
 
 	useEffect(() => {
@@ -220,6 +222,7 @@ export function DiagramCanvas({
 		<div className="h-[min(65dvh,48rem)] min-h-80 overflow-hidden rounded-lg border bg-muted/40 text-muted-foreground [&_.react-flow__controls-button:focus-visible]:outline-2 [&_.react-flow__controls-button:focus-visible]:outline-ring">
 			<ReactFlow
 				aria-label="Relationship diagram"
+				colorMode={theme}
 				nodes={layout.nodes}
 				edges={layout.edges}
 				nodeTypes={nodeTypes}

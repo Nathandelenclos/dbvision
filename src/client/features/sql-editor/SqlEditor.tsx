@@ -20,9 +20,38 @@ const dialects = {
 const defaultSchemas = { postgres: "public", mssql: "dbo", sqlite: "main" };
 
 const editorTheme = EditorView.theme({
-	"&.cm-editor": { minHeight: "12rem" },
+	"&.cm-editor": {
+		minHeight: "12rem",
+		backgroundColor: "var(--card)",
+		color: "var(--foreground)",
+	},
 	"&.cm-focused": { outline: "2px solid var(--ring)", outlineOffset: "2px" },
-	".cm-scroller": { overflow: "auto", maxHeight: "50vh" },
+	".cm-scroller": {
+		overflow: "auto",
+		maxHeight: "50vh",
+		fontFamily: "var(--font-mono)",
+	},
+	".cm-gutters": {
+		backgroundColor: "var(--muted)",
+		color: "var(--muted-foreground)",
+		borderColor: "var(--border)",
+	},
+	".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "var(--muted)" },
+	".cm-cursor": { borderLeftColor: "var(--foreground)" },
+	"& .cm-selectionBackground, &.cm-focused .cm-selectionBackground": {
+		backgroundColor: "var(--selection)",
+	},
+	".cm-tooltip": {
+		backgroundColor: "var(--popover)",
+		color: "var(--popover-foreground)",
+		borderColor: "var(--border)",
+	},
+	".cm-tooltip-autocomplete > ul > li[aria-selected]": {
+		backgroundColor: "var(--selection)",
+		color: "var(--foreground)",
+	},
+	// The fallback highlighter in basicSetup uses a light palette.
+	".dark & .cm-line span": { color: "var(--foreground)" },
 });
 
 type SqlProblem = { line: number; column?: number; message: string };
