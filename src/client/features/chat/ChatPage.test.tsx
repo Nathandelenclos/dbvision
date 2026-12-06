@@ -42,11 +42,13 @@ function visit(
 	{
 		mode = "schema",
 		denied = false,
+		saved = true,
 		route,
 		...scope
 	}: {
 		mode?: "schema" | "samples" | "results";
 		denied?: boolean;
+		saved?: boolean;
 		route?: string;
 		conversationId?: string;
 		onConversationChange?: (
@@ -55,7 +57,7 @@ function visit(
 		) => void;
 	} = {},
 ) {
-	let conversations = [first, second, damaged];
+	let conversations = saved ? [first, second, damaged] : [];
 	const send = vi.fn<(request: RequestInit) => Response>();
 	const remove = vi.fn<() => Response | Promise<Response>>(() => {
 		conversations = [second, damaged];
@@ -480,6 +482,21 @@ it("lists no steps before the first answer", async () => {
 	await messageField();
 	expect(screen.getByText(/No steps yet/)).toBeDefined();
 	expect(screen.getByText(/Ask a question about this database/)).toBeDefined();
+});
+
+it("explains the empty conversation list and what the steps list will show", async () => {
+	visit(true, undefined, { saved: false });
+	expect(await screen.findByText("No saved conversations.")).toBeDefined();
+	expect(
+		screen.getByText("Send a message to start one. It is saved here."),
+	).toBeDefined();
+	expect(screen.getByText("No steps yet.")).toBeDefined();
+	expect(
+		screen.getByRole("button", { name: "New conversation" }),
+	).toBeDefined();
+	expect(
+		screen.queryByRole("button", { name: "Delete conversation" }),
+	).toBeNull();
 });
 
 it("names a failed step in words and keeps its code as a detail", async () => {

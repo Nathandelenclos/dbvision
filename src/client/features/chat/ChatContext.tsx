@@ -1,7 +1,13 @@
 import type { UseQueryResult } from "@tanstack/react-query";
-import { CheckIcon, CircleAlertIcon } from "lucide-react";
+import {
+	CheckIcon,
+	CircleAlertIcon,
+	ListChecksIcon,
+	MessagesSquareIcon,
+} from "lucide-react";
 import { Button } from "../../components/ui/button.tsx";
 import { ConfirmDialog } from "../../components/ui/confirm-dialog.tsx";
+import { EmptyState } from "../../components/ui/empty-state.tsx";
 import { cn } from "../../lib/utils.ts";
 import type { SavedConnection } from "../connections/index.ts";
 import type { ConversationSummary } from "./api.ts";
@@ -75,10 +81,12 @@ export function ChatContext({
 			<section className="space-y-1.5 border-b p-3">
 				<h2 className={heading}>Latest answer</h2>
 				{steps.length === 0 ? (
-					<p className="text-muted-foreground">
-						No steps yet. They appear when the assistant reads the schema or
-						runs a query.
-					</p>
+					<EmptyState
+						className="px-0 py-4"
+						icon={ListChecksIcon}
+						title="No steps yet."
+						description="They appear when the assistant reads the schema or runs a query."
+					/>
 				) : (
 					<>
 						<ul className="space-y-1">
@@ -139,7 +147,12 @@ export function ChatContext({
 					</ChatLoadError>
 				)}
 				{list.data?.length === 0 && (
-					<p className="text-muted-foreground">No saved conversations.</p>
+					<EmptyState
+						className="px-0 py-4"
+						icon={MessagesSquareIcon}
+						title="No saved conversations."
+						description="Send a message to start one. It is saved here."
+					/>
 				)}
 				{list.data && list.data.length > 0 && (
 					<ul className="space-y-0.5">
