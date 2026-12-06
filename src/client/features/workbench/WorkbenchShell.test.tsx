@@ -123,7 +123,7 @@ function visit(path: string, signedIn = true) {
 	const history = createMemoryHistory({ initialEntries: [path] });
 	const router = createAppRouter(queryClient, history);
 	const app = render(<App queryClient={queryClient} router={router} />);
-	return { router, ...app };
+	return { router, queryClient, ...app };
 }
 
 afterEach(() => {
@@ -349,7 +349,19 @@ test("leaves the edit form as the only main landmark on its route", async () => 
 });
 
 test("shows which connection is open and what the AI sees, and lets the user switch", async () => {
-	visit(workspace);
+	const { queryClient, router } = visit(workspace);
+	const archive = { ...reportingConnection, id: "archive", name: "Archive" };
+	queryClient.setQueryData(connectionsQuery(userId).queryKey, [
+		reportingConnection,
+		archive,
+	]);
+	queryClient.setQueryData(
+		connectionQuery(userId, archive.id).queryKey,
+		archive,
+	);
+	queryClient.setQueryData(structureQuery(userId, archive.id).queryKey, {
+		schemas: [],
+	});
 	const status = await screen.findByRole("region", {
 		name: "Workbench status",
 	});
@@ -359,11 +371,21 @@ test("shows which connection is open and what the AI sees, and lets the user swi
 	).toBeDefined();
 	expect(within(status).getByText("AI sees: sample rows")).toBeDefined();
 	const explorer = screen.getByRole("complementary", { name: "Explorer" });
-	expect(
-		within(explorer).getByRole("button", {
-			name: "Reporting, switch connection",
-		}),
-	).toBeDefined();
+	const switcher = within(explorer).getByRole("button", {
+		name: "Reporting, switch connection",
+	});
+	fireEvent.keyDown(switcher, { key: "Enter" });
+	fireEvent.click(await screen.findByRole("menuitem", { name: "Archive" }));
+	await waitFor(() =>
+		expect(router.state.location.pathname).toBe("/connections/archive"),
+	);
+	expect(await within(status).findByText("Archive")).toBeDefined();
+	const switchers = within(explorer).getAllByRole("button", {
+		name: /switch connection/,
+	});
+	expect(switchers.map((button) => button.getAttribute("aria-label"))).toEqual([
+		"Archive, switch connection",
+	]);
 });
 
 test("shows no connection identity on pages that have no connection", async () => {
