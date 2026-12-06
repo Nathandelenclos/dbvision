@@ -67,6 +67,8 @@ beforeEach(() => {
 
 afterEach(() => {
 	cleanup();
+	localStorage.clear();
+	sessionStorage.clear();
 	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
 	vi.resetAllMocks();
@@ -110,17 +112,14 @@ function shortcut(editor: HTMLElement) {
 	fireEvent.keyDown(editor, { key: "Enter", ctrlKey: true });
 }
 
-it("loads the SQL from chat navigation and waits for an explicit run", async () => {
-	const client = new QueryClient();
-	client.setQueryData(sessionQuery.queryKey, {
-		user: { id: "ada" },
-	} as Session);
-	const router = createAppRouter(
-		client,
-		createMemoryHistory({ initialEntries: ["/connections/reporting"] }),
+it("loads SQL from chat into a new tab and preserves the existing draft", async () => {
+	const { router } = await openEditor();
+	await act(() =>
+		router.navigate({
+			to: "/connections/$connectionId/chat",
+			params: { connectionId: "reporting" },
+		}),
 	);
-	render(<App queryClient={client} router={router} />);
-	await screen.findByRole("link", { name: "Chat" });
 	await act(() =>
 		router.navigate({
 			to: "/connections/$connectionId/sql",
@@ -128,14 +127,24 @@ it("loads the SQL from chat navigation and waits for an explicit run", async () 
 			state: { chatSql: { connectionId: "reporting", sql: "select 42" } },
 		}),
 	);
-	const editor = await screen.findByRole("textbox", { name: "SQL statement" });
-	expect(editor.textContent).toBe("select 42");
+	await waitFor(() => {
+		expect(router.state.location.search).toHaveProperty("tab");
+		expect(
+			screen.getByRole("textbox", { name: "SQL statement" }).textContent,
+		).toBe("select 42");
+	});
 	expect(runQuery).not.toHaveBeenCalled();
 	fireEvent.click(screen.getByRole("button", { name: "Run" }));
 	await waitFor(() => expect(runQuery).toHaveBeenCalledOnce());
 	expect(JSON.parse(String(runQuery.mock.lastCall?.[0].body)).sql).toBe(
 		"select 42",
 	);
+	await act(() => router.navigate({ href: "/connections/reporting/sql" }));
+	expect(
+		EditorView.findFromDOM(
+			screen.getByRole("textbox", { name: "SQL statement" }),
+		)?.state.doc.toString(),
+	).toBe(statement);
 });
 
 it.each([
@@ -183,6 +192,7 @@ it.each([
 		"Could not generate SQL. Check your AI settings and try again.",
 	],
 	[400, "Invalid SQL generation request", "Use 2,000 characters or fewer."],
+	[403, "unavailable-in-demo", "Could not generate SQL."],
 ])(
 	"announces a local message for a generation response with status %i",
 	async (status, error, message) => {
@@ -236,6 +246,100 @@ it("runs via Mod-Enter, blocks duplicate runs and reports the result", async () 
 	);
 });
 
+it("keeps a separate session draft in each SQL tab and restores it on reload", async () => {
+	const { router } = await openEditor();
+	fireEvent.click(screen.getByRole("button", { name: "New query" }));
+	await waitFor(() => {
+		expect(router.state.location.search).toHaveProperty("tab");
+		expect(
+			screen.getByRole("textbox", { name: "SQL statement" }).textContent,
+		).toBe("");
+	});
+	const second = router.state.location.href;
+	const { view } = await fillEditor();
+	act(() =>
+		view.dispatch({
+			changes: { from: 0, to: view.state.doc.length, insert: "select 2" },
+		}),
+	);
+	await act(() => router.navigate({ href: "/connections/reporting/sql" }));
+	await waitFor(() =>
+		expect(
+			EditorView.findFromDOM(
+				screen.getByRole("textbox", { name: "SQL statement" }),
+			)?.state.doc.toString(),
+		).toBe(statement),
+	);
+	cleanup();
+
+	const client = new QueryClient({
+		defaultOptions: { queries: { retry: false } },
+	});
+	client.setQueryData(sessionQuery.queryKey, {
+		user: { id: "ada" },
+	} as Session);
+	render(
+		<App
+			queryClient={client}
+			router={createAppRouter(
+				client,
+				createMemoryHistory({ initialEntries: [second] }),
+			)}
+		/>,
+	);
+	expect(
+		(await screen.findByRole("textbox", { name: "SQL statement" })).textContent,
+	).toBe("select 2");
+	expect(JSON.stringify(localStorage)).not.toContain("select 2");
+	expect(runQuery).not.toHaveBeenCalled();
+});
+
+it("offers AI settings before submitting a request when a key is missing", async () => {
+	const fetch = fetchMock.getMockImplementation();
+	fetchMock.mockImplementation((url: string, options: RequestInit) =>
+		url.endsWith("/llm-settings")
+			? Response.json({ configured: false })
+			: fetch?.(url, options),
+	);
+	await openEditor();
+	expect(
+		(await screen.findByRole("link", { name: "Configure AI" })).getAttribute(
+			"href",
+		),
+	).toBe("/settings/ai");
+	expect(
+		screen.getByRole<HTMLInputElement>("textbox", {
+			name: "Describe the query",
+		}).disabled,
+	).toBe(true);
+	expect(generateQuery).not.toHaveBeenCalled();
+});
+
+it("keeps the result count visible on mobile and handles a forbidden history request", async () => {
+	vi.stubGlobal("matchMedia", (query: string) => ({
+		matches: /width\s*</.test(query),
+		addEventListener: vi.fn(),
+		removeEventListener: vi.fn(),
+	}));
+	const fetch = fetchMock.getMockImplementation();
+	fetchMock.mockImplementation((url: string, options: RequestInit) =>
+		url.startsWith("/api/executions?")
+			? new Response(null, { status: 403 })
+			: fetch?.(url, options),
+	);
+	const { run } = await openEditor();
+	fireEvent.click(run);
+	expect(await screen.findByText("1 row · 1 ms")).toBeDefined();
+	expect(screen.queryByRole("region", { name: "Workbench status" })).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "History" }));
+	expect(
+		await screen.findByRole("dialog", { name: "Query history" }),
+	).toBeDefined();
+	expect(
+		await screen.findByText("Could not load query history."),
+	).toBeDefined();
+});
+
 it("marks the submitted position using only the local error label", async () => {
 	runQuery.mockReturnValue(
 		Response.json(
@@ -252,7 +356,7 @@ it("marks the submitted position using only the local error label", async () => 
 	const { run, view } = await openEditor();
 	fireEvent.click(run);
 	expect((await screen.findByRole("alert")).textContent).toBe(
-		"Could not run query. (syntax)",
+		"The database could not parse the statement. Line 2, column 3.",
 	);
 	const diagnostics = () => {
 		const positions: [number, number, string][] = [];
@@ -261,7 +365,9 @@ it("marks the submitted position using only the local error label", async () => 
 		);
 		return positions;
 	};
-	expect(diagnostics()).toEqual([[12, 13, "Could not run query. (syntax)"]]);
+	expect(diagnostics()).toEqual([
+		[12, 13, "The database could not parse the statement."],
+	]);
 	expect(screen.queryByText(/private engine diagnostic/)).toBeNull();
 	act(() => view.dispatch({ changes: { from: 12, to: 16, insert: "2" } }));
 	expect(diagnostics()).toEqual([]);
@@ -434,6 +540,7 @@ it("lists history and loads complete SQL into the editor without running it", as
 	});
 
 	const { editor } = await openEditor();
+	fireEvent.click(screen.getByRole("button", { name: "History" }));
 	const load = await screen.findByRole("button", { name: /SELECT '<id>'/ });
 	expect(screen.getAllByText(/Succeeded · 42 ms · 2 rows/)).toHaveLength(2);
 	expect(screen.getByText("Statement clipped to 8 KiB")).toBeDefined();
@@ -447,6 +554,7 @@ it("lists history and loads complete SQL into the editor without running it", as
 
 	fireEvent.click(load);
 	expect(editor.textContent).toBe("SELECT '<id>'");
+	await waitFor(() => expect(document.activeElement).toBe(editor));
 	expect(runQuery).not.toHaveBeenCalled();
 });
 

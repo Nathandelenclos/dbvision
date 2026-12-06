@@ -289,6 +289,44 @@ test("offers the explorer and status controls in a mobile drawer", async () => {
 	await waitFor(() => expect(document.activeElement).toBe(trigger));
 });
 
+test.each(["ctrlKey", "metaKey"] as const)(
+	"reserves %s+K for CodeMirror or a handler that already consumed it",
+	async (modifier) => {
+		setViewport();
+		Object.defineProperty(Element.prototype, "scrollIntoView", {
+			configurable: true,
+			value: vi.fn(),
+		});
+		visit(workspace);
+		const trigger = await screen.findByRole("button", {
+			name: "Command palette",
+		});
+		const editor = document.createElement("div");
+		editor.className = "cm-editor";
+		const input = document.createElement("textarea");
+		editor.appendChild(input);
+		document.body.appendChild(editor);
+		try {
+			input.focus();
+			fireEvent.keyDown(input, { key: "k", [modifier]: true });
+			expect(screen.queryByRole("dialog")).toBeNull();
+			trigger.focus();
+			trigger.addEventListener("keydown", (event) => event.preventDefault(), {
+				once: true,
+			});
+			fireEvent.keyDown(trigger, { key: "k", [modifier]: true });
+			expect(screen.queryByRole("dialog")).toBeNull();
+			fireEvent.keyDown(trigger, { key: "k", [modifier]: true });
+			expect(
+				await screen.findByRole("dialog", { name: "Command palette" }),
+			).toBeDefined();
+		} finally {
+			editor.remove();
+			Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+		}
+	},
+);
+
 test("labels mobile actions and keeps settings reachable from the account menu", async () => {
 	setViewport(true);
 	visit("/");

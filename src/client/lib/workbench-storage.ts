@@ -1,4 +1,5 @@
 const tabsPrefix = "dbvision.tabs";
+const sqlDraftPrefix = "dbvision.sql.draft";
 
 function segment(id: string) {
 	return encodeURIComponent(id).replaceAll(".", "%2E");
@@ -9,15 +10,24 @@ export function tabStorageKey(userId: string, connectionId: string) {
 	return `${tabsPrefix}.${segment(userId)}.${segment(connectionId)}`;
 }
 
-function removeKeys(matches: (key: string) => boolean) {
+/** `sessionStorage` key of the SQL draft of one user, connection and SQL tab. */
+export function sqlDraftKey(userId: string, connectionId: string, tab: string) {
+	return `${sqlDraftPrefix}.${segment(userId)}.${segment(connectionId)}.${segment(tab)}`;
+}
+
+function removeKeys(
+	matches: (key: string) => boolean,
+	area: () => Storage = () => localStorage,
+) {
 	try {
+		const storage = area();
 		const keys = Array.from(
-			{ length: localStorage.length },
-			(_, index) => localStorage.key(index) ?? "",
+			{ length: storage.length },
+			(_, index) => storage.key(index) ?? "",
 		);
-		for (const key of keys) if (matches(key)) localStorage.removeItem(key);
+		for (const key of keys) if (matches(key)) storage.removeItem(key);
 	} catch {
-		// A browser can disable local storage: there is nothing stored to clean.
+		// A browser can disable web storage: there is nothing stored to clean.
 	}
 }
 
@@ -27,8 +37,13 @@ export function clearConnectionTabs(userId: string, connectionId: string) {
 	removeKeys((candidate) => candidate === key);
 }
 
-/** Forgets every tab list of a user, for example when they sign out. */
+/** Forgets every tab list and SQL draft of a user, for example when they sign out. */
 export function clearUserTabs(userId: string) {
 	const prefix = `${tabsPrefix}.${segment(userId)}.`;
 	removeKeys((key) => key.startsWith(prefix));
+	const drafts = `${sqlDraftPrefix}.${segment(userId)}.`;
+	removeKeys(
+		(key) => key.startsWith(drafts),
+		() => sessionStorage,
+	);
 }

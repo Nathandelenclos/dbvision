@@ -3,6 +3,7 @@ import type { ResultSet } from "../../../server/target-databases/domain/port.ts"
 import { api } from "../../api.ts";
 import { driverRequestError } from "../../lib/driver-request-error.ts";
 import { RequestError } from "../../lib/request-error.ts";
+import { retryTransient } from "../auth/index.ts";
 
 export const queryLimits = {
 	maxRows: { min: 1, max: 10_000, defaultValue: 1000 },
@@ -86,6 +87,7 @@ export function sqlHistoryQuery(userId: string, connectionId: string) {
 			return response.json();
 		},
 		getNextPageParam: (page) => page.nextCursor,
+		retry: retryTransient,
 		gcTime: 0,
 	});
 }
