@@ -116,81 +116,84 @@ export function TableData({
 		typeof ResizeObserver !== "undefined" &&
 		typeof window.matchMedia === "function";
 	const empty = columns !== undefined && rows.length === 0;
-	const grid = empty ? (
-		<EmptyState
-			role="status"
-			icon={TableIcon}
-			title="No rows found."
-			description={
-				filters.length > 0
-					? "No row matches the current filters."
-					: "This table has no rows yet."
+	const grid = gridColumns.current && (
+		<ResultGrid
+			key={JSON.stringify(filters)}
+			fill={!empty}
+			columns={gridColumns.current.map((column) => ({
+				...column,
+				primaryKey: detail.primaryKey.includes(column.name),
+				foreignKey: detail.foreignKeys.some(({ columns }) =>
+					columns.includes(column.name),
+				),
+			}))}
+			rows={rows}
+			sort={sort}
+			onSortChange={(next) => {
+				setSelected(undefined);
+				onSearchChange({ ...search, sort: next });
+			}}
+			onEndReached={loadMore}
+			onCellSelect={(cell, activate) => {
+				if (activate || selection) setSelected({ cell, scope: queryScope });
+			}}
+			onFilterColumn={
+				filters.length >= maxQueryEntries
+					? undefined
+					: (column) => {
+							setEditor({ filter: { column, operator: "eq", value: "" } });
+						}
 			}
-			action={
-				filters.length > 0 && (
-					<Button
-						type="button"
-						variant="outline"
-						className="min-h-11 md:min-h-7"
-						onClick={() => applyFilters([])}
-					>
-						Clear filters
-					</Button>
-				)
-			}
-		/>
-	) : (
-		gridColumns.current && (
-			<ResultGrid
-				key={JSON.stringify(filters)}
-				fill
-				columns={gridColumns.current.map((column) => ({
-					...column,
-					primaryKey: detail.primaryKey.includes(column.name),
-					foreignKey: detail.foreignKeys.some(({ columns }) =>
-						columns.includes(column.name),
-					),
-				}))}
-				rows={rows}
-				sort={sort}
-				onSortChange={(next) => {
-					setSelected(undefined);
-					onSearchChange({ ...search, sort: next });
-				}}
-				onEndReached={loadMore}
-				onCellSelect={(cell, activate) => {
-					if (activate || selection) setSelected({ cell, scope: queryScope });
-				}}
-				onFilterColumn={
-					filters.length >= maxQueryEntries
-						? undefined
-						: (column) => {
-								setEditor({ filter: { column, operator: "eq", value: "" } });
-							}
-				}
-				renderReference={(row, column, value) => {
-					for (const key of detail.foreignKeys) {
-						if (!key.columns.includes(column)) continue;
-						const filters = foreignKeyFilters(
-							key,
-							gridColumns.current ?? [],
-							row,
+			renderReference={(row, column, value) => {
+				for (const key of detail.foreignKeys) {
+					if (!key.columns.includes(column)) continue;
+					const filters = foreignKeyFilters(
+						key,
+						gridColumns.current ?? [],
+						row,
+					);
+					if (filters)
+						return (
+							<ForeignKeyLink
+								grid
+								connectionId={target.connectionId}
+								reference={key.references}
+								filters={filters}
+							>
+								{value}
+							</ForeignKeyLink>
 						);
-						if (filters)
-							return (
-								<ForeignKeyLink
-									grid
-									connectionId={target.connectionId}
-									reference={key.references}
-									filters={filters}
-								>
-									{value}
-								</ForeignKeyLink>
-							);
+				}
+			}}
+		/>
+	);
+	const gridContent = (
+		<>
+			{grid}
+			{empty && (
+				<EmptyState
+					icon={TableIcon}
+					title="No rows found."
+					description={
+						filters.length > 0
+							? "No row matches the current filters."
+							: "This table has no rows yet."
 					}
-				}}
-			/>
-		)
+					action={
+						filters.length > 0 && (
+							<Button
+								type="button"
+								variant="outline"
+								className="min-h-11 md:min-h-7"
+								onClick={() => applyFilters([])}
+							>
+								Clear filters
+							</Button>
+						)
+					}
+				/>
+			)}
+		</>
 	);
 
 	return (
@@ -221,7 +224,7 @@ export function TableData({
 					<ResizablePanelGroup orientation="horizontal">
 						<ResizablePanel id="data-grid" minSize={200}>
 							<div ref={gridPane} className="flex h-full min-w-0 flex-col">
-								{grid}
+								{gridContent}
 							</div>
 						</ResizablePanel>
 						{inspector && (
@@ -241,7 +244,7 @@ export function TableData({
 				) : (
 					<>
 						<div ref={gridPane} className="flex min-w-0 flex-1 flex-col">
-							{grid}
+							{gridContent}
 						</div>
 						{inspector &&
 							(phone ? (

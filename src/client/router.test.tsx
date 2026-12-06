@@ -888,6 +888,26 @@ describe("table detail", () => {
 		expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
 	});
 
+	it("keeps the sort and filter controls usable after a query returns no rows", async () => {
+		serveData(() =>
+			Response.json({ columns: resultColumns, rows: [], hasMore: false }),
+		);
+		const router = visit(`${path}/data`, { session: ada });
+		await screen.findByText("No rows found.");
+
+		const sort = screen.getByRole("button", { name: "Sort by owner_id" });
+		sort.focus();
+		fireEvent.click(sort);
+		await waitFor(() =>
+			expect(router.state.location.search).toMatchObject({
+				sort: { column: "owner_id", direction: "asc" },
+			}),
+		);
+		expect(document.activeElement).toBe(sort);
+		fireEvent.click(screen.getByRole("button", { name: "Filter by owner_id" }));
+		expect(screen.getByRole("dialog")).toBeDefined();
+	});
+
 	it("restores filter chips from the URL and lets a keyboard user edit and remove them", async () => {
 		const filters = [{ column: "id", operator: "eq", value: 1 }];
 		const sort = { column: "owner_id", direction: "desc" };
