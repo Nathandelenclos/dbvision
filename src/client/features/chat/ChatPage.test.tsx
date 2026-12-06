@@ -4,6 +4,7 @@ import {
 	RouterContextProvider,
 } from "@tanstack/react-router";
 import {
+	act,
 	cleanup,
 	fireEvent,
 	render,
@@ -13,6 +14,7 @@ import {
 } from "@testing-library/react";
 import { createUIMessageStreamResponse, type UIMessageChunk } from "ai";
 import { afterEach, expect, it, vi } from "vitest";
+import { tabStorageKey } from "../../lib/workbench-storage.ts";
 import { App, createAppRouter } from "../../router.tsx";
 import { type Session, sessionQuery } from "../auth/index.ts";
 import * as rows from "../rows/index.ts";
@@ -547,6 +549,99 @@ it("titles the workbench tab with the open conversation", async () => {
 			.getAllByRole("heading", { level: 1 })
 			.map((node) => node.textContent),
 	).toEqual([first.title]);
+});
+
+function seedTabs(ids: Record<string, { title: string; href: string }>) {
+	localStorage.setItem(
+		tabStorageKey("ada", "reporting"),
+		JSON.stringify(
+			Object.entries(ids).map(([id, tab]) => ({
+				id,
+				kind: id.split(":")[0],
+				...tab,
+			})),
+		),
+	);
+}
+
+const chatHref = (id: string) =>
+	`/connections/reporting/chat?conversation=${id}`;
+
+it("closes the tab of a deleted conversation and leaves the other tabs alone", async () => {
+	localStorage.clear();
+	seedTabs({
+		"sql:1": { title: "SQL", href: "/connections/reporting/sql" },
+		[`chat:${first.id}`]: { title: first.title, href: chatHref(first.id) },
+		[`chat:${second.id}`]: { title: second.title, href: chatHref(second.id) },
+	});
+	const { history } = visit(true, undefined, { route: chatHref(first.id) });
+	await screen.findByText("Saved first answer");
+	await screen.findByRole("link", { name: `${first.title} tab` });
+	await open("Delete conversation");
+	fireEvent.click(
+		within(await screen.findByRole("alertdialog")).getByRole("button", {
+			name: "Delete",
+		}),
+	);
+
+	await waitFor(() =>
+		expect(
+			screen.queryByRole("link", { name: `${first.title} tab` }),
+		).toBeNull(),
+	);
+	expect(history.location.pathname).toBe("/connections/reporting/chat");
+	expect(history.location.search).toBe("");
+	const tabs = within(screen.getByRole("navigation", { name: "Open tabs" }));
+	expect(tabs.getByRole("link", { name: "SQL tab" })).toBeDefined();
+	expect(tabs.getByRole("link", { name: `${second.title} tab` })).toBeDefined();
+	expect(
+		tabs.getByRole("link", { name: "Chat tab" }).getAttribute("aria-current"),
+	).toBe("page");
+	const stored = JSON.parse(
+		localStorage.getItem(tabStorageKey("ada", "reporting")) ?? "[]",
+	) as { id: string }[];
+	expect(stored.map(({ id }) => id)).toEqual([
+		"sql:1",
+		`chat:${second.id}`,
+		"chat:new",
+	]);
+});
+
+it("keeps the tab the user moved to when a deletion finishes later", async () => {
+	localStorage.clear();
+	seedTabs({
+		[`chat:${first.id}`]: { title: first.title, href: chatHref(first.id) },
+		[`chat:${second.id}`]: { title: second.title, href: chatHref(second.id) },
+	});
+	const pending = Promise.withResolvers<Response>();
+	const { remove, history } = visit(true, undefined, {
+		route: chatHref(first.id),
+	});
+	remove.mockReturnValueOnce(pending.promise);
+	await screen.findByText("Saved first answer");
+	await open("Delete conversation");
+	fireEvent.click(
+		within(await screen.findByRole("alertdialog")).getByRole("button", {
+			name: "Delete",
+		}),
+	);
+	await waitFor(() => expect(remove).toHaveBeenCalledOnce());
+	act(() => history.push(chatHref(second.id)));
+	await screen.findByText("Saved second answer");
+	pending.resolve(new Response(null, { status: 204 }));
+
+	await waitFor(() =>
+		expect(
+			screen.queryByRole("link", { name: `${first.title} tab` }),
+		).toBeNull(),
+	);
+	expect(history.location.search).toBe(`?conversation=${second.id}`);
+	expect(
+		screen
+			.getByRole("link", { name: `${second.title} tab` })
+			.getAttribute("aria-current"),
+	).toBe("page");
+	expect(screen.getByText("Saved second answer")).toBeDefined();
 });
 
 it("explains that AI is turned off when the server refuses the chat routes", async () => {

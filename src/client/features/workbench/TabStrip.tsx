@@ -11,15 +11,23 @@ export function TabStrip({
 	connectionId,
 	active,
 	title,
+	discarded,
 	focusView,
 }: {
 	userId: string;
 	connectionId: string;
 	active?: WorkbenchTab;
 	title?: string;
+	discarded?: { id: string };
 	focusView: () => void;
 }) {
-	const { tabs, close } = useWorkbenchTabs(userId, connectionId, active, title);
+	const { tabs, close } = useWorkbenchTabs(
+		userId,
+		connectionId,
+		active,
+		title,
+		discarded,
+	);
 	const strip = useRef<HTMLElement>(null);
 
 	useEffect(() => {

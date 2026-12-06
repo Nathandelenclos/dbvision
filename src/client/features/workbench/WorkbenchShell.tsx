@@ -80,7 +80,19 @@ export function WorkbenchShell({
 	);
 	const [title, setTitle] = useState<{ href: string; text?: string }>();
 	const [status, setStatus] = useState<{ href: string; text?: string }>();
-	const view = useMemo(() => ({ href, setTitle, setStatus }), [href]);
+	const [discarded, setDiscarded] = useState<{
+		id: string;
+		connectionId?: string;
+	}>();
+	const view = useMemo(
+		() => ({
+			href,
+			setTitle,
+			setStatus,
+			discardTab: (id: string) => setDiscarded({ id, connectionId }),
+		}),
+		[href, connectionId],
+	);
 	const [drawerRoute, setDrawerRoute] = useState<string>();
 	const [collapsed, setCollapsed] = useState(false);
 	const [paletteOpen, setPaletteOpen] = useState(false);
@@ -207,6 +219,9 @@ export function WorkbenchShell({
 					connectionId={connectionId}
 					active={active}
 					title={title?.href === href ? title.text : undefined}
+					discarded={
+						discarded?.connectionId === connectionId ? discarded : undefined
+					}
 					focusView={focusView}
 				/>
 			)}
