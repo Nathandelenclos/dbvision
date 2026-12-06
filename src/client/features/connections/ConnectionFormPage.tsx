@@ -17,7 +17,7 @@ export function ConnectionFormPage({
 				<h1 className="text-view-title font-semibold">
 					{connectionId ? "Edit connection" : "New connection"}
 				</h1>
-				<Button asChild variant="outline">
+				<Button asChild variant="outline" className="max-md:min-h-11">
 					<Link to="/connections">Cancel</Link>
 				</Button>
 			</header>

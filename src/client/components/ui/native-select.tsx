@@ -13,7 +13,7 @@ function NativeSelect({
 			<select
 				data-slot="native-select"
 				className={cn(
-					"h-7 w-full appearance-none rounded-md border border-input bg-card py-1 pr-8 pl-3 text-(length:--text-ui) text-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive",
+					"h-7 w-full appearance-none rounded-md border border-input bg-card py-1 pr-8 pl-3 text-(length:--text-ui) text-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive max-md:min-h-11",
 					className,
 				)}
 				{...props}

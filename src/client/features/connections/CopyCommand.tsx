@@ -37,7 +37,7 @@ export function CopyCommand({
 					size="icon-xs"
 					aria-label={`Copy the ${label} command`}
 					onClick={copy}
-					className="size-6 shrink-0"
+					className="size-11 shrink-0 md:size-6"
 				>
 					{copied ? (
 						<CheckIcon aria-hidden="true" />

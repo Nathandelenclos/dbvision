@@ -23,7 +23,7 @@ export function ConnectionsPage({ userId }: { userId: string }) {
 					Connections
 				</h1>
 				{!empty && (
-					<Button asChild>
+					<Button asChild className="max-md:min-h-11">
 						<Link to="/connections/new">
 							<PlusIcon aria-hidden="true" />
 							New connection

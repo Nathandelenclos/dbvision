@@ -31,7 +31,7 @@ export function ConnectionSwitcher({
 				<Button
 					type="button"
 					variant="outline"
-					className="w-full min-w-0 justify-between"
+					className="w-full min-w-0 justify-between max-md:min-h-11"
 					aria-label={
 						current ? `${current.name}, switch connection` : "Switch connection"
 					}
@@ -48,7 +48,7 @@ export function ConnectionSwitcher({
 			<DropdownMenuContent align="start" className="min-w-56">
 				<DropdownMenuLabel>Connections</DropdownMenuLabel>
 				{list.map(({ id, name }) => (
-					<DropdownMenuItem asChild key={id}>
+					<DropdownMenuItem asChild key={id} className="max-md:min-h-11">
 						<Link
 							to="/connections/$connectionId"
 							params={{ connectionId: id }}
@@ -62,10 +62,10 @@ export function ConnectionSwitcher({
 					</DropdownMenuItem>
 				))}
 				<DropdownMenuSeparator />
-				<DropdownMenuItem asChild>
+				<DropdownMenuItem asChild className="max-md:min-h-11">
 					<Link to="/connections">All connections</Link>
 				</DropdownMenuItem>
-				<DropdownMenuItem asChild>
+				<DropdownMenuItem asChild className="max-md:min-h-11">
 					<Link to="/connections/new">
 						<PlusIcon aria-hidden="true" />
 						New connection

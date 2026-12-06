@@ -202,6 +202,7 @@ export function ConnectionForm({
 							type="password"
 							autoComplete="off"
 							placeholder={urlExample}
+							className="max-md:min-h-11"
 							aria-invalid={!!urlError}
 							aria-describedby={
 								urlError ? `${urlId}-hint ${urlId}-error` : `${urlId}-hint`
@@ -339,7 +340,7 @@ export function ConnectionForm({
 									}
 								/>
 								{connection?.hasPassword && (
-									<label className="flex min-h-6 items-center gap-2 text-ui">
+									<label className="flex min-h-6 items-center gap-2 text-ui max-md:min-h-11">
 										<input
 											type="checkbox"
 											className="accent-primary"
@@ -413,13 +414,19 @@ export function ConnectionForm({
 						</div>
 					</fieldset>
 					<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-						<Button ref={saveButton} type="submit" disabled={!available}>
+						<Button
+							ref={saveButton}
+							type="submit"
+							disabled={!available}
+							className="max-md:min-h-11"
+						>
 							{isSubmitting ? "Saving…" : "Save connection"}
 						</Button>
 						<Button
 							ref={testButton}
 							type="button"
 							variant="outline"
+							className="max-md:min-h-11"
 							disabled={!available}
 							onClick={test}
 						>
@@ -480,7 +487,12 @@ function TextField({
 				<FormItem>
 					<FormLabel>{label}</FormLabel>
 					<FormControl>
-						<Input {...field} {...input} required={name !== "password"} />
+						<Input
+							{...field}
+							{...input}
+							required={name !== "password"}
+							className="max-md:min-h-11"
+						/>
 					</FormControl>
 					{hint && <FormDescription>{hint}</FormDescription>}
 					<FormMessage />

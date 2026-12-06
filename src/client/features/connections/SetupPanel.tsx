@@ -43,7 +43,11 @@ export function SetupPanel() {
 					Chat, natural language to SQL and chart suggestions use your own
 					OpenAI, Anthropic or Mistral key.
 				</p>
-				<Button asChild variant="outline" className="justify-self-start">
+				<Button
+					asChild
+					variant="outline"
+					className="justify-self-start max-md:min-h-11"
+				>
 					<Link to="/settings/ai">
 						{llm.configured ? "Manage the AI key" : "Add an API key"}
 					</Link>
@@ -63,7 +67,11 @@ export function SetupPanel() {
 					label="Codex"
 					command={`codex mcp add dbvision --url ${endpoint}`}
 				/>
-				<Button asChild variant="outline" className="justify-self-start">
+				<Button
+					asChild
+					variant="outline"
+					className="justify-self-start max-md:min-h-11"
+				>
 					<Link to="/settings/mcp-clients">Manage MCP access</Link>
 				</Button>
 			</section>

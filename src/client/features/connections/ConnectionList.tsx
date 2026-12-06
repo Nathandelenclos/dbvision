@@ -96,7 +96,7 @@ export function ConnectionList({
 						role is enough.
 					</p>
 				</div>
-				<Button asChild>
+				<Button asChild className="max-md:min-h-11">
 					<Link to="/connections/new">
 						<PlusIcon aria-hidden="true" />
 						New connection
@@ -149,7 +149,7 @@ export function ConnectionList({
 									</Button>
 								</DropdownMenuTrigger>
 								<DropdownMenuContent align="end">
-									<DropdownMenuItem asChild>
+									<DropdownMenuItem asChild className="max-md:min-h-11">
 										<Link
 											to="/connections/$connectionId/edit"
 											params={{ connectionId: id }}
@@ -159,6 +159,7 @@ export function ConnectionList({
 									</DropdownMenuItem>
 									<DropdownMenuItem
 										variant="destructive"
+										className="max-md:min-h-11"
 										onSelect={() => {
 											deletion.reset();
 											setDeleting(connection);

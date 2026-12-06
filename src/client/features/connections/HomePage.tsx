@@ -60,7 +60,7 @@ export function HomePage({ userId, email }: { userId: string; email: string }) {
 							>
 								Your connections
 							</h2>
-							<Button asChild>
+							<Button asChild className="max-md:min-h-11">
 								<Link to="/connections/new">
 									<PlusIcon aria-hidden="true" />
 									New connection

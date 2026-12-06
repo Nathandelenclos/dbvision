@@ -41,8 +41,14 @@ export function ConfirmDialog({
 					<AlertDialogDescription>{description}</AlertDialogDescription>
 				</AlertDialogHeader>
 				<AlertDialogFooter>
-					<AlertDialogCancel>Cancel</AlertDialogCancel>
-					<AlertDialogAction variant="destructive" onClick={onConfirm}>
+					<AlertDialogCancel className="max-md:min-h-11">
+						Cancel
+					</AlertDialogCancel>
+					<AlertDialogAction
+						variant="destructive"
+						onClick={onConfirm}
+						className="max-md:min-h-11"
+					>
 						{confirmLabel}
 					</AlertDialogAction>
 				</AlertDialogFooter>
