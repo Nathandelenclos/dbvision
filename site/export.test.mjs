@@ -19,7 +19,7 @@ test("the homepage and every documentation chapter contain prerendered content",
   const home = await read("index.html");
   assert.equal([...home.matchAll(/<main\b/g)].length, 1);
   assert.match(home, /<h1[^>]*>[^<]*Explore any database/);
-  assert.match(home, /ghcr\.io\/nathandelenclos\/dbvision:0\.1\.0/);
+  assert.match(home, /ghcr\.io\/nathandelenclos\/dbvision:1\.0\.0/);
 
   for (const path of docsPaths) {
     const html = await readPage(path);

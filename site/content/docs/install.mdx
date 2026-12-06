@@ -7,10 +7,10 @@ DBVision is distributed as a signed container image on GitHub Container Registry
 
 ## Verify the image with Cosign
 
-Pick a version from [GitHub Releases](https://github.com/Nathandelenclos/dbvision/releases). The example below uses `0.1.0`. Verify the signature with Cosign v3 and extract the manifest digest with `jq`:
+Pick a version from [GitHub Releases](https://github.com/Nathandelenclos/dbvision/releases). The example below uses `1.0.0`. Verify the signature with Cosign v3 and extract the manifest digest with `jq`:
 
 ```sh
-image=ghcr.io/nathandelenclos/dbvision:0.1.0
+image=ghcr.io/nathandelenclos/dbvision:1.0.0
 digest=
 verification=$(cosign verify "$image" \
   --certificate-identity https://github.com/Nathandelenclos/dbvision/.github/workflows/release.yml@refs/heads/main \
