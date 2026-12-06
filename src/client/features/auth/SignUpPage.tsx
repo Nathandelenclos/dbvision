@@ -19,10 +19,14 @@ export function SignUpPage() {
 	return (
 		<AuthCard
 			title="Create your DBVision account"
+			description="Self-hosted database explorer with built-in AI and MCP. The first account becomes the instance owner."
 			footer={
 				<p>
 					Already have an account?{" "}
-					<Link to="/login" className="underline underline-offset-4">
+					<Link
+						to="/login"
+						className="text-link underline underline-offset-4 hover:text-link/80"
+					>
 						Sign in
 					</Link>
 				</p>

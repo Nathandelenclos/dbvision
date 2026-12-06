@@ -44,7 +44,10 @@ function SignUpOffer({ open }: { open: boolean }) {
 	return (
 		<p>
 			No account yet?{" "}
-			<Link to="/signup" className="underline underline-offset-4">
+			<Link
+				to="/signup"
+				className="text-link underline underline-offset-4 hover:text-link/80"
+			>
 				Create one
 			</Link>
 		</p>

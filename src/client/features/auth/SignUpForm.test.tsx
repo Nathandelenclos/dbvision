@@ -65,4 +65,16 @@ describe("sign-up form", () => {
 			"Sign-up is closed on this instance.",
 		);
 	});
+
+	it("shows the password rule before submit and toggles password visibility", () => {
+		render(<SignUpForm onSignUp={vi.fn()} />);
+
+		const password = screen.getByLabelText<HTMLInputElement>("Password");
+		const rule = screen.getByText("At least 8 characters.");
+		expect(password.getAttribute("aria-describedby")).toContain(rule.id);
+		expect(password.type).toBe("password");
+
+		fireEvent.click(screen.getByRole("button", { name: "Show password" }));
+		expect(password.type).toBe("text");
+	});
 });

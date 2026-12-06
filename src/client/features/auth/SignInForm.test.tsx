@@ -78,4 +78,22 @@ describe("sign-in form", () => {
 		).toBeDefined();
 		expect(onSignIn).not.toHaveBeenCalled();
 	});
+
+	it("toggles password visibility with the reveal control", () => {
+		render(<SignInForm onSignIn={vi.fn()} />);
+
+		const password = screen.getByLabelText<HTMLInputElement>("Password");
+		expect(password.type).toBe("password");
+
+		const toggle = screen.getByRole("button", { name: "Show password" });
+		expect(toggle.getAttribute("aria-pressed")).toBe("false");
+
+		fireEvent.click(toggle);
+		expect(password.type).toBe("text");
+		const hideToggle = screen.getByRole("button", { name: "Hide password" });
+		expect(hideToggle.getAttribute("aria-pressed")).toBe("true");
+
+		fireEvent.click(hideToggle);
+		expect(password.type).toBe("password");
+	});
 });

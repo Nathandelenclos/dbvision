@@ -125,6 +125,10 @@ async function consentDetails(clientId: string, signal: AbortSignal) {
 		name: client.data.client_name,
 		website,
 		websiteHref: websiteUrl?.protocol === "https:" ? websiteUrl.href : null,
-		connections: connections.map(({ id, name }) => ({ id, name })),
+		connections: connections.map(({ id, name, aiDataMode }) => ({
+			id,
+			name,
+			aiDataMode,
+		})),
 	};
 }
