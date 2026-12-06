@@ -2,7 +2,11 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
-import { createAuth, isSignUpOpen, loadAuthSecret } from "./auth/auth.ts";
+import {
+	createAuthForStartup,
+	isSignUpOpen,
+	loadAuthSecret,
+} from "./auth/auth.ts";
 import { loadMasterKeys } from "./crypto/master-key.ts";
 import { resealSecrets } from "./crypto/reseal.ts";
 import { createSecretBox } from "./crypto/secret-box.ts";
@@ -37,15 +41,19 @@ const allowSignUp = process.env.DBVISION_ALLOW_SIGNUP === "true";
 const publicUrl = process.env.BETTER_AUTH_URL;
 if (!publicUrl)
 	console.warn("BETTER_AUTH_URL is unset. OAuth for MCP is disabled.");
-const auth = createAuth(db, {
-	secret: loadAuthSecret(dataDir, process.env.BETTER_AUTH_SECRET),
-	allowSignUp,
-	publicUrl,
-	hasMcpGrant: createDrizzleGrants(db).hasGrant,
-});
 // Generates or checks the key that encrypts stored secrets, so a bad key stops startup.
 const { current, previous } = loadMasterKeys(dataDir, process.env);
 const secretBox = createSecretBox(current, previous);
+const auth = await createAuthForStartup(
+	db,
+	{
+		secret: loadAuthSecret(dataDir, process.env.BETTER_AUTH_SECRET),
+		allowSignUp,
+		publicUrl,
+		hasMcpGrant: createDrizzleGrants(db).hasGrant,
+	},
+	console.warn,
+);
 if (previous) {
 	const { resealed, skipped } = resealSecrets(db.$client, secretBox);
 	console.log(

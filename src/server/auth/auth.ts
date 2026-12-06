@@ -8,7 +8,9 @@ import type { AuthInfo } from "@modelcontextprotocol/server";
 import { type BetterAuthOptions, betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware } from "better-auth/api";
+import { symmetricDecrypt } from "better-auth/crypto";
 import { jwt } from "better-auth/plugins";
+import { inArray } from "drizzle-orm";
 import { createMiddleware } from "hono/factory";
 import { readOrCreateSecretFile } from "../crypto/secret-file.ts";
 import type { MetadataDatabase } from "../db/index.ts";
@@ -168,6 +170,72 @@ export function createAuth(db: MetadataDatabase, options: AuthOptions) {
 
 export type Auth = ReturnType<typeof createAuth>;
 
+export async function createAuthForStartup(
+	db: MetadataDatabase,
+	options: AuthOptions,
+	warn: (message: string) => void,
+): Promise<Auth> {
+	const auth = createAuth(db, options);
+	// Without a public origin the jwt plugin is not mounted and never reads `jwks`.
+	if (!options.publicUrl) return auth;
+
+	const { jwks } = schema;
+	const rows = db
+		.select({ id: jwks.id, privateKey: jwks.privateKey })
+		.from(jwks)
+		.all();
+	if (rows.length === 0) return auth;
+
+	const { secretConfig } = await auth.$context;
+	const unreadableIds: string[] = [];
+	for (const { id, privateKey } of rows) {
+		let data: unknown;
+		try {
+			data = JSON.parse(privateKey);
+		} catch (error) {
+			if (!(error instanceof SyntaxError)) throw error;
+		}
+		if (typeof data !== "string")
+			throw new Error("Invalid stored signing key format.");
+
+		try {
+			await symmetricDecrypt({ key: secretConfig, data });
+		} catch (error) {
+			// Better Auth 1.7.29 and its cipher expose these errors without codes.
+			if (
+				!(error instanceof Error) ||
+				!(
+					error.message === "invalid tag" ||
+					/^Secret version \d+ not found in keys \(key may have been retired\)$/.test(
+						error.message,
+					) ||
+					error.message.startsWith("Cannot decrypt legacy bare-hex payload:")
+				)
+			) {
+				// A decoder error can include stored key bytes in its message.
+				throw new Error("Could not check the stored signing key.");
+			}
+			unreadableIds.push(id);
+		}
+	}
+
+	if (unreadableIds.length > 0) {
+		const { changes: removedKeys } = db
+			.delete(jwks)
+			.where(inArray(jwks.id, unreadableIds))
+			.run();
+		if (removedKeys > 0)
+			warn(
+				JSON.stringify({
+					message:
+						"Removed signing keys that the current auth secret could not decrypt. Affected MCP clients must refresh their tokens or sign in again.",
+					removedKeys,
+				}),
+			);
+	}
+	return auth;
+}
+
 export function protectMcp(
 	auth: Auth,
 	resource: URL,
@@ -252,7 +320,7 @@ const minSecretLength = 32;
  * Returns `envSecret` when set. Otherwise reads `<dataDir>/auth-secret`,
  * generating it (mode 0600) on first start.
  * To revoke every session, set a new `BETTER_AUTH_SECRET` or delete the file, then restart.
- * The secret also encrypts the `jwks` signing key: delete its rows after a change (see README).
+ * Startup removes MCP signing keys that the current secret can no longer decrypt.
  */
 export function loadAuthSecret(dataDir: string, envSecret?: string) {
 	if (envSecret) return checkedSecret(envSecret, "BETTER_AUTH_SECRET");

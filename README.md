@@ -55,11 +55,7 @@ Open [http://localhost:3000](http://localhost:3000). Both methods persist data u
 
 To rotate the auth secret, or to sign every user out after a leak, set a new `BETTER_AUTH_SECRET` (or delete `auth-secret`) and restart. All existing sessions end.
 
-With `BETTER_AUTH_URL` set, the auth secret also encrypts the key that signs MCP access tokens, stored in the `jwks` table. DBVision replaces that key every 90 days, and keeps publishing the old public key for 30 more days. The master key rotation below does not re-encrypt it. After you change the auth secret, every token request, refreshes included, fails with a server error until you delete the stored key. Stop DBVision, run the command below, then start it again. DBVision creates a new key on the next token request. Access tokens already issued stop working, and MCP clients may have to sign in again.
-
-```sh
-sqlite3 <DBVISION_DATA_DIR>/dbvision.db "DELETE FROM jwks;"
-```
+With `BETTER_AUTH_URL` set, the auth secret also encrypts the private keys that sign MCP access tokens. DBVision replaces the signing key every 90 days and publishes the old public key for another 30 days. At startup after an auth secret change, DBVision removes the signing keys it can no longer decrypt and logs how many it removed. Better Auth creates a new key on demand if none remain. Access tokens signed by a removed key stop working. MCP clients can use a valid refresh token to obtain a new access token or sign in again.
 
 Back up the master key separately from the database. With the generated key, a backup of the data directory holds the key next to the data it encrypts. Set `DBVISION_MASTER_KEY` from a secret store to keep them apart.
 
