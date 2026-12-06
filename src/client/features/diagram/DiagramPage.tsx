@@ -45,6 +45,16 @@ export function DiagramPage({
 		enabled: structure.isSuccess && count !== undefined && count <= tableLimit,
 	});
 
+	const allSchemas =
+		schema === undefined ? undefined : (
+			<Button
+				type="button"
+				variant="outline"
+				onClick={() => onSchemaChange(undefined)}
+			>
+				Show all schemas
+			</Button>
+		);
 	const showPanel = panelOpen && diagram.data !== undefined;
 	const filterVisible =
 		schemas.length > 1 || (schema !== undefined && !selected);
@@ -130,7 +140,7 @@ export function DiagramPage({
 							{driverErrorLabel(structure.error, "Could not load schemas.")}
 						</DiagramMessage>
 					) : count === undefined ? (
-						<DiagramMessage kind="empty">
+						<DiagramMessage kind="empty" action={allSchemas}>
 							Schema not found. Choose another schema or refresh the structure.
 						</DiagramMessage>
 					) : count > tableLimit ||
@@ -157,7 +167,9 @@ export function DiagramPage({
 							{driverErrorLabel(diagram.error, "Could not load diagram.")}
 						</DiagramMessage>
 					) : diagram.data.tables.length === 0 ? (
-						<DiagramMessage kind="empty">No tables found.</DiagramMessage>
+						<DiagramMessage kind="empty" action={allSchemas}>
+							No tables found.
+						</DiagramMessage>
 					) : (
 						<CatchBoundary
 							getResetKey={() =>

@@ -206,6 +206,10 @@ it("asks users to filter before fetching an oversized diagram and syncs the filt
 	});
 	expect(await main.findByText("No tables found.")).toBeDefined();
 	expect(router.state.location.search).toEqual({ schema: target.schema });
+	fireEvent.click(main.getByRole("button", { name: "Show all schemas" }));
+	await vi.waitFor(() =>
+		expect(router.state.location.search).toEqual({ schema: undefined }),
+	);
 	expect(fetchMock.mock.calls.map(([url]) => url)).toContain(
 		"/api/connections/reporting/diagram?schema=account+data",
 	);
