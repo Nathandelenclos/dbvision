@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { tabStorageKey } from "../../lib/workbench-storage.ts";
 
 const maxTabs = 20;
 const tabSchema = z.object({
@@ -69,10 +70,7 @@ export function tabForUrl(
 	}
 }
 
-export function tabStorageKey(userId: string, connectionId: string) {
-	const segment = (id: string) => encodeURIComponent(id).replaceAll(".", "%2E");
-	return `dbvision.tabs.${segment(userId)}.${segment(connectionId)}`;
-}
+export { tabStorageKey };
 
 export function readTabs(key: string, connectionId: string): WorkbenchTab[] {
 	try {

@@ -3,8 +3,17 @@ import {
 	createMemoryHistory,
 	RouterContextProvider,
 } from "@tanstack/react-router";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+	within,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Toaster } from "../../components/ui/sonner.tsx";
+import { tabStorageKey } from "../../lib/workbench-storage.ts";
 import { createAppRouter } from "../../router.tsx";
 import { ConnectionsPage } from "./index.ts";
 
@@ -14,6 +23,8 @@ const postgres = {
 	engine: "postgres",
 	aiDataMode: "schema",
 	host: "reports.example.com",
+	port: 5432,
+	database: "shop",
 	file: null,
 };
 const sqlite = {
@@ -35,6 +46,7 @@ function renderConnections() {
 			<QueryClientProvider client={queryClient}>
 				<RouterContextProvider router={router}>
 					{children}
+					<Toaster />
 				</RouterContextProvider>
 			</QueryClientProvider>
 		),
@@ -43,11 +55,29 @@ function renderConnections() {
 
 afterEach(() => {
 	cleanup();
+	localStorage.clear();
 	vi.unstubAllGlobals();
 });
 
+async function openActions(name: string) {
+	const trigger = await screen.findByRole("button", {
+		name: `Actions for ${name}`,
+	});
+	fireEvent.keyDown(trigger, { key: "Enter" });
+	return { trigger, menu: await screen.findByRole("menu") };
+}
+
+async function askToDelete(name: string) {
+	const { trigger, menu } = await openActions(name);
+	fireEvent.click(within(menu).getByRole("menuitem", { name: "Delete…" }));
+	return {
+		trigger,
+		dialog: await screen.findByRole("alertdialog", { name: `Delete ${name}?` }),
+	};
+}
+
 describe("connections", () => {
-	it("shows saved connections and their host or file", async () => {
+	it("shows each connection with its engine, target and what the AI sees", async () => {
 		const fetch = vi.fn().mockResolvedValue(Response.json([postgres, sqlite]));
 		vi.stubGlobal("fetch", fetch);
 		renderConnections();
@@ -56,15 +86,12 @@ describe("connections", () => {
 		expect(
 			screen.getByRole("link", { name: "Reporting" }).getAttribute("href"),
 		).toBe("/connections/postgres-id");
-		expect(
-			screen.getByRole("link", { name: "Edit Reporting" }).getAttribute("href"),
-		).toBe("/connections/postgres-id/edit");
 		for (const text of [
-			"postgres",
-			"reports.example.com",
+			"PostgreSQL",
+			"reports.example.com:5432/shop",
 			"AI sees: schema only",
 			"Archive",
-			"sqlite",
+			"SQLite",
 			"/data/archive.sqlite",
 			"AI sees: query results",
 		]) {
@@ -76,11 +103,42 @@ describe("connections", () => {
 		);
 	});
 
-	it("shows the empty state and links to the new connection form", async () => {
+	it("keeps Edit and Delete in a row menu with Edit as a router link", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue(Response.json([postgres])),
+		);
+		renderConnections();
+		expect(screen.queryByRole("menuitem")).toBeNull();
+
+		const { menu } = await openActions("Reporting");
+
+		expect(
+			within(menu).getByRole("menuitem", { name: "Edit" }).getAttribute("href"),
+		).toBe("/connections/postgres-id/edit");
+		expect(
+			within(menu).getByRole("menuitem", { name: "Delete…" }),
+		).toBeDefined();
+	});
+
+	it("shows the empty state with its action and no second New connection link", async () => {
 		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json([])));
 		renderConnections();
 
 		expect(await screen.findByText("No connections yet.")).toBeDefined();
+		const links = screen.getAllByRole("link", { name: "New connection" });
+		expect(links).toHaveLength(1);
+		expect(links[0]?.getAttribute("href")).toBe("/connections/new");
+	});
+
+	it("offers New connection in the header once there is a list", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue(Response.json([postgres])),
+		);
+		renderConnections();
+
+		await screen.findByText("Reporting");
 		expect(
 			screen.getByRole("link", { name: "New connection" }).getAttribute("href"),
 		).toBe("/connections/new");
@@ -101,37 +159,61 @@ describe("connections", () => {
 		expect(await screen.findByText("No connections yet.")).toBeDefined();
 	});
 
-	it("requires confirmation and refreshes the list after deleting", async () => {
+	it("asks for confirmation by name, then deletes, refreshes, forgets the tabs and says so", async () => {
 		const fetch = vi
 			.fn()
-			.mockResolvedValueOnce(Response.json([postgres]))
+			.mockResolvedValueOnce(Response.json([postgres, sqlite]))
 			.mockResolvedValueOnce(new Response(null, { status: 204 }))
 			.mockResolvedValueOnce(Response.json([sqlite]));
 		vi.stubGlobal("fetch", fetch);
+		localStorage.setItem(tabStorageKey("ada", "postgres-id"), "[]");
+		localStorage.setItem(tabStorageKey("ada", "sqlite-id"), "[]");
 		renderConnections();
 
-		fireEvent.click(
-			await screen.findByRole("button", { name: "Delete Reporting" }),
-		);
+		const { trigger, dialog } = await askToDelete("Reporting");
 		expect(fetch).toHaveBeenCalledTimes(1);
-		fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-		expect(
-			screen.queryByRole("button", { name: "Confirm delete Reporting" }),
-		).toBeNull();
+		fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+		expect(screen.queryByRole("alertdialog")).toBeNull();
+		await waitFor(() => expect(document.activeElement).toBe(trigger));
 		expect(fetch).toHaveBeenCalledTimes(1);
 
-		fireEvent.click(screen.getByRole("button", { name: "Delete Reporting" }));
+		const second = await askToDelete("Reporting");
 		fireEvent.click(
-			screen.getByRole("button", { name: "Confirm delete Reporting" }),
+			within(second.dialog).getByRole("button", { name: "Delete connection" }),
 		);
 
-		expect(await screen.findByText("Archive")).toBeDefined();
-		expect(screen.queryByText("Reporting")).toBeNull();
+		await waitFor(() => expect(screen.queryByText("Reporting")).toBeNull());
+		expect(screen.getByText("Archive")).toBeDefined();
+		expect(await screen.findByText("Deleted Reporting")).toBeDefined();
 		expect(fetch.mock.calls.map(([url, init]) => [url, init.method])).toEqual([
 			["/api/connections", "GET"],
 			["/api/connections/postgres-id", "DELETE"],
 			["/api/connections", "GET"],
 		]);
+		expect(
+			localStorage.getItem(tabStorageKey("ada", "postgres-id")),
+		).toBeNull();
+		expect(
+			localStorage.getItem(tabStorageKey("ada", "sqlite-id")),
+		).not.toBeNull();
+	});
+
+	it("names the row it is about to delete and leaves the others alone", async () => {
+		const fetch = vi.fn().mockResolvedValue(Response.json([postgres, sqlite]));
+		vi.stubGlobal("fetch", fetch);
+		renderConnections();
+
+		const { dialog } = await askToDelete("Archive");
+
+		expect(
+			within(dialog).getByRole("button", { name: "Cancel" }),
+		).toBeDefined();
+		expect(
+			screen.queryByRole("alertdialog", { name: "Delete Reporting?" }),
+		).toBeNull();
+		fireEvent.keyDown(dialog, { key: "Escape" });
+		expect(screen.queryByRole("alertdialog")).toBeNull();
+		expect(fetch).toHaveBeenCalledTimes(1);
 	});
 
 	it("shows a list error instead of the empty state", async () => {
@@ -147,76 +229,38 @@ describe("connections", () => {
 		expect(screen.queryByText("No connections yet.")).toBeNull();
 	});
 
-	it("keeps the connection visible if deletion fails", async () => {
+	it("keeps the connection and its tabs if deletion fails, and says so", async () => {
 		const fetch = vi
 			.fn()
 			.mockResolvedValueOnce(Response.json([postgres]))
 			.mockResolvedValueOnce(new Response(null, { status: 500 }));
 		vi.stubGlobal("fetch", fetch);
+		localStorage.setItem(tabStorageKey("ada", "postgres-id"), "[]");
 		renderConnections();
 
+		const { dialog } = await askToDelete("Reporting");
 		fireEvent.click(
-			await screen.findByRole("button", { name: "Delete Reporting" }),
-		);
-		fireEvent.click(
-			screen.getByRole("button", { name: "Confirm delete Reporting" }),
+			within(dialog).getByRole("button", { name: "Delete connection" }),
 		);
 
-		expect((await screen.findByRole("alert")).textContent).toBe(
-			"Could not delete the connection.",
-		);
+		expect(
+			await screen.findByText("Could not delete Reporting. Try again."),
+		).toBeDefined();
 		expect(screen.getByText("Reporting")).toBeDefined();
 		expect(fetch).toHaveBeenCalledTimes(2);
+		expect(
+			localStorage.getItem(tabStorageKey("ada", "postgres-id")),
+		).not.toBeNull();
 	});
 
-	it("shows a loading state while the list loads", async () => {
+	it("shows skeleton rows with a status while the list loads", async () => {
 		vi.stubGlobal("fetch", vi.fn().mockReturnValue(new Promise(() => {})));
 		renderConnections();
 
-		expect((await screen.findByRole("status")).textContent).toBe(
-			"Loading connections…",
-		);
-	});
-
-	it("arms the confirmation of one row at a time and announces it", async () => {
-		const fetch = vi.fn().mockResolvedValue(Response.json([postgres, sqlite]));
-		vi.stubGlobal("fetch", fetch);
-		renderConnections();
-
-		fireEvent.click(
-			await screen.findByRole("button", { name: "Delete Reporting" }),
-		);
-		expect(screen.getByText("Confirm to delete Reporting.")).toBeDefined();
-		fireEvent.click(screen.getByRole("button", { name: "Delete Archive" }));
-
+		const status = await screen.findByRole("status");
+		expect(status.textContent).toBe("Loading connections…");
 		expect(
-			screen.getByRole("button", { name: "Delete Reporting" }),
-		).toBeDefined();
-		expect(
-			screen.getByRole("button", { name: "Confirm delete Archive" }),
-		).toBeDefined();
-		expect(fetch).toHaveBeenCalledTimes(1);
-	});
-
-	it("disarms the confirmation when focus leaves the row", async () => {
-		vi.stubGlobal(
-			"fetch",
-			vi.fn().mockResolvedValue(Response.json([postgres])),
-		);
-		renderConnections();
-		const remove = await screen.findByRole("button", {
-			name: "Delete Reporting",
-		});
-		remove.focus();
-		fireEvent.click(remove);
-		const confirm = screen.getByRole("button", {
-			name: "Confirm delete Reporting",
-		});
-
-		fireEvent.blur(confirm, { relatedTarget: document.body });
-
-		expect(
-			screen.getByRole("button", { name: "Delete Reporting" }),
-		).toBeDefined();
+			status.querySelectorAll("[data-slot=skeleton]").length,
+		).toBeGreaterThan(0);
 	});
 });

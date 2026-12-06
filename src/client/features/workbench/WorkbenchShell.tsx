@@ -185,6 +185,8 @@ export function WorkbenchShell({
 	const statusBar = (
 		<StatusBar
 			viewStatus={status?.href === href ? status.text : undefined}
+			userId={userId}
+			connectionId={connectionId}
 			openPalette={openPalette}
 			mobile={mobile}
 		/>

@@ -38,7 +38,8 @@ test("the first account can be created, then signs in to the main page", async (
 	await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
 
 	// A new session proves the credentials were stored, not only the first session.
-	await page.getByRole("button", { name: "Sign out" }).click();
+	await page.getByRole("button", { name: "Account" }).click();
+	await page.getByRole("menuitem", { name: "Sign out" }).click();
 	await expect(
 		page.getByRole("heading", { name: "Sign in to DBVision" }),
 	).toBeVisible();

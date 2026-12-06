@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { FolderOpenIcon } from "lucide-react";
+import { ConnectionSwitcher } from "../connections/index.ts";
 import { StructureTree } from "../structure/index.ts";
 
 export function ExplorerPanel({
@@ -12,11 +13,18 @@ export function ExplorerPanel({
 	return (
 		<aside aria-label="Explorer" className="grid gap-3 p-3">
 			{connectionId ? (
-				<StructureTree
-					key={JSON.stringify([userId, connectionId])}
-					userId={userId}
-					connectionId={connectionId}
-				/>
+				<>
+					<ConnectionSwitcher
+						key={JSON.stringify([userId, connectionId])}
+						userId={userId}
+						connectionId={connectionId}
+					/>
+					<StructureTree
+						key={JSON.stringify([userId, connectionId])}
+						userId={userId}
+						connectionId={connectionId}
+					/>
+				</>
 			) : (
 				<div className="flex items-start gap-2 text-muted-foreground">
 					<FolderOpenIcon

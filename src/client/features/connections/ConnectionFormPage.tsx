@@ -1,8 +1,6 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { Button } from "../../components/ui/button.tsx";
-import { Card, CardContent } from "../../components/ui/card.tsx";
-import { connectionQuery, listEngines } from "./api.ts";
-import { ConnectionForm } from "./ConnectionForm.tsx";
+import { ConnectionFormPanel } from "./ConnectionFormPanel.tsx";
 
 export function ConnectionFormPage({
 	userId,
@@ -13,54 +11,21 @@ export function ConnectionFormPage({
 	connectionId?: string;
 	onSaved: () => void | Promise<void>;
 }) {
-	const queryClient = useQueryClient();
-	const connection = useQuery(connectionQuery(userId, connectionId));
-	const engines = useQuery({
-		queryKey: ["engines", userId],
-		queryFn: ({ signal }) => listEngines(signal),
-	});
-	const [firstEngine, ...otherEngines] = engines.data ?? [];
-	const pending = engines.isPending || (!!connectionId && connection.isPending);
-	const error = connection.error ?? engines.error;
-	const title = connectionId ? "Edit connection" : "New connection";
 	return (
-		<main className="mx-auto grid max-w-2xl gap-4 p-6">
+		<main className="mx-auto grid max-w-3xl gap-6 p-6">
 			<header className="flex flex-wrap items-center justify-between gap-4">
-				<h1 className="text-2xl font-semibold">{title}</h1>
+				<h1 className="text-view-title font-semibold">
+					{connectionId ? "Edit connection" : "New connection"}
+				</h1>
 				<Button asChild variant="outline">
-					<a href="/connections">Cancel</a>
+					<Link to="/connections">Cancel</Link>
 				</Button>
 			</header>
-			{pending && !error && <p role="status">Loading connection form…</p>}
-			{error && (
-				<p role="alert" className="text-sm text-destructive">
-					{connection.error
-						? "Could not load the connection."
-						: "Could not load database engines."}
-				</p>
-			)}
-			{!pending &&
-				!error &&
-				(firstEngine ? (
-					<Card>
-						<CardContent>
-							<ConnectionForm
-								key={`${userId}:${connectionId ?? ""}`}
-								engines={[firstEngine, ...otherEngines]}
-								connection={connection.data}
-								onSaved={async () => {
-									await queryClient.invalidateQueries({
-										queryKey: ["connections", userId],
-										exact: true,
-									});
-									await onSaved();
-								}}
-							/>
-						</CardContent>
-					</Card>
-				) : (
-					<p role="status">No database drivers are available.</p>
-				))}
+			<ConnectionFormPanel
+				userId={userId}
+				connectionId={connectionId}
+				onSaved={onSaved}
+			/>
 		</main>
 	);
 }
