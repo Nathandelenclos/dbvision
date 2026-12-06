@@ -22,6 +22,7 @@ One file per durable decision that is costly to undo: `docs/adr/NNNN-title-in-ke
 | [0016](0016-allow-public-dynamic-registration-for-mcp.md) | Allow public dynamic registration for MCP | Accepted |
 | [0017](0017-enforce-mcp-client-access-with-a-per-request-grant.md) | Enforce MCP client access with a per-request grant | Accepted |
 | [0018](0018-build-the-client-as-a-console-style-workbench.md) | Build the client as a Console-style workbench | Accepted |
+| [0019](0019-run-the-public-demo-as-a-read-only-shared-account-enforced-by-the-server.md) | Run the public demo as a read-only shared account enforced by the server | Proposed |
 
 ## Lifecycle
 
