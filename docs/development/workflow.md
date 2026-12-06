@@ -64,6 +64,8 @@ Write an ADR only for a durable decision that is costly to undo. One decision pe
 
 Required checks: `gate` (aggregates CI jobs), `pr-title` (`amannn/action-semantic-pull-request`), `ai-review`, `risk-gate`.
 
+Rollout: `ai-review` is advisory for now. It runs on `pull_request_target` for ready, same-repository PRs from humans, reads the diff through the API and never runs PR code. Findings appear as check annotations on the changed lines, with no formal review comment. It skips diffs above 40 files, 800 changed lines or 100 KiB, and it fails only on a validated blocking finding. It is not a required check yet: the maintainer decides after the pilot. `autofix` is not shipped.
+
 #### Risk gate
 
 `risk-gate` fails unless the maintainer adds the `human-approved` label when a PR:
