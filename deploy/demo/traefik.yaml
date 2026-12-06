@@ -29,7 +29,8 @@ http:
       priority: 100
       parentRefs: [dbvision-demo-api]
       service: dbvision-demo@docker
-      middlewares: [dbvision-demo-login@docker, dbvision-demo-login-inflight@docker]
+      middlewares:
+        [dbvision-demo-login@docker, dbvision-demo-login-inflight@docker]
     dbvision-demo-api-rest:
       rule: "PathPrefix(`/`)"
       priority: 1
