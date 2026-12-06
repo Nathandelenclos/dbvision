@@ -3,7 +3,8 @@ export type DemoFeature =
 	| "connection-management"
 	| "ai-settings"
 	| "chat"
-	| "mcp";
+	| "mcp"
+	| "sign-up";
 
 export const demoFeatureText: Record<
 	DemoFeature,
@@ -29,14 +30,18 @@ export const demoFeatureText: Record<
 		reason:
 			"The demo does not register MCP clients. Run your own DBVision to connect Claude Code, Codex or another MCP client.",
 	},
+	"sign-up": {
+		title: "Sign-up is turned off",
+		reason: "Everyone signs in with the same account on this public demo.",
+	},
 };
 
 const restrictedPaths: ReadonlyArray<[DemoFeature, RegExp]> = [
-	["connection-management", /^\/connections\/new$/],
-	["connection-management", /^\/connections\/[^/]+\/edit$/],
-	["ai-settings", /^\/settings\/ai$/],
-	["chat", /^\/connections\/[^/]+\/chat$/],
-	["mcp", /^\/settings\/mcp-clients$/],
+	["connection-management", /^\/connections\/new$/i],
+	["connection-management", /^\/connections\/[^/]+\/edit$/i],
+	["ai-settings", /^\/settings\/ai$/i],
+	["chat", /^\/connections\/[^/]+\/chat$/i],
+	["mcp", /^\/settings\/mcp-clients$/i],
 ];
 
 /** The feature a demo turns off behind this path, or undefined when the page is available. */

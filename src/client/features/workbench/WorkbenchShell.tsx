@@ -90,8 +90,9 @@ export function WorkbenchShell({
 	// A direct link to a page the demo turns off explains itself instead of failing.
 	const restricted = demo ? demoRestrictionFor(pathname) : undefined;
 	const active = useMemo(
-		() => (connectionId ? tabForUrl(connectionId, href) : undefined),
-		[connectionId, href],
+		() =>
+			connectionId && !restricted ? tabForUrl(connectionId, href) : undefined,
+		[connectionId, href, restricted],
 	);
 	const [title, setTitle] = useState<{ href: string; text?: string }>();
 	const [status, setStatus] = useState<{ href: string; text?: string }>();

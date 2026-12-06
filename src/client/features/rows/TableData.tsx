@@ -298,7 +298,11 @@ export function TableData({
 					</Button>
 				)}
 			</div>
-			{!demo && (
+			{demo ? (
+				<p className="text-ui-sm text-muted-foreground">
+					Chart suggestions need an AI key, which the demo does not have.
+				</p>
+			) : (
 				<ChartSuggestions
 					connectionId={target.connectionId}
 					source={{ type: "table", schema: target.schema, name: target.table }}

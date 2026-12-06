@@ -1,3 +1,4 @@
+export { CapabilitiesGate } from "./CapabilitiesGate.tsx";
 export { capabilitiesQuery, useDemoMode } from "./capabilities.ts";
 export { DemoBanner } from "./DemoBanner.tsx";
 export { demoLimits } from "./limits.ts";

@@ -3,7 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
 import { retryTransient } from "./features/auth/index.ts";
-import { capabilitiesQuery } from "./features/demo/index.ts";
+import { CapabilitiesGate } from "./features/demo/index.ts";
 import { App, createAppRouter } from "./router.tsx";
 
 const root = document.getElementById("root");
@@ -14,11 +14,10 @@ const queryClient = new QueryClient({
 });
 const router = createAppRouter(queryClient);
 
-// Read once, before the first screen, so every screen knows at once whether this is the public demo.
-await queryClient.prefetchQuery({ ...capabilitiesQuery, retryDelay: 500 });
-
 createRoot(root).render(
 	<StrictMode>
-		<App queryClient={queryClient} router={router} />
+		<CapabilitiesGate queryClient={queryClient}>
+			<App queryClient={queryClient} router={router} />
+		</CapabilitiesGate>
 	</StrictMode>,
 );

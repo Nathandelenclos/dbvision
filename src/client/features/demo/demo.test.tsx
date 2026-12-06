@@ -8,7 +8,8 @@ import {
 	within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { demoLimits as serverLimits } from "../../../server/demo/domain/demo-policy.ts";
+import { demoLimits as serverLimits } from "../../../server/demo/application/index.ts";
+import { tabStorageKey } from "../../lib/workbench-storage.ts";
 import { App, createAppRouter } from "../../router.tsx";
 import { type Session, sessionQuery, signUpOpenQuery } from "../auth/index.ts";
 import {
@@ -17,7 +18,8 @@ import {
 	type SavedConnection,
 } from "../connections/index.ts";
 import { llmSettingsQuery } from "../llm/index.ts";
-import { structureQuery } from "../structure/index.ts";
+import { structureQuery, tableQuery } from "../structure/index.ts";
+import { CapabilitiesGate } from "./CapabilitiesGate.tsx";
 import { capabilitiesQuery } from "./capabilities.ts";
 import { demoLimits } from "./limits.ts";
 import { demoRestrictionFor } from "./restrictions.ts";
@@ -89,6 +91,18 @@ function visit(
 	queryClient.setQueryData(structureQuery(userId, "shop").queryKey, {
 		schemas: [{ name: "public", tables: [] }],
 	});
+	queryClient.setQueryData(
+		tableQuery(userId, "shop", "public", "orders").queryKey,
+		{
+			name: "orders",
+			kind: "base table",
+			estimatedRows: 10,
+			columns: [],
+			primaryKey: [],
+			indexes: [],
+			foreignKeys: [],
+		},
+	);
 	const router = createAppRouter(
 		queryClient,
 		createMemoryHistory({ initialEntries: [path] }),
@@ -129,7 +143,7 @@ describe("capabilities", () => {
 		);
 	});
 
-	test("fails when the server does not answer, so a regular instance is the default", async () => {
+	test("reports failure when the server does not answer", async () => {
 		vi.stubGlobal(
 			"fetch",
 			vi.fn(async () => new Response(null, { status: 502 })),
@@ -137,6 +151,32 @@ describe("capabilities", () => {
 		await expect(
 			new QueryClient().fetchQuery(capabilitiesQuery),
 		).rejects.toThrow("Could not reach the server.");
+	});
+
+	test("keeps the app behind a retry action until the capabilities load", async () => {
+		const getCapabilities = vi
+			.fn()
+			.mockResolvedValueOnce(new Response(null, { status: 502 }))
+			.mockResolvedValueOnce(Response.json({ demoMode: true }));
+		vi.stubGlobal("fetch", getCapabilities);
+		const queryClient = new QueryClient({
+			defaultOptions: { queries: { retry: false } },
+		});
+		render(
+			<CapabilitiesGate queryClient={queryClient}>
+				<p>Signed-in app</p>
+			</CapabilitiesGate>,
+		);
+
+		expect(screen.getByRole("status").textContent).toContain("Loading");
+		expect(await screen.findByRole("alert")).toBeDefined();
+		expect(screen.queryByText("Signed-in app")).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+		expect(await screen.findByText("Signed-in app")).toBeDefined();
+		expect(queryClient.getQueryData(capabilitiesQuery.queryKey)).toEqual({
+			demoMode: true,
+		});
+		expect(getCapabilities).toHaveBeenCalledTimes(2);
 	});
 
 	test("shows the caps the server enforces on a demo", () => {
@@ -247,9 +287,12 @@ describe("turned off features", () => {
 		["/connections/new", "Connection management is turned off"],
 		["/connections/shop/edit", "Connection management is turned off"],
 		["/settings/ai", "AI settings are turned off"],
+		["/SETTINGS/AI", "AI settings are turned off"],
 		["/settings/mcp-clients", "MCP access is turned off"],
 		["/connections/shop/chat", "Chat is turned off"],
+		["/connections/shop/CHAT", "Chat is turned off"],
 		["/consent", "MCP access is turned off"],
+		["/signup", "Sign-up is turned off"],
 	])("a direct link to %s explains itself in a demo", async (path, title) => {
 		visit(path, { demo: true });
 
@@ -261,11 +304,44 @@ describe("turned off features", () => {
 		expect(request).not.toHaveBeenCalled();
 	});
 
+	test("keeps disabled views out of open tabs, including previously saved tabs", async () => {
+		localStorage.setItem(
+			tabStorageKey(userId, "shop"),
+			JSON.stringify([
+				{
+					kind: "chat",
+					id: "chat:new",
+					title: "Chat",
+					href: "/connections/shop/chat",
+				},
+				{
+					kind: "sql",
+					id: "sql:1",
+					title: "SQL",
+					href: "/connections/shop/sql",
+				},
+			]),
+		);
+		visit("/connections/shop/chat", { demo: true });
+
+		await screen.findByRole("heading", { name: "Chat is turned off" });
+		expect(screen.queryByRole("link", { name: "Chat tab" })).toBeNull();
+		expect(screen.getByRole("link", { name: "SQL tab" })).toBeDefined();
+	});
+
 	test("a regular instance still opens AI settings", async () => {
 		visit("/settings/ai", { demo: false });
 
 		expect(await screen.findByLabelText("API key")).toBeDefined();
 		expect(screen.queryByText("AI settings are turned off")).toBeNull();
+	});
+
+	test("an instance with closed sign-up still redirects visitors to sign-in", async () => {
+		visit("/signup", { demo: false, signedIn: false });
+
+		expect(
+			await screen.findByRole("heading", { name: "Sign in to DBVision" }),
+		).toBeDefined();
 	});
 
 	test("the connection list loses its actions in a demo and says why", async () => {
@@ -320,6 +396,7 @@ describe("turned off features", () => {
 		expect(
 			screen.queryByRole("button", { name: "Refresh structure" }),
 		).toBeNull();
+		expect(screen.getByText("Refresh is off in the demo.")).toBeDefined();
 		demo.unmount();
 
 		visit("/connections/shop", { demo: false });
@@ -339,5 +416,21 @@ describe("turned off features", () => {
 		visit("/settings/account", { demo: false });
 		await screen.findByRole("heading", { name: "Account and appearance" });
 		expect(screen.queryByText(/is turned off/)).toBeNull();
+	});
+
+	test("table data tells demo visitors why chart suggestions are unavailable", async () => {
+		await request.withImplementation(
+			async () => Response.json({ columns: [], rows: [], hasMore: false }),
+			async () => {
+				visit("/connections/shop/tables/public/orders/data", { demo: true });
+
+				expect(
+					await screen.findByText(/Chart suggestions need an AI key/),
+				).toBeDefined();
+				expect(
+					screen.queryByRole("button", { name: "Suggest charts" }),
+				).toBeNull();
+			},
+		);
 	});
 });

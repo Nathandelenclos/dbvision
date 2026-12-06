@@ -1,5 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { demoRestrictionFor, useDemoMode } from "../demo/index.ts";
 import {
 	closeTab,
 	connectionHref,
@@ -18,9 +19,17 @@ export function useWorkbenchTabs(
 ) {
 	const navigate = useNavigate();
 	const key = tabStorageKey(userId, connectionId);
-	const [tabs, setTabs] = useState(() =>
-		openTab(readTabs(key, connectionId), active, title),
-	);
+	const demo = useDemoMode();
+	const [tabs, setTabs] = useState(() => {
+		const saved = readTabs(key, connectionId);
+		const available = demo
+			? saved.filter(
+					({ href }) =>
+						!demoRestrictionFor(new URL(href, window.location.origin).pathname),
+				)
+			: saved;
+		return openTab(available, active, title);
+	});
 
 	useEffect(() => {
 		setTabs((previous) => openTab(previous, active, title));

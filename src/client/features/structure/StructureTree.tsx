@@ -100,7 +100,9 @@ export function StructureTree({ userId, connectionId }: Scope) {
 				<h2 id={headingId} className="text-ui font-semibold">
 					Structure
 				</h2>
-				{!demo && (
+				{demo ? (
+					<p className="text-muted-foreground">Refresh is off in the demo.</p>
+				) : (
 					<Button
 						type="button"
 						size="icon-sm"
