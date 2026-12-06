@@ -1,3 +1,5 @@
+import { EyeIcon } from "lucide-react";
+import { Badge } from "../../components/ui/badge.tsx";
 import type { SavedConnection } from "./form-settings.ts";
 
 type DataMode = SavedConnection["aiDataMode"];
@@ -10,8 +12,12 @@ const labels = {
 
 export function DataModeBadge({ mode }: { mode: DataMode }) {
 	return (
-		<span className="inline-flex rounded-full border px-2 py-0.5 text-xs text-foreground">
+		<Badge
+			variant="outline"
+			className="rounded-xs bg-selection text-ui-sm text-foreground"
+		>
+			<EyeIcon aria-hidden="true" />
 			AI sees: {labels[mode]}
-		</span>
+		</Badge>
 	);
 }

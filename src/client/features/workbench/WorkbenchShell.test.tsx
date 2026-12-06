@@ -12,7 +12,12 @@ import {
 import { afterEach, expect, test, vi } from "vitest";
 import { App, createAppRouter } from "../../router.tsx";
 import { type Session, sessionQuery, signUpOpenQuery } from "../auth/index.ts";
-import { connectionQuery } from "../connections/index.ts";
+import {
+	connectionQuery,
+	connectionsQuery,
+	type SavedConnection,
+} from "../connections/index.ts";
+import { llmSettingsQuery } from "../llm/index.ts";
 import { structureQuery, tableQuery } from "../structure/index.ts";
 import { tabStorageKey } from "./tabs.ts";
 
@@ -25,6 +30,16 @@ const session = {
 	user: { id: userId, email: "analyst@example.test" },
 } as Session;
 const request = vi.fn(async () => Response.json({}));
+const reportingConnection = {
+	id: connectionId,
+	name: "Reporting",
+	engine: "postgres",
+	aiDataMode: "samples",
+	host: "db.example",
+	port: 5432,
+	database: "shop",
+	file: null,
+} as SavedConnection;
 
 function setViewport(mobile = false) {
 	vi.stubGlobal(
@@ -68,6 +83,17 @@ function visit(path: string, signedIn = true) {
 		createdAt: "2026-01-01T00:00:00Z",
 		updatedAt: "2026-01-01T00:00:00Z",
 	});
+	// The shell reads the connections and the home page the AI settings, both cached here.
+	queryClient.setQueryData(connectionsQuery(userId).queryKey, [
+		reportingConnection,
+	]);
+	queryClient.setQueryData(llmSettingsQuery(userId).queryKey, {
+		configured: false,
+		provider: null,
+		model: null,
+		baseUrl: null,
+		hasKey: false,
+	});
 	queryClient.setQueryData(structureQuery(userId, connectionId).queryKey, {
 		schemas: [
 			{
@@ -97,7 +123,7 @@ function visit(path: string, signedIn = true) {
 	const history = createMemoryHistory({ initialEntries: [path] });
 	const router = createAppRouter(queryClient, history);
 	const app = render(<App queryClient={queryClient} router={router} />);
-	return { router, ...app };
+	return { router, queryClient, ...app };
 }
 
 afterEach(() => {
@@ -320,4 +346,55 @@ test("leaves the edit form as the only main landmark on its route", async () => 
 	await screen.findByRole("heading", { name: "Edit connection" });
 	expect(screen.getAllByRole("main")).toHaveLength(1);
 	expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+});
+
+test("shows which connection is open and what the AI sees, and lets the user switch", async () => {
+	const { queryClient, router } = visit(workspace);
+	const archive = { ...reportingConnection, id: "archive", name: "Archive" };
+	queryClient.setQueryData(connectionsQuery(userId).queryKey, [
+		reportingConnection,
+		archive,
+	]);
+	queryClient.setQueryData(
+		connectionQuery(userId, archive.id).queryKey,
+		archive,
+	);
+	queryClient.setQueryData(structureQuery(userId, archive.id).queryKey, {
+		schemas: [],
+	});
+	const status = await screen.findByRole("region", {
+		name: "Workbench status",
+	});
+	expect(within(status).getByText("Reporting")).toBeDefined();
+	expect(
+		within(status).getByText("PostgreSQL at db.example:5432/shop"),
+	).toBeDefined();
+	expect(within(status).getByText("AI sees: sample rows")).toBeDefined();
+	const explorer = screen.getByRole("complementary", { name: "Explorer" });
+	const switcher = within(explorer).getByRole("button", {
+		name: "Reporting, switch connection",
+	});
+	fireEvent.keyDown(switcher, { key: "Enter" });
+	fireEvent.click(await screen.findByRole("menuitem", { name: "Archive" }));
+	await waitFor(() =>
+		expect(router.state.location.pathname).toBe("/connections/archive"),
+	);
+	expect(await within(status).findByText("Archive")).toBeDefined();
+	const switchers = within(explorer).getAllByRole("button", {
+		name: /switch connection/,
+	});
+	expect(switchers.map((button) => button.getAttribute("aria-label"))).toEqual([
+		"Archive, switch connection",
+	]);
+});
+
+test("shows no connection identity on pages that have no connection", async () => {
+	visit("/");
+	const status = await screen.findByRole("region", {
+		name: "Workbench status",
+	});
+	expect(within(status).queryByText("AI sees: sample rows")).toBeNull();
+	expect(
+		screen.queryByRole("button", { name: /switch connection/ }),
+	).toBeNull();
 });

@@ -9,6 +9,13 @@ export async function listConnections(signal: AbortSignal) {
 	return response.json();
 }
 
+export function connectionsQuery(userId: string) {
+	return queryOptions({
+		queryKey: ["connections", userId],
+		queryFn: ({ signal }) => listConnections(signal),
+	});
+}
+
 export async function deleteConnection(id: string) {
 	const response = await api.api.connections[":id"].$delete({
 		param: { id: encodeURIComponent(id) },

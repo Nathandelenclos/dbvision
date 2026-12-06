@@ -1,5 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+	createMemoryHistory,
+	RouterContextProvider,
+} from "@tanstack/react-router";
+import {
 	cleanup,
 	fireEvent,
 	render,
@@ -8,6 +12,8 @@ import {
 	within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Toaster } from "../../components/ui/sonner.tsx";
+import { createAppRouter } from "../../router.tsx";
 import { ConnectionFormPage } from "./index.ts";
 
 const saved = {
@@ -37,13 +43,17 @@ function showForm(edit = false, engines = ["postgres", "sqlite"]) {
 	const queryClient = new QueryClient({
 		defaultOptions: { queries: { retry: false } },
 	});
+	const router = createAppRouter(queryClient, createMemoryHistory());
 	render(
 		<QueryClientProvider client={queryClient}>
-			<ConnectionFormPage
-				userId="ada"
-				connectionId={edit ? saved.id : undefined}
-				onSaved={onSaved}
-			/>
+			<RouterContextProvider router={router}>
+				<ConnectionFormPage
+					userId="ada"
+					connectionId={edit ? saved.id : undefined}
+					onSaved={onSaved}
+				/>
+				<Toaster />
+			</RouterContextProvider>
 		</QueryClientProvider>,
 	);
 	return { requests, onSaved };
@@ -349,5 +359,85 @@ describe("connection form", () => {
 			engine: "sqlite",
 			file: "archive.db",
 		});
+	});
+	it("shows an example URL first and says that pasting fills the fields", async () => {
+		showForm();
+		const url = await screen.findByLabelText("Connection URL", {
+			exact: false,
+		});
+		const fields = screen.getAllByRole("textbox");
+
+		expect(url.getAttribute("placeholder")).toBe(
+			"postgres://user:password@host:5432/database",
+		);
+		const hint = document.getElementById(
+			url.getAttribute("aria-describedby")?.split(" ")[0] ?? "",
+		);
+		expect(hint?.textContent).toMatch(/Paste a URL to fill the fields below/);
+		expect(
+			url.compareDocumentPosition(fields[0] as Element) &
+				Node.DOCUMENT_POSITION_FOLLOWING,
+		).toBeTruthy();
+	});
+
+	it("gives new and edit the same layout and a router link back to the list", async () => {
+		showForm();
+		await screen.findByRole("button", { name: "Save connection" });
+		const labels = (root: ParentNode) =>
+			Array.from(root.querySelectorAll("label, legend"), (item) =>
+				item.textContent?.trim(),
+			);
+		const created = labels(document.body);
+		expect(
+			screen.getByRole("link", { name: "Cancel" }).getAttribute("href"),
+		).toBe("/connections");
+		cleanup();
+
+		showForm(true);
+		await screen.findByRole("button", { name: "Save connection" });
+		expect(
+			labels(document.body).filter(
+				(label) => label !== "Remove saved password",
+			),
+		).toEqual(created);
+		expect(
+			screen.getByRole("heading", { level: 1, name: "Edit connection" }),
+		).toBeDefined();
+	});
+
+	it("shows the test result in the same row as the Save and Test buttons", async () => {
+		const { requests } = showForm(true);
+		await screen.findByLabelText("Password (optional)");
+		requests.mockResolvedValueOnce(Response.json({ ok: true }));
+
+		fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
+
+		const result = await screen.findByRole("status");
+		expect(result.textContent).toBe("Connection successful.");
+		expect(result.parentElement).toBe(
+			screen.getByRole("button", { name: "Save connection" }).parentElement,
+		);
+	});
+
+	it("announces a saved connection in a toast", async () => {
+		const { requests, onSaved } = showForm(true);
+		await screen.findByLabelText("Password (optional)");
+		requests.mockResolvedValueOnce(Response.json(saved));
+
+		fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
+
+		expect(await screen.findAllByText("Connection saved")).not.toHaveLength(0);
+		await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+	});
+
+	it("shows a loading status, then the form", async () => {
+		showForm();
+
+		expect((await screen.findByRole("status")).textContent).toBe(
+			"Loading connection form…",
+		);
+		expect(
+			await screen.findByRole("button", { name: "Save connection" }),
+		).toBeDefined();
 	});
 });

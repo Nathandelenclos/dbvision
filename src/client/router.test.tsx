@@ -18,6 +18,11 @@ import {
 	sessionQuery,
 	signUpOpenQuery,
 } from "./features/auth/index.ts";
+import {
+	connectionsQuery,
+	type SavedConnection,
+} from "./features/connections/index.ts";
+import { tabStorageKey } from "./lib/workbench-storage.ts";
 import { App, createAppRouter } from "./router.tsx";
 
 // The auth client keeps the fetch it finds when it is created, so the fake goes in first.
@@ -47,13 +52,29 @@ function serverAnswers(status: number, body: unknown = {}) {
 	);
 }
 
-/** Opens `path` with the server answers already known. `signUpOpen: null` leaves it to ask the server. */
+const reporting = {
+	id: "reporting",
+	name: "Reporting",
+	engine: "postgres",
+	aiDataMode: "schema",
+	host: "reports.example.com",
+	port: 5432,
+	database: "shop",
+	file: null,
+} as SavedConnection;
+
+/**
+ * Opens `path` with the server answers already known. `signUpOpen: null` leaves it to ask the server.
+ * The shell reads the connections list, so a signed-in visit starts with it cached.
+ * `connections: undefined` leaves it to the test's queued answers.
+ */
 function visit(
 	path: string,
 	{
 		session = null as Session | null,
 		signUpOpen = false as boolean | null,
 		browser = false,
+		connections = [] as SavedConnection[] | undefined,
 	} = {},
 ) {
 	const queryClient = new QueryClient({
@@ -62,6 +83,12 @@ function visit(
 		},
 	});
 	queryClient.setQueryData(sessionQuery.queryKey, session);
+	if (session && connections) {
+		queryClient.setQueryData(
+			connectionsQuery(session.user.id).queryKey,
+			connections,
+		);
+	}
 	if (signUpOpen !== null) {
 		queryClient.setQueryData(signUpOpenQuery.queryKey, signUpOpen);
 	}
@@ -84,7 +111,7 @@ describe("protected pages", () => {
 			baseUrl: null,
 			hasKey: false,
 		});
-		const router = visit("/", { session: ada });
+		const router = visit("/", { session: ada, connections: [reporting] });
 
 		fireEvent.click(await screen.findByRole("link", { name: "AI settings" }));
 
@@ -94,7 +121,7 @@ describe("protected pages", () => {
 
 	it("opens MCP client settings from the signed-in home", async () => {
 		serverAnswers(200, []);
-		const router = visit("/", { session: ada });
+		const router = visit("/", { session: ada, connections: [reporting] });
 
 		fireEvent.click(await screen.findByRole("link", { name: "MCP clients" }));
 
@@ -171,12 +198,14 @@ describe("protected pages", () => {
 			engine: "postgres",
 		};
 		fetchMock.mockImplementation(async (url: string) => {
-			if (url === "/api/connections") return Response.json([connection]);
 			if (url === "/api/connections/reporting")
 				return Response.json(connection);
 			return Response.json({ schemas: [{ name: "public", tables: [] }] });
 		});
-		const router = visit("/connections", { session: ada });
+		const router = visit("/connections", {
+			session: ada,
+			connections: [reporting],
+		});
 
 		fireEvent.click(await screen.findByRole("link", { name: "Reporting" }));
 
@@ -1347,11 +1376,45 @@ describe("sign-in page", () => {
 });
 
 describe("sign-out", () => {
+	it("forgets only the signing-out user's tabs if the cached session changes", async () => {
+		const mine = tabStorageKey("ada", "reporting");
+		const theirs = tabStorageKey("grace", "reporting");
+		localStorage.setItem(mine, "[]");
+		localStorage.setItem(theirs, "[]");
+		onTestFinished(() => localStorage.clear());
+		const signOutResponse = Promise.withResolvers<Response>();
+		fetchMock.mockImplementation(async (input: RequestInfo | URL) =>
+			(input instanceof Request ? input.url : String(input)).includes(
+				"sign-out",
+			)
+				? signOutResponse.promise
+				: Response.json(null),
+		);
+		const router = visit("/", { session: ada, connections: [reporting] });
+
+		fireEvent.keyDown(await screen.findByRole("button", { name: "Account" }), {
+			key: "Enter",
+		});
+		fireEvent.click(await screen.findByRole("menuitem", { name: "Sign out" }));
+		router.options.context.queryClient.setQueryData(sessionQuery.queryKey, {
+			...ada,
+			user: { ...ada.user, id: "grace" },
+		} as Session);
+		signOutResponse.resolve(Response.json({ success: true }));
+
+		await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
+		expect(localStorage.getItem(mine)).toBeNull();
+		expect(localStorage.getItem(theirs)).not.toBeNull();
+	});
+
 	it("tells the user when it failed and keeps them on the page", async () => {
 		serverAnswers(500);
-		const router = visit("/", { session: ada });
+		const router = visit("/", { session: ada, connections: [reporting] });
 
-		fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+		fireEvent.keyDown(await screen.findByRole("button", { name: "Account" }), {
+			key: "Enter",
+		});
+		fireEvent.click(await screen.findByRole("menuitem", { name: "Sign out" }));
 
 		expect((await screen.findByRole("alert")).textContent).toBe(
 			"Sign-out failed. Try again in a moment.",

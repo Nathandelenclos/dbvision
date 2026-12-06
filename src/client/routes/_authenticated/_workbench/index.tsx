@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { SignedInHome } from "../../../features/auth/index.ts";
+import { HomePage } from "../../../features/connections/index.ts";
 
 export const Route = createFileRoute("/_authenticated/_workbench/")({
 	component: Home,
@@ -7,5 +7,11 @@ export const Route = createFileRoute("/_authenticated/_workbench/")({
 
 function Home() {
 	const { session } = Route.useRouteContext();
-	return <SignedInHome email={session.user.email} />;
+	return (
+		<HomePage
+			key={session.user.id}
+			userId={session.user.id}
+			email={session.user.email}
+		/>
+	);
 }

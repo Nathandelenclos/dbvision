@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { CircleAlertIcon, CircleCheckIcon } from "lucide-react";
 import { type ComponentProps, useEffect, useId, useRef, useState } from "react";
 import { type Control, useForm, useWatch } from "react-hook-form";
 import { Button } from "../../components/ui/button.tsx";
@@ -13,6 +14,8 @@ import {
 } from "../../components/ui/form.tsx";
 import { Input } from "../../components/ui/input.tsx";
 import { Label } from "../../components/ui/label.tsx";
+import { NativeSelect } from "../../components/ui/native-select.tsx";
+import { Separator } from "../../components/ui/separator.tsx";
 import { RequestError } from "../../lib/request-error.ts";
 import { passwordReentry, saveConnection, testConnection } from "./api.ts";
 import { engineDetails } from "./engines.ts";
@@ -26,8 +29,7 @@ import {
 } from "./form-settings.ts";
 import { parseConnectionUrl } from "./url.ts";
 
-const selectStyle =
-	"h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive";
+const urlExample = "postgres://user:password@host:5432/database";
 
 const modeOptions = {
 	schema: {
@@ -192,15 +194,19 @@ export function ConnectionForm({
 					}
 				}}
 			>
-				<fieldset disabled={busy} className="grid gap-4">
+				<fieldset disabled={busy} className="grid gap-6">
 					<div className="grid gap-2">
 						<Label htmlFor={urlId}>Connection URL (optional)</Label>
 						<Input
 							id={urlId}
 							type="password"
 							autoComplete="off"
+							placeholder={urlExample}
+							className="max-md:min-h-11"
 							aria-invalid={!!urlError}
-							aria-describedby={urlError ? `${urlId}-error` : undefined}
+							aria-describedby={
+								urlError ? `${urlId}-hint ${urlId}-error` : `${urlId}-hint`
+							}
 							onPaste={(event) => {
 								event.preventDefault();
 								event.currentTarget.value = "";
@@ -217,66 +223,72 @@ export function ConnectionForm({
 								event.currentTarget.blur();
 							}}
 						/>
+						<p
+							id={`${urlId}-hint`}
+							className="text-ui-sm text-muted-foreground"
+						>
+							Paste a URL to fill the fields below. It is read once and never
+							stored. Fields marked * are required.
+						</p>
 						{urlError && (
 							<p
 								id={`${urlId}-error`}
 								role="alert"
-								className="text-sm text-destructive"
+								className="text-ui-sm text-destructive"
 							>
 								{urlError}
 							</p>
 						)}
 					</div>
-					<p className="text-sm text-muted-foreground">
-						Fields marked * are required.
-					</p>
-					<TextField
-						control={form.control}
-						name="name"
-						label="Name *"
-						autoComplete="off"
-					/>
-					<FormField
-						control={form.control}
-						name="engine"
-						render={({ field }) => (
-							<FormItem>
-								<FormLabel>Engine *</FormLabel>
-								<FormControl>
-									<select
-										{...field}
-										required
-										className={selectStyle}
-										onChange={(event) => {
-											const next = event.target.value as Engine;
-											field.onChange(next);
-											form.setValue("port", engineDetails[next].port);
-											form.setValue("password", "");
-											form.setValue("removePassword", false);
-											form.clearErrors();
-										}}
-									>
-										{!engines.includes(engine) && (
-											<option value={engine} disabled>
-												{engineDetails[engine].label} (unavailable)
-											</option>
-										)}
-										{engines.map((engine) => (
-											<option key={engine} value={engine}>
-												{engineDetails[engine].label}
-											</option>
-										))}
-									</select>
-								</FormControl>
-								{selected === "mssql" && (
-									<FormDescription>
-										{engineDetails.mssql.notice}
-									</FormDescription>
-								)}
-								<FormMessage />
-							</FormItem>
-						)}
-					/>
+					<Separator />
+					<div className="grid gap-4 sm:grid-cols-2">
+						<TextField
+							control={form.control}
+							name="name"
+							label="Name *"
+							autoComplete="off"
+						/>
+						<FormField
+							control={form.control}
+							name="engine"
+							render={({ field }) => (
+								<FormItem>
+									<FormLabel>Engine *</FormLabel>
+									<FormControl>
+										<NativeSelect
+											{...field}
+											required
+											onChange={(event) => {
+												const next = event.target.value as Engine;
+												field.onChange(next);
+												form.setValue("port", engineDetails[next].port);
+												form.setValue("password", "");
+												form.setValue("removePassword", false);
+												form.clearErrors();
+											}}
+										>
+											{!engines.includes(engine) && (
+												<option value={engine} disabled>
+													{engineDetails[engine].label} (unavailable)
+												</option>
+											)}
+											{engines.map((engine) => (
+												<option key={engine} value={engine}>
+													{engineDetails[engine].label}
+												</option>
+											))}
+										</NativeSelect>
+									</FormControl>
+									{selected === "mssql" && (
+										<FormDescription>
+											{engineDetails.mssql.notice}
+										</FormDescription>
+									)}
+									<FormMessage />
+								</FormItem>
+							)}
+						/>
+					</div>
 					{isSqlite ? (
 						<TextField
 							control={form.control}
@@ -286,46 +298,59 @@ export function ConnectionForm({
 							autoComplete="off"
 						/>
 					) : (
-						<>
-							{(
-								[
-									["host", "Host *"],
-									["port", "Port *"],
-									["database", "Database *"],
-									["user", "Username *"],
-								] as const
-							).map(([field, label]) => (
+						<div className="grid gap-4 sm:grid-cols-2">
+							<div className="grid gap-4 sm:col-span-2 sm:grid-cols-[minmax(0,1fr)_8rem]">
 								<TextField
-									key={field}
 									control={form.control}
-									name={field}
-									label={label}
-									inputMode={field === "port" ? "numeric" : undefined}
+									name="host"
+									label="Host *"
 									autoComplete="off"
 								/>
-							))}
+								<TextField
+									control={form.control}
+									name="port"
+									label="Port *"
+									inputMode="numeric"
+									autoComplete="off"
+								/>
+							</div>
 							<TextField
 								control={form.control}
-								name="password"
-								label="Password (optional)"
-								type="password"
-								autoComplete="new-password"
-								hint={
-									connection?.hasPassword
-										? "Leave empty to keep the saved password."
-										: undefined
-								}
+								name="database"
+								label="Database *"
+								autoComplete="off"
 							/>
-							{connection?.hasPassword && (
-								<label className="flex items-center gap-2 text-sm">
-									<input
-										type="checkbox"
-										{...form.register("removePassword")}
-										disabled={!!password}
-									/>
-									Remove saved password
-								</label>
-							)}
+							<TextField
+								control={form.control}
+								name="user"
+								label="Username *"
+								autoComplete="off"
+							/>
+							<div className="grid content-start gap-2">
+								<TextField
+									control={form.control}
+									name="password"
+									label="Password (optional)"
+									type="password"
+									autoComplete="new-password"
+									hint={
+										connection?.hasPassword
+											? "Leave empty to keep the saved password."
+											: undefined
+									}
+								/>
+								{connection?.hasPassword && (
+									<label className="flex min-h-6 items-center gap-2 text-ui max-md:min-h-11">
+										<input
+											type="checkbox"
+											className="accent-primary"
+											{...form.register("removePassword")}
+											disabled={!!password}
+										/>
+										Remove saved password
+									</label>
+								)}
+							</div>
 							<FormField
 								control={form.control}
 								name="ssl"
@@ -333,81 +358,110 @@ export function ConnectionForm({
 									<FormItem>
 										<FormLabel>SSL mode</FormLabel>
 										<FormControl>
-											<select {...field} className={selectStyle}>
+											<NativeSelect {...field}>
 												<option value="disable">Disable</option>
 												<option value="require">Require encryption</option>
 												<option value="verify-full">
 													Verify certificate and host
 												</option>
-											</select>
+											</NativeSelect>
 										</FormControl>
 										<FormMessage />
 									</FormItem>
 								)}
 							/>
-						</>
+						</div>
 					)}
-					<fieldset className="grid gap-2">
-						<legend className="mb-2 text-sm font-medium">AI data mode</legend>
-						{formSchema.shape.aiDataMode.options.map((mode) => {
-							const { label, description } = modeOptions[mode];
-							const id = `${modeId}-${mode}`;
-							return (
-								<div
-									key={mode}
-									className="grid grid-cols-[auto_1fr] items-start gap-x-2"
-								>
-									<input
-										{...form.register("aiDataMode")}
-										id={id}
-										type="radio"
-										value={mode}
-										aria-describedby={`${id}-description`}
-										className="mt-1 accent-primary focus-visible:outline-2 focus-visible:outline-ring"
-									/>
-									<label htmlFor={id} className="text-sm font-medium">
-										{label}
-									</label>
-									<p
-										id={`${id}-description`}
-										className="col-start-2 text-sm text-muted-foreground"
+					<Separator />
+					<fieldset className="grid gap-3">
+						<legend className="font-semibold">AI data mode</legend>
+						<p className="text-ui-sm text-muted-foreground">
+							What the chat, the SQL assistant and MCP clients can read from
+							this database. You can change it later.
+						</p>
+						<div className="grid gap-2 sm:grid-cols-3">
+							{formSchema.shape.aiDataMode.options.map((mode) => {
+								const { label, description } = modeOptions[mode];
+								const id = `${modeId}-${mode}`;
+								return (
+									<div
+										key={mode}
+										className="relative grid grid-cols-[auto_1fr] content-start items-start gap-x-2 gap-y-1 rounded-md border border-input bg-card p-3 hover:bg-accent has-[:checked]:border-primary has-[:checked]:bg-selection has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring"
 									>
-										{description}
-									</p>
-								</div>
-							);
-						})}
+										<input
+											{...form.register("aiDataMode")}
+											id={id}
+											type="radio"
+											value={mode}
+											aria-describedby={`${id}-description`}
+											className="relative z-10 mt-0.5 accent-primary focus-visible:outline-none"
+										/>
+										<label
+											htmlFor={id}
+											className="font-semibold after:absolute after:inset-0"
+										>
+											{label}
+										</label>
+										<p
+											id={`${id}-description`}
+											className="col-start-2 text-ui-sm text-muted-foreground"
+										>
+											{description}
+										</p>
+									</div>
+								);
+							})}
+						</div>
 					</fieldset>
-					<div className="flex flex-wrap gap-2">
-						<Button ref={saveButton} type="submit" disabled={!available}>
+					<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+						<Button
+							ref={saveButton}
+							type="submit"
+							disabled={!available}
+							className="max-md:min-h-11"
+						>
 							{isSubmitting ? "Saving…" : "Save connection"}
 						</Button>
 						<Button
 							ref={testButton}
 							type="button"
 							variant="outline"
+							className="max-md:min-h-11"
 							disabled={!available}
 							onClick={test}
 						>
 							{testing ? "Testing…" : "Test connection"}
 						</Button>
+						{errors.root?.message && (
+							<p role="alert" className="min-w-0 text-destructive">
+								{errors.root.message}
+							</p>
+						)}
+						{testResult &&
+							(testResult.ok ? (
+								<p role="status" className="flex min-w-0 items-center gap-1.5">
+									<CircleCheckIcon
+										aria-hidden="true"
+										className="size-4 shrink-0 text-success"
+									/>
+									<span>Connection successful.</span>
+								</p>
+							) : (
+								<p
+									role="alert"
+									className="flex min-w-0 items-center gap-1.5 text-destructive"
+								>
+									<CircleAlertIcon
+										aria-hidden="true"
+										className="size-4 shrink-0"
+									/>
+									<span className="wrap-anywhere">
+										{`${testResult.error.message} (${testResult.error.code})`}
+									</span>
+								</p>
+							))}
 					</div>
 				</fieldset>
-				{errors.root?.message && (
-					<p role="alert" className="mt-4 text-sm text-destructive">
-						{errors.root.message}
-					</p>
-				)}
-				{testResult &&
-					(testResult.ok ? (
-						<p role="status" className="mt-4 text-sm">
-							Connection successful.
-						</p>
-					) : (
-						<p role="alert" className="mt-4 text-sm text-destructive">
-							{testResult.error.message} ({testResult.error.code})
-						</p>
-					))}
 			</form>
 		</Form>
 	);
@@ -433,7 +487,12 @@ function TextField({
 				<FormItem>
 					<FormLabel>{label}</FormLabel>
 					<FormControl>
-						<Input {...field} {...input} required={name !== "password"} />
+						<Input
+							{...field}
+							{...input}
+							required={name !== "password"}
+							className="max-md:min-h-11"
+						/>
 					</FormControl>
 					{hint && <FormDescription>{hint}</FormDescription>}
 					<FormMessage />

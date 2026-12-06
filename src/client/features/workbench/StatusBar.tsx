@@ -2,15 +2,18 @@ import { CommandIcon, MoonIcon, SunIcon } from "lucide-react";
 import { Button } from "../../components/ui/button.tsx";
 import { Kbd } from "../../components/ui/kbd.tsx";
 import { useTheme } from "../../lib/theme.ts";
+import { ConnectionStatus } from "../connections/index.ts";
 
 export function StatusBar({
 	viewStatus,
-	connectionIdentity,
+	userId,
+	connectionId,
 	openPalette,
 	mobile,
 }: {
 	viewStatus?: string;
-	connectionIdentity?: string;
+	userId: string;
+	connectionId?: string;
 	openPalette: () => void;
 	mobile: boolean;
 }) {
@@ -21,8 +24,12 @@ export function StatusBar({
 			aria-label="Workbench status"
 			className="flex min-w-0 flex-wrap items-center gap-x-2 border-t bg-background px-2 text-ui-sm text-muted-foreground"
 		>
-			{connectionIdentity && (
-				<span className="truncate font-semibold">{connectionIdentity}</span>
+			{connectionId && (
+				<ConnectionStatus
+					key={JSON.stringify([userId, connectionId])}
+					userId={userId}
+					connectionId={connectionId}
+				/>
 			)}
 			<div className="mr-auto min-w-0" aria-live="polite">
 				{viewStatus}
