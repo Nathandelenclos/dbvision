@@ -10,6 +10,12 @@ Documentation: [dbvision.delenclosnathan.fr](https://dbvision.delenclosnathan.fr
 
 DBVision is self-hosted. Stable releases start at 1.0.0 and follow Semantic Versioning.
 
+## Try the public demo
+
+Open [the DBVision demo](https://demo.dbvision.delenclosnathan.fr). Sign in with email `demo@dbvision.delenclosnathan.fr` and password `dbvision-demo`.
+
+Browse a sample shop and run read-only SQL. The demo signs everyone out at the top of each hour (UTC). Sign-up, account changes, connection changes and tests, AI, MCP, and SQL history are unavailable.
+
 ## Install with Docker
 
 Pick a version from [GitHub Releases](https://github.com/Nathandelenclos/dbvision/releases). This example uses `1.0.0`. Verify the signature with Cosign v3 and read the digest with `jq`.

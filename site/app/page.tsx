@@ -138,11 +138,15 @@ export default function HomePage() {
           <div className="demo-panel">
             <FlaskConical size={28} aria-hidden="true" />
             <div>
-              <span className="demo-tag">Placeholder · Public demo</span>
-              <h2 id="demo-title">Public demo instance</h2>
+              <span className="demo-tag">Read-only SQL</span>
+              <h2 id="demo-title">Try DBVision</h2>
               <p>
-                A hosted read-only demo instance URL and demo credentials will be published here once the public demo
-                deployment is live.
+                <a href="https://demo.dbvision.delenclosnathan.fr">Open the public demo</a> and sign in with email{" "}
+                <code>demo@dbvision.delenclosnathan.fr</code> and password <code>dbvision-demo</code>.
+              </p>
+              <p>
+                The demo signs everyone out at the top of each hour (UTC). See the{" "}
+                <Link href="/docs/#try-the-public-demo">demo features and limits</Link>.
               </p>
             </div>
           </div>
