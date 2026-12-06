@@ -20,6 +20,7 @@ import {
 } from "../../lib/driver-request-error.ts";
 import { formatDuration, formatNumber } from "../../lib/format.ts";
 import { RequestError } from "../../lib/request-error.ts";
+import { sqlDraftKey } from "../../lib/workbench-storage.ts";
 import { ChartSuggestions } from "../charts/index.ts";
 import { connectionQuery } from "../connections/index.ts";
 import { AiSettingsRequired, useLlmConfigured } from "../llm/index.ts";
@@ -70,7 +71,7 @@ export function SqlEditorPage({
 	const editorPane = useRef<HTMLDivElement>(null);
 	const returnToEditor = useRef(false);
 	const running = useRef(false);
-	const draftKey = `dbvision.sql.draft.${JSON.stringify([userId, connectionId, tab])}`;
+	const draftKey = sqlDraftKey(userId, connectionId, tab);
 	const [statement, setStatement] = useState(() => {
 		try {
 			return sessionStorage.getItem(draftKey) ?? "";
