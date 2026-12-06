@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
 import { retryTransient } from "./features/auth/index.ts";
+import { CapabilitiesGate } from "./features/demo/index.ts";
 import { App, createAppRouter } from "./router.tsx";
 
 const root = document.getElementById("root");
@@ -15,6 +16,8 @@ const router = createAppRouter(queryClient);
 
 createRoot(root).render(
 	<StrictMode>
-		<App queryClient={queryClient} router={router} />
+		<CapabilitiesGate queryClient={queryClient}>
+			<App queryClient={queryClient} router={router} />
+		</CapabilitiesGate>
 	</StrictMode>,
 );

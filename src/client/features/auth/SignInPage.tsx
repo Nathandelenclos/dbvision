@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
+import { DemoBanner, useDemoMode } from "../demo/index.ts";
 import { AuthCard } from "./AuthCard.tsx";
 import { authClient, sessionQuery, signUpOpenQuery } from "./client.ts";
 import { safeRedirect } from "./redirect.ts";
@@ -10,6 +11,7 @@ export function SignInPage({ redirect }: { redirect: string | undefined }) {
 	const router = useRouter();
 	// A failed request leaves `data` undefined: the sign-up link stays hidden, sign-in keeps working.
 	const { data: signUpOpen = false } = useQuery(signUpOpenQuery);
+	const demo = useDemoMode();
 
 	async function signIn(credentials: Credentials) {
 		const { data, error } = await authClient.signIn.email(credentials);
@@ -31,6 +33,7 @@ export function SignInPage({ redirect }: { redirect: string | undefined }) {
 	return (
 		<AuthCard
 			title="Sign in to DBVision"
+			banner={demo ? <DemoBanner /> : undefined}
 			footer={<SignUpOffer open={signUpOpen} />}
 		>
 			<SignInForm onSignIn={signIn} />

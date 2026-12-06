@@ -1,12 +1,28 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { SignUpPage, signUpOpenQuery } from "../features/auth/index.ts";
+import {
+	capabilitiesQuery,
+	UnavailableInDemo,
+	useDemoMode,
+} from "../features/demo/index.ts";
 
 export const Route = createFileRoute("/signup")({
-	// Once sign-up is closed, the page does not exist for visitors.
 	beforeLoad: async ({ context }) => {
+		const capabilities = context.queryClient.getQueryData(
+			capabilitiesQuery.queryKey,
+		);
+		if (capabilities?.demoMode) return;
 		if (!(await context.queryClient.ensureQueryData(signUpOpenQuery))) {
 			throw redirect({ to: "/login" });
 		}
 	},
-	component: SignUpPage,
+	component: SignUp,
 });
+
+function SignUp() {
+	return useDemoMode() ? (
+		<UnavailableInDemo feature="sign-up" />
+	) : (
+		<SignUpPage />
+	);
+}

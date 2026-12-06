@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { DatabaseIcon } from "lucide-react";
 import { Skeleton } from "../../components/ui/skeleton.tsx";
+import { useDemoMode } from "../demo/index.ts";
 import { connectionsQuery } from "./api.ts";
 import { DataModeBadge } from "./DataModeBadge.tsx";
 import { describeConnection } from "./target.ts";
@@ -14,6 +15,7 @@ export function ConnectionStatus({
 	connectionId: string;
 }) {
 	const connections = useQuery(connectionsQuery(userId));
+	const demo = useDemoMode();
 	const connection = connections.data?.find(({ id }) => id === connectionId);
 	if (connections.isPending) return <Skeleton className="h-3 w-40" />;
 	if (!connection) return null;
@@ -26,7 +28,8 @@ export function ConnectionStatus({
 			<span className="min-w-0 truncate font-mono">
 				{describeConnection(connection)}
 			</span>
-			<DataModeBadge mode={connection.aiDataMode} />
+			{/* A demo has no AI, so what AI may see is moot. */}
+			{!demo && <DataModeBadge mode={connection.aiDataMode} />}
 		</div>
 	);
 }

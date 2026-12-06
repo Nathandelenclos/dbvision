@@ -23,6 +23,12 @@ import {
 } from "../../components/ui/sheet.tsx";
 import { TooltipProvider } from "../../components/ui/tooltip.tsx";
 import { useSignOut } from "../auth/index.ts";
+import {
+	DemoBanner,
+	demoRestrictionFor,
+	UnavailableInDemo,
+	useDemoMode,
+} from "../demo/index.ts";
 import { ActivityBar } from "./ActivityBar.tsx";
 import { CommandPalette } from "./CommandPalette.tsx";
 import { ExplorerPanel } from "./ExplorerPanel.tsx";
@@ -80,9 +86,13 @@ export function WorkbenchShell({
 		typeof window.matchMedia === "function";
 	const { connectionId } = useParams({ strict: false });
 	const { publicHref: href, pathname } = useLocation();
+	const demo = useDemoMode();
+	// A direct link to a page the demo turns off explains itself instead of failing.
+	const restricted = demo ? demoRestrictionFor(pathname) : undefined;
 	const active = useMemo(
-		() => (connectionId ? tabForUrl(connectionId, href) : undefined),
-		[connectionId, href],
+		() =>
+			connectionId && !restricted ? tabForUrl(connectionId, href) : undefined,
+		[connectionId, href, restricted],
 	);
 	const [title, setTitle] = useState<{ href: string; text?: string }>();
 	const [status, setStatus] = useState<{ href: string; text?: string }>();
@@ -254,7 +264,7 @@ export function WorkbenchShell({
 					</p>
 				)}
 				<WorkbenchViewContext value={view}>
-					<Outlet />
+					{restricted ? <UnavailableInDemo feature={restricted} /> : <Outlet />}
 				</WorkbenchViewContext>
 			</div>
 		</div>
@@ -278,6 +288,7 @@ export function WorkbenchShell({
 					>
 						Skip to content
 					</a>
+					{demo && <DemoBanner />}
 					<div className="flex min-h-0 flex-1">
 						{!mobile && activity}
 						{canResize ? (

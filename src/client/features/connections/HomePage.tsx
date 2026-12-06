@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { useRef } from "react";
 import { Button } from "../../components/ui/button.tsx";
+import { useDemoMode } from "../demo/index.ts";
 import { connectionsQuery } from "./api.ts";
 import { ConnectionFormPanel } from "./ConnectionFormPanel.tsx";
 import { ConnectionList } from "./ConnectionList.tsx";
@@ -12,7 +13,10 @@ import { SetupPanel } from "./SetupPanel.tsx";
 export function HomePage({ userId, email }: { userId: string; email: string }) {
 	const heading = useRef<HTMLHeadingElement>(null);
 	const connections = useQuery(connectionsQuery(userId));
-	const firstRun = connections.isSuccess && connections.data.length === 0;
+	const demo = useDemoMode();
+	// A demo never offers to add a connection: its one seeded connection is all there is.
+	const firstRun =
+		!demo && connections.isSuccess && connections.data.length === 0;
 
 	return (
 		<main className="mx-auto grid max-w-5xl gap-6 p-6">
@@ -60,12 +64,14 @@ export function HomePage({ userId, email }: { userId: string; email: string }) {
 							>
 								Your connections
 							</h2>
-							<Button asChild className="max-md:min-h-11">
-								<Link to="/connections/new">
-									<PlusIcon aria-hidden="true" />
-									New connection
-								</Link>
-							</Button>
+							{!demo && (
+								<Button asChild className="max-md:min-h-11">
+									<Link to="/connections/new">
+										<PlusIcon aria-hidden="true" />
+										New connection
+									</Link>
+								</Button>
+							)}
 						</div>
 						<ConnectionList userId={userId} pageHeading={heading} />
 					</section>

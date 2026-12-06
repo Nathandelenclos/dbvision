@@ -11,6 +11,7 @@ import {
 	DropdownMenuTrigger,
 } from "../../components/ui/dropdown-menu.tsx";
 import { Skeleton } from "../../components/ui/skeleton.tsx";
+import { useDemoMode } from "../demo/index.ts";
 import { connectionsQuery } from "./api.ts";
 
 /** Changes the open connection without going back to the list. */
@@ -22,6 +23,7 @@ export function ConnectionSwitcher({
 	connectionId: string;
 }) {
 	const connections = useQuery(connectionsQuery(userId));
+	const demo = useDemoMode();
 	if (connections.isPending) return <Skeleton className="h-7" />;
 	const list = connections.data ?? [];
 	const current = list.find(({ id }) => id === connectionId);
@@ -65,12 +67,14 @@ export function ConnectionSwitcher({
 				<DropdownMenuItem asChild className="max-md:min-h-11">
 					<Link to="/connections">All connections</Link>
 				</DropdownMenuItem>
-				<DropdownMenuItem asChild className="max-md:min-h-11">
-					<Link to="/connections/new">
-						<PlusIcon aria-hidden="true" />
-						New connection
-					</Link>
-				</DropdownMenuItem>
+				{!demo && (
+					<DropdownMenuItem asChild className="max-md:min-h-11">
+						<Link to="/connections/new">
+							<PlusIcon aria-hidden="true" />
+							New connection
+						</Link>
+					</DropdownMenuItem>
+				)}
 			</DropdownMenuContent>
 		</DropdownMenu>
 	);

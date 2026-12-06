@@ -5,6 +5,7 @@ import { Button } from "../../components/ui/button.tsx";
 import { EmptyState } from "../../components/ui/empty-state.tsx";
 import { formatNumber } from "../../lib/format.ts";
 import { connectionQuery } from "../connections/index.ts";
+import { useDemoMode } from "../demo/index.ts";
 import { structureError, structureQuery } from "./api.ts";
 
 const shortcuts = [
@@ -19,6 +20,7 @@ const shortcuts = [
 		label: "Open chat",
 		to: "/connections/$connectionId/chat",
 		Icon: MessageSquare,
+		needsAi: true,
 	},
 	{
 		name: "Diagram",
@@ -35,6 +37,7 @@ export function ConnectionWorkspace({
 	userId: string;
 	connectionId: string;
 }) {
+	const demo = useDemoMode();
 	const connection = useQuery(connectionQuery(userId, connectionId));
 	const structure = useQuery(structureQuery(userId, connectionId));
 	const name = connection.data?.name;
@@ -56,14 +59,21 @@ export function ConnectionWorkspace({
 					)}
 				</div>
 				<nav aria-label="Connection shortcuts" className="flex flex-wrap gap-2">
-					{shortcuts.map(({ name, label, to, Icon }) => (
-						<Button key={to} asChild variant="outline" className="h-11 md:h-7">
-							<Link to={to} params={{ connectionId }} aria-label={label}>
-								<Icon aria-hidden="true" />
-								{name}
-							</Link>
-						</Button>
-					))}
+					{shortcuts
+						.filter((shortcut) => !(demo && "needsAi" in shortcut))
+						.map(({ name, label, to, Icon }) => (
+							<Button
+								key={to}
+								asChild
+								variant="outline"
+								className="h-11 md:h-7"
+							>
+								<Link to={to} params={{ connectionId }} aria-label={label}>
+									<Icon aria-hidden="true" />
+									{name}
+								</Link>
+							</Button>
+						))}
 				</nav>
 			</header>
 			{structure.isPending && <p role="status">Loading catalog…</p>}
