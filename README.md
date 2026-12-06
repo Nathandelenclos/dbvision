@@ -8,14 +8,14 @@ Explore any database from your browser: schema, data and SQL. Let AI clients con
 
 Documentation: [dbvision.delenclosnathan.fr](https://dbvision.delenclosnathan.fr).
 
-Status: early development.
+DBVision is self-hosted. Stable releases start at 1.0.0 and follow Semantic Versioning.
 
 ## Install with Docker
 
-Pick a version from [GitHub Releases](https://github.com/Nathandelenclos/dbvision/releases). This example uses `0.1.0`. Verify the signature with Cosign v3 and read the digest with `jq`.
+Pick a version from [GitHub Releases](https://github.com/Nathandelenclos/dbvision/releases). This example uses `1.0.0`. Verify the signature with Cosign v3 and read the digest with `jq`.
 
 ```sh
-image=ghcr.io/nathandelenclos/dbvision:0.1.0
+image=ghcr.io/nathandelenclos/dbvision:1.0.0
 digest=
 verification=$(cosign verify "$image" \
   --certificate-identity https://github.com/Nathandelenclos/dbvision/.github/workflows/release.yml@refs/heads/main \

@@ -22,7 +22,7 @@ commit_parsers = [
 ]
 
 [bump]
-initial_tag = "0.1.0"
+initial_tag = "1.0.0"
 features_always_bump_minor = true
-# Breaking changes bump the minor version before 1.0.
-breaking_always_bump_major = false
+# The first release is 1.0.0; from there, a breaking change bumps the major version.
+breaking_always_bump_major = true
