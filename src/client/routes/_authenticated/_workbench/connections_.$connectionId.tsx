@@ -30,12 +30,16 @@ function Workspace() {
 		from: "/_authenticated/_workbench/connections_/$connectionId/diagram",
 		shouldThrow: false,
 	});
+	const chat = useMatch({
+		from: "/_authenticated/_workbench/connections_/$connectionId/chat",
+		shouldThrow: false,
+	});
 	if (edit) return <Outlet />;
 	return (
 		// One landmark for the overview and the child pages, so it survives navigation.
 		<main
 			className={
-				diagram
+				diagram || chat
 					? "flex h-full flex-col"
 					: `mx-auto max-w-screen-2xl p-3 md:p-6${table ? " flex h-full flex-col" : ""}`
 			}
@@ -47,7 +51,7 @@ function Workspace() {
 				/>
 			) : (
 				<>
-					{!table && !diagram && (
+					{!table && !diagram && !chat && (
 						<h1 className="mb-5 text-page-title font-semibold">
 							Connection workspace
 						</h1>

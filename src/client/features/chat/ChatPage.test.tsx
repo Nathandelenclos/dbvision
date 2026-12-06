@@ -9,12 +9,14 @@ import {
 	render,
 	screen,
 	waitFor,
+	within,
 } from "@testing-library/react";
 import { createUIMessageStreamResponse, type UIMessageChunk } from "ai";
 import { afterEach, expect, it, vi } from "vitest";
 import { createAppRouter } from "../../router.tsx";
 import { type Session, sessionQuery } from "../auth/index.ts";
 import * as rows from "../rows/index.ts";
+import { WorkbenchViewContext } from "../workbench/viewContext.ts";
 import { ChatPage } from "./ChatPage.tsx";
 
 const first = { id: "first", title: "First conversation" };
@@ -36,6 +38,19 @@ function streamedAnswer(id: string) {
 function visit(
 	configured = true,
 	storedTool = { name: "run_query", sql, rowCount: 2 },
+	{
+		mode = "schema",
+		denied = false,
+		...scope
+	}: {
+		mode?: "schema" | "samples" | "results";
+		denied?: boolean;
+		conversationId?: string;
+		onConversationChange?: (
+			id: string | undefined,
+			options: { replace: boolean },
+		) => void;
+	} = {},
 ) {
 	let conversations = [first, second, damaged];
 	const send = vi.fn<(request: RequestInit) => Response>();
@@ -44,9 +59,10 @@ function visit(
 		return new Response(null, { status: 204 });
 	});
 	const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+		if (url.endsWith("/reporting")) return Response.json({ aiDataMode: mode });
+		if (denied && !url.endsWith("/chat") && !url.endsWith("/reporting"))
+			return Response.json({ error: "unavailable-in-demo" }, { status: 403 });
 		if (url.endsWith("/llm-settings")) return Response.json({ configured });
-		if (url.endsWith("/reporting"))
-			return Response.json({ aiDataMode: "schema" });
 		if (url.endsWith("/chat") && init) return send(init);
 		if (url.endsWith("/conversations")) return Response.json(conversations);
 		if (url.endsWith("/conversations/first") && init?.method === "DELETE")
@@ -107,14 +123,31 @@ function visit(
 		initialEntries: ["/connections/reporting/chat"],
 	});
 	const router = createAppRouter(client, history);
-	render(
+	const setTitle = vi.fn();
+	const workbench = {
+		href: "/connections/reporting/chat",
+		setTitle,
+		setStatus: vi.fn(),
+	};
+	const page = (props: typeof scope) => (
 		<QueryClientProvider client={client}>
 			<RouterContextProvider router={router}>
-				<ChatPage userId="ada" connectionId="reporting" />
+				<WorkbenchViewContext value={workbench}>
+					<ChatPage userId="ada" connectionId="reporting" {...props} />
+				</WorkbenchViewContext>
 			</RouterContextProvider>
-		</QueryClientProvider>,
+		</QueryClientProvider>
 	);
-	return { send, remove, fetch, history };
+	const view = render(page(scope));
+	return {
+		setTitle,
+		send,
+		remove,
+		fetch,
+		history,
+		showConversation: (conversationId?: string) =>
+			view.rerender(page({ ...scope, conversationId })),
+	};
 }
 
 afterEach(() => {
@@ -208,8 +241,13 @@ async function showOrders() {
 	await writer.close();
 }
 
-it("shows live tabular output with its SQL and row count", async () => {
+it("shows live tabular output as a step that opens to its SQL and rows", async () => {
 	await showOrders();
+	const step = await screen.findByRole("button", { name: /Ran query/ });
+	expect(step.getAttribute("aria-expanded")).toBe("false");
+	expect(screen.queryByRole("grid")).toBeNull();
+	fireEvent.click(step);
+	expect(step.getAttribute("aria-expanded")).toBe("true");
 	await screen.findByRole("grid", { name: "Results" });
 	expect(screen.getByText(sql)).toBeDefined();
 	expect(screen.getByText("1 row")).toBeDefined();
@@ -220,6 +258,7 @@ it("keeps the composer available if the transcript cannot render a result", asyn
 		throw new Error("Grid render failed");
 	});
 	await showOrders();
+	fireEvent.click(await screen.findByRole("button", { name: /Ran query/ }));
 	const error = await screen.findByRole("alert");
 	expect(error.textContent).toBe(
 		"Could not display the conversation messages.",
@@ -275,21 +314,27 @@ it("deletes a conversation only after confirmation and returns focus to the comp
 	const { remove } = visit();
 	await open(first.title);
 	await screen.findByText("Saved first answer");
-	const confirm = vi
-		.spyOn(window, "confirm")
-		.mockReturnValueOnce(false)
-		.mockReturnValueOnce(true);
-	const button = screen.getByRole("button", { name: "Delete conversation" });
-	fireEvent.click(button);
+	fireEvent.click(screen.getByRole("button", { name: "Delete conversation" }));
+	const dialog = await screen.findByRole("alertdialog", {
+		name: `Delete “${first.title}”?`,
+	});
+	fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+	await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 	expect(remove).not.toHaveBeenCalled();
-	fireEvent.click(button);
+	fireEvent.click(screen.getByRole("button", { name: "Delete conversation" }));
+	fireEvent.click(
+		within(await screen.findByRole("alertdialog")).getByRole("button", {
+			name: "Delete",
+		}),
+	);
 	await waitFor(() =>
 		expect(screen.queryByRole("button", { name: first.title })).toBeNull(),
 	);
-	expect(confirm).toHaveBeenCalledTimes(2);
 	expect(remove).toHaveBeenCalledOnce();
 	expect(screen.queryByText("Saved first answer")).toBeNull();
-	expect(document.activeElement).toBe(await messageField());
+	await waitFor(async () =>
+		expect(document.activeElement).toBe(await messageField()),
+	);
 });
 
 it.each(["run_query", "render_chart"])(
@@ -310,7 +355,7 @@ it.each(["run_query", "render_chart"])(
 		};
 		const { history, fetch } = visit(true, part);
 		await open(first.title);
-		const rerun = await screen.findByRole("link", { name: "Rerun" });
+		const rerun = await screen.findByRole("link", { name: "Open in SQL tab" });
 		if (name === "render_chart")
 			expect(screen.getByText(chartSpec.title)).toBeDefined();
 		expect(rerun.getAttribute("href")).toBe("/connections/reporting/sql");
@@ -331,6 +376,7 @@ it("links to AI settings when a key is missing", async () => {
 	visit(false);
 	const settings = await screen.findByRole("link", { name: "Configure AI" });
 	expect(settings.getAttribute("href")).toBe("/settings/ai");
+	expect(screen.getByText("AI is not configured")).toBeDefined();
 	expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
 });
 
@@ -346,4 +392,158 @@ it.each([
 	expect((await screen.findByRole("alert")).textContent).toContain(error);
 	expect(field.value).toBe("Count orders");
 	expect(screen.queryByText("Count orders", { selector: "p" })).toBeNull();
+});
+
+it("says that Enter sends and ties the hint to the field", async () => {
+	visit();
+	const field = await messageField();
+	const hint = screen.getByText("Enter sends. Shift+Enter adds a line.");
+	expect(field.getAttribute("aria-describedby")).toBe(hint.id);
+});
+
+it.each([
+	["schema", "No row values.", 0],
+	["samples", "up to 20 rows per tool result", 20],
+	["results", "every row a query returns", 30],
+] as const)(
+	"explains what the assistant sees in %s mode",
+	async (mode, summary, sent) => {
+		visit(true, { name: "run_query", sql, rowCount: 30 }, { mode });
+		await open(first.title);
+		await screen.findByText("Saved first answer");
+		const context = screen.getByRole("complementary", { name: "Chat context" });
+		expect(within(context).getByText(new RegExp(summary))).toBeDefined();
+		expect(screen.getByText(/^AI sees:/)).toBeDefined();
+		const latest = within(context).getByRole("heading", {
+			name: "Latest answer",
+		}).parentElement as HTMLElement;
+		expect(within(latest).getByText("Ran query")).toBeDefined();
+		expect(within(latest).getByText("30 rows returned")).toBeDefined();
+		expect(within(latest).getByText("Failed")).toBeDefined();
+		expect(within(latest).getByText(String(sent))).toBeDefined();
+	},
+);
+
+it("lists no steps before the first answer", async () => {
+	visit();
+	await messageField();
+	expect(screen.getByText(/No steps yet/)).toBeDefined();
+	expect(screen.getByText(/Ask a question about this database/)).toBeDefined();
+});
+
+it("names a failed step in words and keeps its code as a detail", async () => {
+	visit();
+	await open(first.title);
+	await screen.findByText("Saved first answer");
+	expect(screen.getByText("The table was not found.")).toBeDefined();
+	expect(screen.getByText("table-not-found").tagName).toBe("CODE");
+});
+
+it("opens the conversation of the URL and follows it when it changes", async () => {
+	const { showConversation } = visit(true, undefined, {
+		conversationId: first.id,
+	});
+	await screen.findByText("Saved first answer");
+	expect(
+		screen
+			.getByRole("button", { name: first.title })
+			.getAttribute("aria-pressed"),
+	).toBe("true");
+	showConversation(second.id);
+	await screen.findByText("Saved second answer");
+	expect(screen.queryByText("Saved first answer")).toBeNull();
+	showConversation(undefined);
+	await waitFor(() =>
+		expect(screen.queryByText("Saved second answer")).toBeNull(),
+	);
+	expect(
+		screen.getByRole("heading", { name: "New conversation" }),
+	).toBeDefined();
+});
+
+it("reports the opened, new and created conversations to the URL", async () => {
+	const onConversationChange = vi.fn();
+	const { send } = visit(true, undefined, { onConversationChange });
+	await open(first.title);
+	expect(onConversationChange).toHaveBeenLastCalledWith(first.id, {
+		replace: false,
+	});
+	await open("New conversation");
+	expect(onConversationChange).toHaveBeenLastCalledWith(undefined, {
+		replace: false,
+	});
+	const { response } = streamedAnswer("created");
+	send.mockReturnValue(response);
+	const field = await messageField();
+	fireEvent.change(field, { target: { value: "Hello" } });
+	fireEvent.keyDown(field, { key: "Enter" });
+	await waitFor(() =>
+		expect(onConversationChange).toHaveBeenLastCalledWith("created", {
+			replace: true,
+		}),
+	);
+});
+
+it("titles the workbench tab with the open conversation", async () => {
+	const { setTitle } = visit(true, undefined, { conversationId: first.id });
+	await screen.findByText("Saved first answer");
+	await waitFor(() =>
+		expect(setTitle).toHaveBeenCalledWith({
+			href: "/connections/reporting/chat",
+			text: first.title,
+		}),
+	);
+});
+
+it("explains that AI is turned off when the server refuses the chat routes", async () => {
+	visit(true, undefined, { denied: true });
+	expect(
+		await screen.findByRole("heading", {
+			name: "AI is not available on this instance",
+		}),
+	).toBeDefined();
+	expect(screen.queryByRole("textbox")).toBeNull();
+	expect(screen.queryByRole("alert")).toBeNull();
+	expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+});
+
+it("keeps the draft and explains a refused message", async () => {
+	const { send } = visit();
+	send.mockReturnValue(
+		Response.json({ error: "unavailable-in-demo" }, { status: 403 }),
+	);
+	const field = await messageField();
+	fireEvent.change(field, { target: { value: "Count orders" } });
+	fireEvent.keyDown(field, { key: "Enter" });
+	expect((await screen.findByRole("alert")).textContent).toBe(
+		"AI is not available on this instance.",
+	);
+	expect(field.value).toBe("Count orders");
+	expect(field.readOnly).toBe(true);
+	expect(
+		screen.getByRole<HTMLButtonElement>("button", { name: "Send" }).disabled,
+	).toBe(true);
+});
+
+it("keeps the conversations and the context one tap away on a phone", async () => {
+	vi.stubGlobal("matchMedia", () => ({
+		matches: true,
+		addEventListener() {},
+		removeEventListener() {},
+	}));
+	visit();
+	await messageField();
+	expect(
+		screen.queryByRole("complementary", { name: "Chat context" }),
+	).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Conversations" }));
+	const dialog = await screen.findByRole("dialog", { name: "Conversations" });
+	expect(
+		within(dialog).getByRole("complementary", { name: "Chat context" }),
+	).toBeDefined();
+	fireEvent.click(
+		await within(dialog).findByRole("button", { name: second.title }),
+	);
+	await screen.findByText("Saved second answer");
+	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });

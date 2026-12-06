@@ -10,6 +10,10 @@ const conversations = chat.conversations;
 const conversation = conversations[":conversationId"];
 
 export type Conversation = InferResponseType<typeof conversation.$get, 200>;
+export type ConversationSummary = InferResponseType<
+	typeof conversations.$get,
+	200
+>[number];
 
 export function conversationsQuery(userId: string, connectionId: string) {
 	return queryOptions({
@@ -76,6 +80,7 @@ export async function deleteConversation(
 
 const refusedMessages: Partial<Record<number, string>> = {
 	400: "Invalid chat request. Enter a message of 8,000 characters or fewer.",
+	403: "AI is not available on this instance.",
 	404: "The connection or conversation could not be found.",
 	409: "Configure AI before sending a message.",
 	413: "Request body too large.",
