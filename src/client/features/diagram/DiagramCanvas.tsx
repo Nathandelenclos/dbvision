@@ -1,4 +1,5 @@
 import {
+	Background,
 	BaseEdge,
 	Controls,
 	type Edge,
@@ -15,6 +16,7 @@ import type { ElkEdgeSection } from "elkjs";
 import { useEffect, useState } from "react";
 import { useTheme } from "../../lib/theme.ts";
 import type { Diagram, DiagramTable } from "./api.ts";
+import { DiagramMessage } from "./DiagramMessage.tsx";
 import { headerHeight, makeDiagramGraph, rowHeight } from "./graph.ts";
 import { layoutDiagram } from "./layout.ts";
 import { TableLink } from "./TableLink.tsx";
@@ -27,7 +29,6 @@ function TableCard({
 	positionAbsoluteX,
 	positionAbsoluteY,
 	width = 0,
-	height = 0,
 }: NodeProps<TableNode>) {
 	const { getViewport, setCenter } = useReactFlow();
 	const { schema, name, columns, connectionId } = data;
@@ -39,63 +40,65 @@ function TableCard({
 				isConnectable={false}
 				className="opacity-0"
 			/>
-			<TableLink
-				connectionId={connectionId}
-				schema={schema}
-				table={name}
-				className="pointer-events-auto block rounded-md bg-card text-card-foreground shadow-sm ring-1 ring-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-				label={`${schema}.${name}`}
-				onFocus={({ currentTarget }) => {
-					const pane = currentTarget
-						.closest(".react-flow")
-						?.getBoundingClientRect();
-					const card = currentTarget.getBoundingClientRect();
-					if (
-						pane &&
-						(card.left >= pane.right ||
-							card.right <= pane.left ||
-							card.top >= pane.bottom ||
-							card.bottom <= pane.top)
-					) {
-						void setCenter(
-							positionAbsoluteX + width / 2,
-							positionAbsoluteY + height / 2,
-							{ zoom: getViewport().zoom },
-						);
-					}
-				}}
-			>
-				<span
-					className="flex items-center truncate rounded-t-md border-b bg-muted px-3 text-sm font-semibold"
-					style={{ height: headerHeight }}
+			<div className="pointer-events-auto overflow-hidden rounded-md border border-input bg-card text-card-foreground">
+				<TableLink
+					connectionId={connectionId}
+					schema={schema}
+					table={name}
+					className="flex h-8 items-center border-b bg-accent px-3 font-semibold text-ui-sm hover:bg-selection focus-visible:-outline-offset-2"
+					label={`${schema}.${name}`}
+					onFocus={({ currentTarget }) => {
+						const pane = currentTarget
+							.closest(".react-flow")
+							?.getBoundingClientRect();
+						const card = currentTarget.getBoundingClientRect();
+						if (
+							pane &&
+							(card.left >= pane.right ||
+								card.right <= pane.left ||
+								card.top >= pane.bottom ||
+								card.bottom <= pane.top)
+						) {
+							void setCenter(
+								positionAbsoluteX + width / 2,
+								positionAbsoluteY + headerHeight / 2,
+								{ zoom: getViewport().zoom },
+							);
+						}
+					}}
 				>
 					<span className="truncate" title={`${schema}.${name}`}>
 						{schema}.{name}
 					</span>
-				</span>
-				{columns.map(({ name, type, primaryKey }) => (
-					<span
-						key={name}
-						className="flex items-center gap-2 px-3 text-xs"
-						style={{ height: rowHeight }}
-					>
-						<span className="min-w-0 flex-1 truncate font-mono" title={name}>
-							{name}
-						</span>
-						<span
-							className="max-w-20 truncate text-muted-foreground"
-							title={type}
+				</TableLink>
+				<ul aria-label={`Columns of ${schema}.${name}`}>
+					{columns.map(({ name, type, primaryKey }) => (
+						<li
+							key={name}
+							className="flex items-center gap-2 px-3 text-ui-xs"
+							style={{ height: rowHeight }}
 						>
-							{type}
-						</span>
-						{primaryKey && (
-							<abbr title="Primary key" className="font-semibold">
-								PK
-							</abbr>
-						)}
-					</span>
-				))}
-			</TableLink>
+							<span className="min-w-0 flex-1 truncate font-mono" title={name}>
+								{name}
+							</span>
+							<span
+								className="min-w-0 truncate font-mono text-muted-foreground"
+								title={type}
+							>
+								{type}
+							</span>
+							{primaryKey && (
+								<abbr
+									title="Primary key"
+									className="w-5 shrink-0 font-semibold no-underline"
+								>
+									PK
+								</abbr>
+							)}
+						</li>
+					))}
+				</ul>
+			</div>
 			<Handle
 				type="source"
 				position={Position.Right}
@@ -113,7 +116,7 @@ function RelationPath({ id, data, markerEnd }: EdgeProps<RelationEdge>) {
 			id={id}
 			path={data.path}
 			markerEnd={markerEnd}
-			style={{ stroke: "currentColor", strokeWidth: 1.5 }}
+			style={{ stroke: "currentColor", strokeWidth: 1.25 }}
 		/>
 	);
 }
@@ -123,6 +126,25 @@ function pathFor({ startPoint, bendPoints = [], endPoint }: ElkEdgeSection) {
 		.map(({ x, y }, index) => `${index === 0 ? "M" : "L"} ${x} ${y}`)
 		.join(" ");
 }
+
+// React Flow reads these variables before its built-in light and dark values,
+// so the canvas follows the Console tokens in both themes.
+const flowTokens = [
+	"[--xy-background-color:var(--muted)]",
+	"[--xy-background-pattern-color:var(--border)]",
+	"[--xy-controls-button-background-color:var(--card)]",
+	"[--xy-controls-button-background-color-hover:var(--accent)]",
+	"[--xy-controls-button-color:var(--foreground)]",
+	"[--xy-controls-button-color-hover:var(--foreground)]",
+	"[--xy-controls-button-border-color:var(--input)]",
+	"[--xy-controls-box-shadow:none]",
+	"[--xy-attribution-background-color:var(--card)]",
+	// React Flow's unlayered CSS otherwise takes precedence over these utilities.
+	"[&_.react-flow__controls-button]:size-11! md:[&_.react-flow__controls-button]:size-7!",
+	"[&_.react-flow__attribution]:text-ui-xs! [&_.react-flow__attribution_a]:text-muted-foreground!",
+	"[&_.react-flow__attribution_a]:inline-flex [&_.react-flow__attribution_a]:min-h-11 [&_.react-flow__attribution_a]:items-center md:[&_.react-flow__attribution_a]:min-h-6",
+	"[&_button:focus-visible]:-outline-offset-2",
+].join(" ");
 
 const nodeTypes = { table: TableCard };
 const edgeTypes = { relation: RelationPath };
@@ -210,17 +232,21 @@ export function DiagramCanvas({
 	}, [diagram, connectionId]);
 
 	if (!layout || layout.diagram !== diagram)
-		return <p role="status">Arranging tables…</p>;
+		return <DiagramMessage kind="loading">Arranging tables…</DiagramMessage>;
 	if ("error" in layout)
 		return (
-			<p role="alert">
-				Could not arrange the diagram. The relations list is available below.
-			</p>
+			<DiagramMessage kind="error">
+				Could not arrange the diagram. The relations list is still available in
+				the side panel.
+			</DiagramMessage>
 		);
 
 	return (
-		<div className="h-[min(65dvh,48rem)] min-h-80 overflow-hidden rounded-lg border bg-muted/40 text-muted-foreground [&_.react-flow__controls-button:focus-visible]:outline-2 [&_.react-flow__controls-button:focus-visible]:outline-ring">
+		<div
+			className={`relative min-h-0 flex-1 text-muted-foreground ${flowTokens}`}
+		>
 			<ReactFlow
+				className="absolute! inset-0"
 				aria-label="Relationship diagram"
 				colorMode={theme}
 				nodes={layout.nodes}
@@ -238,6 +264,7 @@ export function DiagramCanvas({
 				panOnDrag
 				zoomOnScroll
 			>
+				<Background gap={16} size={1} />
 				<Controls showInteractive={false} />
 			</ReactFlow>
 		</div>

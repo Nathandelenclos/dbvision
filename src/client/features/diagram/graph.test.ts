@@ -1,7 +1,7 @@
 import ELK from "elkjs/lib/elk.bundled.js";
 import { expect, it } from "vitest";
 import type { DiagramTable } from "./api.ts";
-import { makeDiagramGraph } from "./graph.ts";
+import { makeDiagramGraph, tableWidth } from "./graph.ts";
 
 it("routes a self reference and ordered cross-schema column pairs to their actual ports", async () => {
 	const table: DiagramTable = {
@@ -57,4 +57,30 @@ it("routes a self reference and ordered cross-schema column pairs to their actua
 	expect(result.edges?.[2]?.sections?.[0]?.bendPoints?.length).toBeGreaterThan(
 		1,
 	);
+});
+
+it("sizes a node to its longest column and type within bounds", () => {
+	const narrow: DiagramTable = {
+		schema: "a",
+		name: "t",
+		kind: "base table",
+		columns: [{ name: "id", type: "integer", primaryKey: true }],
+	};
+	expect(tableWidth(narrow)).toBe(240);
+	const wide = {
+		...narrow,
+		columns: [
+			{
+				name: "customer_reference",
+				type: "character varying(255)",
+				primaryKey: false,
+			},
+		],
+	};
+	expect(tableWidth(wide)).toBeGreaterThan(240);
+	const huge = {
+		...narrow,
+		columns: [{ name: "x".repeat(200), type: "text", primaryKey: false }],
+	};
+	expect(tableWidth(huge)).toBe(480);
 });
