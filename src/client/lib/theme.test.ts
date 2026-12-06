@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { useTheme } from "./theme.ts";
@@ -77,8 +79,22 @@ test("reacts to a preference changed in another tab and ignores invalid values",
 	expect(result.current.theme).toBe("dark");
 });
 
-import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
+test("keeps working when storage is unavailable", () => {
+	vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+		throw new DOMException("denied", "SecurityError");
+	});
+	vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+		throw new DOMException("denied", "SecurityError");
+	});
+	const { result } = renderHook(useTheme);
+	expect(result.current).toMatchObject({
+		preference: "system",
+		theme: "light",
+	});
+	act(() => result.current.setPreference("dark"));
+	expect(result.current).toMatchObject({ preference: "dark", theme: "dark" });
+	act(() => result.current.setPreference("system"));
+});
 
 test.each([
 	{ saved: null, systemDark: true, isDark: true },

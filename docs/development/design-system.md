@@ -36,6 +36,8 @@ input variants for the empty, disabled, focus and error states.
 
 The system theme is the default. `useTheme` reads and writes the
 `dbvision.theme` preference. The bootstrap in `index.html` applies that same
-preference before CSS loads. Keep their resolution rules in sync.
+preference before CSS loads. Keep their resolution rules in sync. The bootstrap
+is an inline script: if a Content-Security-Policy ever restricts `script-src`,
+allow it with a hash or a nonce.
 Use `formatDateTime` for timestamps shown to users. It renders browser-local
 time as `YYYY-MM-DD HH:mm:ss`. Keep the original value in the `time` element.
