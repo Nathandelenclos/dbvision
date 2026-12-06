@@ -565,6 +565,15 @@ describe("OAuth for MCP clients", () => {
 	});
 
 	it("revokes the token family when a rotated refresh token is reused after the replay window", async () => {
+		// The replay response recalculates the lifetime in whole seconds.
+		vi.useFakeTimers({
+			toFake: ["Date"],
+			now: Math.floor(Date.now() / 1000) * 1000,
+		});
+		onTestFinished(() => {
+			vi.useRealTimers();
+		});
+
 		const app = startApp({ publicUrl });
 		const clientId = await registerClient(app);
 		const cookie = cookieFrom(await signUp(app, credentials("ada")));
@@ -589,10 +598,7 @@ describe("OAuth for MCP clients", () => {
 		const retry = await exchangeToken(app, old);
 		expect(retry.refresh_token).toBe(rotated.refresh_token);
 
-		vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 31_000 });
-		onTestFinished(() => {
-			vi.useRealTimers();
-		});
+		vi.setSystemTime(Date.now() + 31_000);
 		const reuse = await token(app, old);
 		expect(reuse.status).toBe(400);
 		expect(await reuse.json()).toMatchObject({ error: "invalid_grant" });
@@ -604,15 +610,20 @@ describe("OAuth for MCP clients", () => {
 	});
 
 	it("replaces the signing key after 90 days and still publishes the old one", async () => {
+		vi.useFakeTimers({
+			toFake: ["Date"],
+			now: Math.floor(Date.now() / 1000) * 1000,
+		});
+		onTestFinished(() => {
+			vi.useRealTimers();
+		});
+
 		const app = startApp({ publicUrl });
 		const user = credentials("ada");
 		const cookie = cookieFrom(await signUp(app, user));
 		const first = await issueTokens(app, await registerClient(app), cookie);
 
-		vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 91 * 86_400_000 });
-		onTestFinished(() => {
-			vi.useRealTimers();
-		});
+		vi.setSystemTime(Date.now() + 91 * 86_400_000);
 		const second = await issueTokens(
 			app,
 			await registerClient(app),
