@@ -1376,17 +1376,18 @@ describe("sign-in page", () => {
 });
 
 describe("sign-out", () => {
-	it("forgets the user's open tabs and returns to sign-in", async () => {
+	it("forgets only the signing-out user's tabs if the cached session changes", async () => {
 		const mine = tabStorageKey("ada", "reporting");
 		const theirs = tabStorageKey("grace", "reporting");
 		localStorage.setItem(mine, "[]");
 		localStorage.setItem(theirs, "[]");
 		onTestFinished(() => localStorage.clear());
+		const signOutResponse = Promise.withResolvers<Response>();
 		fetchMock.mockImplementation(async (input: RequestInfo | URL) =>
 			(input instanceof Request ? input.url : String(input)).includes(
 				"sign-out",
 			)
-				? Response.json({ success: true })
+				? signOutResponse.promise
 				: Response.json(null),
 		);
 		const router = visit("/", { session: ada, connections: [reporting] });
@@ -1395,6 +1396,11 @@ describe("sign-out", () => {
 			key: "Enter",
 		});
 		fireEvent.click(await screen.findByRole("menuitem", { name: "Sign out" }));
+		router.options.context.queryClient.setQueryData(sessionQuery.queryKey, {
+			...ada,
+			user: { ...ada.user, id: "grace" },
+		} as Session);
+		signOutResponse.resolve(Response.json({ success: true }));
 
 		await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
 		expect(localStorage.getItem(mine)).toBeNull();

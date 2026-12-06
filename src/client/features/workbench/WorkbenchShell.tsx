@@ -84,7 +84,7 @@ export function WorkbenchShell({
 	const [drawerRoute, setDrawerRoute] = useState<string>();
 	const [collapsed, setCollapsed] = useState(false);
 	const [paletteOpen, setPaletteOpen] = useState(false);
-	const { signOut, problem } = useSignOut();
+	const { signOut, problem } = useSignOut(userId);
 	const panel = usePanelRef();
 	const { defaultLayout, onLayoutChanged } = useDefaultLayout({
 		id: "dbvision.layout.shell",
