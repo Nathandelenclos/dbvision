@@ -81,6 +81,7 @@ function visit() {
 function server(
 	diagram: (url: string) => Response | Promise<Response>,
 	count = 1,
+	single = false,
 ) {
 	fetchMock.mockImplementation(async (url: string) => {
 		if (url.endsWith("/structure")) {
@@ -93,8 +94,12 @@ function server(
 							kind: table.kind,
 						})),
 					},
-					{ name: target.schema, tables: [target] },
-					{ name: "empty", tables: [] },
+					...(single
+						? []
+						: [
+								{ name: target.schema, tables: [target] },
+								{ name: "empty", tables: [] },
+							]),
 				],
 			});
 		}
@@ -136,7 +141,14 @@ it("lays out composite, self and cross-schema foreign keys and links a table to 
 	const nodeLink = await canvas.findByRole("link", {
 		name: /sales\.items\/2026/,
 	});
-	expect(within(nodeLink).getByText("<b>parent</b>").tagName).not.toBe("B");
+	// Only the node header is the link; the columns are a list beside it.
+	expect(nodeLink.textContent).toBe("sales.items/2026");
+	const columns = canvas.getByRole("list", {
+		name: "Columns of sales.items/2026",
+	});
+	expect(within(columns).getByText("<b>parent</b>").tagName).not.toBe("B");
+	expect(within(columns).getAllByText("integer")).toHaveLength(2);
+	expect(within(columns).getByTitle("Primary key").textContent).toBe("PK");
 	expect(canvas.getByRole("button", { name: /zoom in/i })).toBeDefined();
 	expect(canvas.getAllByLabelText("Foreign key")).toHaveLength(3);
 
@@ -157,11 +169,15 @@ it("lays out composite, self and cross-schema foreign keys and links a table to 
 		[0, 0],
 	]);
 
-	fireEvent.click(main.getByText("Foreign key relations"));
-	expect(main.getByText(/owner_fk/).textContent).toContain(
-		"account data.items/2026",
+	const relationsPanel = within(
+		main.getByRole("complementary", { name: "Diagram details" }),
 	);
-	expect(main.getByText(/parent_fk/).textContent).toContain("sales.items/2026");
+	expect(
+		relationsPanel.getByText("owner_fk").closest("li")?.textContent,
+	).toContain("account data.items/2026");
+	expect(
+		relationsPanel.getByText("parent_fk").closest("li")?.textContent,
+	).toContain("sales.items/2026");
 	nodeLink.focus();
 	expect(document.activeElement).toBe(nodeLink);
 	fireEvent.click(nodeLink);
@@ -227,8 +243,7 @@ it("keeps the relation list available when layout fails", async () => {
 		"Could not arrange the diagram.",
 	);
 	expect(main.queryByText("worker detail")).toBeNull();
-	fireEvent.click(main.getByText("Foreign key relations"));
-	expect(main.getByText(/owner_fk/)).toBeDefined();
+	expect(main.getByText("owner_fk")).toBeDefined();
 });
 
 it("cancels the pending layout when the filter changes and when the page unmounts", async () => {
@@ -253,4 +268,81 @@ it("cancels the pending layout when the filter changes and when the page unmount
 
 	cleanup();
 	expect(second?.aborted).toBe(true);
+});
+
+it("lists every table and relation in the side panel and toggles it", async () => {
+	server(() => Response.json({ tables: [table, target], relations }));
+	vi.mocked(layoutDiagram).mockReturnValue(new Promise(() => {}));
+	visit();
+	const main = await openDiagram();
+	const panel = within(
+		await main.findByRole("complementary", { name: "Diagram details" }),
+	);
+	expect(
+		panel.getByRole("heading", { name: "Foreign key relations (2)" }),
+	).toBeDefined();
+	expect(panel.getByRole("heading", { name: "Tables (2)" })).toBeDefined();
+	const tables = within(
+		panel.getByRole("heading", { name: "Tables (2)" })
+			.parentElement as HTMLElement,
+	);
+	expect(tables.getAllByRole("link").map((link) => link.textContent)).toEqual([
+		"sales.items/2026",
+		"account data.items/2026",
+	]);
+	expect(main.getByText("2 tables · 2 relations")).toBeDefined();
+
+	const toggle = main.getByRole("button", { name: "Relations" });
+	expect(toggle.getAttribute("aria-expanded")).toBe("true");
+	fireEvent.click(toggle);
+	expect(toggle.getAttribute("aria-expanded")).toBe("false");
+	expect(
+		main.queryByRole("complementary", { name: "Diagram details" }),
+	).toBeNull();
+	fireEvent.click(toggle);
+	expect(
+		main.getByRole("complementary", { name: "Diagram details" }),
+	).toBeDefined();
+});
+
+it("follows the dark theme on the canvas", async () => {
+	localStorage.setItem("dbvision.theme", "dark");
+	try {
+		server(() => Response.json({ tables: [table, target], relations }));
+		vi.mocked(layoutDiagram).mockImplementation(async (graph) => ({
+			...graph,
+			children: graph.children?.map((node) => ({ ...node, x: 0, y: 0 })),
+			edges: [],
+		}));
+		visit();
+		const main = await openDiagram();
+		const canvas = await main.findByRole("application", {
+			name: "Relationship diagram",
+		});
+		expect(canvas.classList.contains("dark")).toBe(true);
+	} finally {
+		localStorage.removeItem("dbvision.theme");
+	}
+});
+
+it("hides the schema filter when there is a single schema", async () => {
+	server(() => Response.json({ tables: [table], relations: [] }), 1, true);
+	vi.mocked(layoutDiagram).mockReturnValue(new Promise(() => {}));
+	visit();
+	const main = await openDiagram();
+	await main.findByText("Arranging tables…");
+	expect(main.queryByRole("combobox", { name: "Schema" })).toBeNull();
+});
+
+it("keeps the filter for an unknown schema so the user can leave it", async () => {
+	server(() => Response.json({ tables: [], relations: [] }), 1, true);
+	const router = visit();
+	await router.navigate({
+		to: "/connections/$connectionId/diagram",
+		params: { connectionId: "reporting" },
+		search: { schema: "gone" },
+	});
+	const main = within(await screen.findByRole("main"));
+	expect(await main.findByText(/Schema not found/)).toBeDefined();
+	expect(main.getByRole("combobox", { name: "Schema" })).toBeDefined();
 });

@@ -2,14 +2,16 @@ import "@xyflow/react/dist/style.css";
 
 import { useQuery } from "@tanstack/react-query";
 import { CatchBoundary } from "@tanstack/react-router";
-import { useId } from "react";
+import { PanelRight } from "lucide-react";
+import { useId, useState } from "react";
 import { Button } from "../../components/ui/button.tsx";
 import { Label } from "../../components/ui/label.tsx";
 import { driverErrorLabel } from "../../lib/driver-request-error.ts";
 import { structureQuery } from "../structure/index.ts";
-import { type Diagram, diagramQuery } from "./api.ts";
+import { diagramQuery } from "./api.ts";
 import { DiagramCanvas } from "./DiagramCanvas.tsx";
-import { TableLink } from "./TableLink.tsx";
+import { DiagramMessage } from "./DiagramMessage.tsx";
+import { DiagramPanel } from "./DiagramPanel.tsx";
 
 const tableLimit = 100;
 
@@ -25,6 +27,11 @@ export function DiagramPage({
 	onSchemaChange: (schema: string | undefined) => void;
 }) {
 	const selectId = useId();
+	const panelId = useId();
+	// Open by default only where it leaves the canvas wide enough to read.
+	const [panelOpen, setPanelOpen] = useState(
+		() => window.matchMedia?.("(width >= 96rem)").matches ?? true,
+	);
 	const structure = useQuery(structureQuery(userId, connectionId));
 	const schemas = structure.data?.schemas ?? [];
 	const selected = schemas.find(({ name }) => name === schema);
@@ -37,135 +44,148 @@ export function DiagramPage({
 		enabled: structure.isSuccess && count !== undefined && count <= tableLimit,
 	});
 
+	const showPanel = panelOpen && diagram.data !== undefined;
+	const filterVisible =
+		schemas.length > 1 || (schema !== undefined && !selected);
+
 	return (
-		<section className="grid gap-4">
-			<h2 className="text-xl font-semibold">Diagram</h2>
-			<div className="flex flex-wrap items-center gap-2">
-				<Label htmlFor={selectId}>Schema</Label>
-				<select
-					id={selectId}
-					className="max-w-full rounded-md border bg-background px-2 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-					value={schema === undefined ? "" : JSON.stringify(schema)}
-					disabled={!structure.isSuccess}
-					onChange={(event) => {
-						const value = event.currentTarget.value;
-						onSchemaChange(
-							schemas.find(({ name }) => JSON.stringify(name) === value)?.name,
-						);
-					}}
-				>
-					<option value="">All schemas</option>
-					{schema !== undefined && !selected && (
-						<option value={JSON.stringify(schema)} disabled>
-							{schema}
-						</option>
-					)}
-					{schemas.map(({ name }) => (
-						<option key={name} value={JSON.stringify(name)}>
-							{name}
-						</option>
-					))}
-				</select>
+		<section
+			aria-label="Diagram"
+			className="flex h-full min-h-96 flex-col bg-card"
+		>
+			<div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-3 py-1.5">
+				<h1 className="text-view-title font-semibold">Diagram</h1>
+				{filterVisible && (
+					<div className="flex items-center gap-2">
+						<Label htmlFor={selectId} className="text-ui">
+							Schema
+						</Label>
+						<select
+							id={selectId}
+							className="h-7 max-w-full rounded-md border border-input bg-card px-2 text-ui max-md:h-11"
+							value={schema === undefined ? "" : JSON.stringify(schema)}
+							disabled={!structure.isSuccess}
+							onChange={(event) => {
+								const value = event.currentTarget.value;
+								onSchemaChange(
+									schemas.find(({ name }) => JSON.stringify(name) === value)
+										?.name,
+								);
+							}}
+						>
+							<option value="">All schemas</option>
+							{schema !== undefined && !selected && (
+								<option value={JSON.stringify(schema)} disabled>
+									{schema}
+								</option>
+							)}
+							{schemas.map(({ name }) => (
+								<option key={name} value={JSON.stringify(name)}>
+									{name}
+								</option>
+							))}
+						</select>
+					</div>
+				)}
+				{diagram.data && (
+					<>
+						<p className="text-ui-sm text-muted-foreground">
+							{plural(diagram.data.tables.length, "table")} ·{" "}
+							{plural(diagram.data.relations.length, "relation")}
+						</p>
+						<Button
+							type="button"
+							variant="outline"
+							className="ml-auto max-md:h-11"
+							aria-expanded={showPanel}
+							aria-controls={panelId}
+							onClick={() => setPanelOpen((open) => !open)}
+						>
+							<PanelRight aria-hidden />
+							Relations
+						</Button>
+					</>
+				)}
 			</div>
-			{structure.isPending ? (
-				<p role="status">Loading schemas…</p>
-			) : structure.isError ? (
-				<div>
-					<p role="alert">
-						{driverErrorLabel(structure.error, "Could not load schemas.")}
-					</p>
-					<Button
-						type="button"
-						variant="outline"
-						onClick={() => void structure.refetch()}
-					>
-						Retry
-					</Button>
+			<div className="flex min-h-0 flex-1 flex-col md:flex-row">
+				<div className="flex min-h-0 min-w-0 flex-1 flex-col bg-muted">
+					{structure.isPending ? (
+						<DiagramMessage kind="loading">Loading schemas…</DiagramMessage>
+					) : structure.isError ? (
+						<DiagramMessage
+							kind="error"
+							action={
+								<Button
+									type="button"
+									variant="outline"
+									onClick={() => void structure.refetch()}
+								>
+									Retry
+								</Button>
+							}
+						>
+							{driverErrorLabel(structure.error, "Could not load schemas.")}
+						</DiagramMessage>
+					) : count === undefined ? (
+						<DiagramMessage kind="empty">
+							Schema not found. Choose another schema or refresh the structure.
+						</DiagramMessage>
+					) : count > tableLimit ||
+						(diagram.data?.tables.length ?? 0) > tableLimit ? (
+						<DiagramMessage kind="empty">
+							The diagram supports at most {tableLimit} tables. Choose a schema
+							with fewer tables.
+						</DiagramMessage>
+					) : diagram.isPending ? (
+						<DiagramMessage kind="loading">Loading diagram…</DiagramMessage>
+					) : diagram.isError ? (
+						<DiagramMessage
+							kind="error"
+							action={
+								<Button
+									type="button"
+									variant="outline"
+									onClick={() => void diagram.refetch()}
+								>
+									Retry
+								</Button>
+							}
+						>
+							{driverErrorLabel(diagram.error, "Could not load diagram.")}
+						</DiagramMessage>
+					) : diagram.data.tables.length === 0 ? (
+						<DiagramMessage kind="empty">No tables found.</DiagramMessage>
+					) : (
+						<CatchBoundary
+							getResetKey={() =>
+								JSON.stringify([connectionId, schema, diagram.dataUpdatedAt])
+							}
+							errorComponent={() => (
+								<DiagramMessage kind="error">
+									Could not display the diagram. The relations list is available
+									in the side panel.
+								</DiagramMessage>
+							)}
+						>
+							<DiagramCanvas
+								diagram={diagram.data}
+								connectionId={connectionId}
+							/>
+						</CatchBoundary>
+					)}
 				</div>
-			) : count === undefined ? (
-				<p role="status">
-					Schema not found. Choose another schema or refresh the structure.
-				</p>
-			) : count > tableLimit ||
-				(diagram.data?.tables.length ?? 0) > tableLimit ? (
-				<p role="status">
-					The diagram supports at most {tableLimit} tables. Choose a schema with
-					fewer tables.
-				</p>
-			) : diagram.isPending ? (
-				<p role="status">Loading diagram…</p>
-			) : diagram.isError ? (
-				<div>
-					<p role="alert">
-						{driverErrorLabel(diagram.error, "Could not load diagram.")}
-					</p>
-					<Button
-						type="button"
-						variant="outline"
-						onClick={() => void diagram.refetch()}
-					>
-						Retry
-					</Button>
-				</div>
-			) : diagram.data.tables.length === 0 ? (
-				<p role="status">No tables found.</p>
-			) : (
-				<>
-					<CatchBoundary
-						getResetKey={() =>
-							JSON.stringify([connectionId, schema, diagram.dataUpdatedAt])
-						}
-						errorComponent={() => (
-							<p role="alert">
-								Could not display the diagram. The relations list is available
-								below.
-							</p>
-						)}
-					>
-						<DiagramCanvas diagram={diagram.data} connectionId={connectionId} />
-					</CatchBoundary>
-					<DiagramList diagram={diagram.data} connectionId={connectionId} />
-				</>
-			)}
+				{showPanel && diagram.data.tables.length > 0 && (
+					<DiagramPanel
+						id={panelId}
+						diagram={diagram.data}
+						connectionId={connectionId}
+					/>
+				)}
+			</div>
 		</section>
 	);
 }
 
-function DiagramList({
-	diagram,
-	connectionId,
-}: {
-	diagram: Diagram;
-	connectionId: string;
-}) {
-	return (
-		<details className="rounded-md border p-3 text-sm wrap-anywhere">
-			<summary className="cursor-pointer rounded-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-				Foreign key relations
-			</summary>
-			{diagram.relations.length ? (
-				<ul className="mt-2 list-disc space-y-1 pl-5">
-					{diagram.relations.map(({ name, from, to }, index) => (
-						<li key={JSON.stringify([name, from, to, index])}>
-							{name}:{" "}
-							<TableLink
-								connectionId={connectionId}
-								schema={from.schema}
-								table={from.table}
-							/>{" "}
-							({from.columns.join(", ")}){" → "}
-							<TableLink
-								connectionId={connectionId}
-								schema={to.schema}
-								table={to.table}
-							/>{" "}
-							({to.columns.join(", ")})
-						</li>
-					))}
-				</ul>
-			) : (
-				<p className="mt-2">No foreign keys found.</p>
-			)}
-		</details>
-	);
+function plural(count: number, noun: string) {
+	return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
