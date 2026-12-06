@@ -1,10 +1,12 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
+import { TableIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import type {
 	Filter,
 	Table,
 } from "../../../server/target-databases/domain/port.ts";
 import { Button } from "../../components/ui/button.tsx";
+import { EmptyState } from "../../components/ui/empty-state.tsx";
 import {
 	ResizableHandle,
 	ResizablePanel,
@@ -113,56 +115,82 @@ export function TableData({
 		!phone &&
 		typeof ResizeObserver !== "undefined" &&
 		typeof window.matchMedia === "function";
-	const grid = gridColumns.current && (
-		<ResultGrid
-			key={JSON.stringify(filters)}
-			fill
-			columns={gridColumns.current.map((column) => ({
-				...column,
-				primaryKey: detail.primaryKey.includes(column.name),
-				foreignKey: detail.foreignKeys.some(({ columns }) =>
-					columns.includes(column.name),
-				),
-			}))}
-			rows={rows}
-			sort={sort}
-			onSortChange={(next) => {
-				setSelected(undefined);
-				onSearchChange({ ...search, sort: next });
-			}}
-			onEndReached={loadMore}
-			onCellSelect={(cell, activate) => {
-				if (activate || selection) setSelected({ cell, scope: queryScope });
-			}}
-			onFilterColumn={
-				filters.length >= maxQueryEntries
-					? undefined
-					: (column) => {
-							setEditor({ filter: { column, operator: "eq", value: "" } });
-						}
+	const empty = columns !== undefined && rows.length === 0;
+	const grid = empty ? (
+		<EmptyState
+			role="status"
+			icon={TableIcon}
+			title="No rows found."
+			description={
+				filters.length > 0
+					? "No row matches the current filters."
+					: "This table has no rows yet."
 			}
-			renderReference={(row, column, value) => {
-				for (const key of detail.foreignKeys) {
-					if (!key.columns.includes(column)) continue;
-					const filters = foreignKeyFilters(
-						key,
-						gridColumns.current ?? [],
-						row,
-					);
-					if (filters)
-						return (
-							<ForeignKeyLink
-								grid
-								connectionId={target.connectionId}
-								reference={key.references}
-								filters={filters}
-							>
-								{value}
-							</ForeignKeyLink>
-						);
-				}
-			}}
+			action={
+				filters.length > 0 && (
+					<Button
+						type="button"
+						variant="outline"
+						className="min-h-11 md:min-h-7"
+						onClick={() => applyFilters([])}
+					>
+						Clear filters
+					</Button>
+				)
+			}
 		/>
+	) : (
+		gridColumns.current && (
+			<ResultGrid
+				key={JSON.stringify(filters)}
+				fill
+				columns={gridColumns.current.map((column) => ({
+					...column,
+					primaryKey: detail.primaryKey.includes(column.name),
+					foreignKey: detail.foreignKeys.some(({ columns }) =>
+						columns.includes(column.name),
+					),
+				}))}
+				rows={rows}
+				sort={sort}
+				onSortChange={(next) => {
+					setSelected(undefined);
+					onSearchChange({ ...search, sort: next });
+				}}
+				onEndReached={loadMore}
+				onCellSelect={(cell, activate) => {
+					if (activate || selection) setSelected({ cell, scope: queryScope });
+				}}
+				onFilterColumn={
+					filters.length >= maxQueryEntries
+						? undefined
+						: (column) => {
+								setEditor({ filter: { column, operator: "eq", value: "" } });
+							}
+				}
+				renderReference={(row, column, value) => {
+					for (const key of detail.foreignKeys) {
+						if (!key.columns.includes(column)) continue;
+						const filters = foreignKeyFilters(
+							key,
+							gridColumns.current ?? [],
+							row,
+						);
+						if (filters)
+							return (
+								<ForeignKeyLink
+									grid
+									connectionId={target.connectionId}
+									reference={key.references}
+									filters={filters}
+								>
+									{value}
+								</ForeignKeyLink>
+							);
+					}
+				}}
+			/>
+		)
 	);
 
 	return (
@@ -250,12 +278,7 @@ export function TableData({
 				<div role="status" className="text-sm text-muted-foreground">
 					{result.isPending && "Loading rows…"}
 					{result.isFetchingNextPage && "Loading more rows… "}
-					{columns && (
-						<>
-							{rows.length === 0 && <p>No rows found.</p>}
-							{`${loaded} · ${estimate}`}
-						</>
-					)}
+					{columns && <>{`${loaded} · ${estimate}`}</>}
 				</div>
 				{result.hasNextPage && !result.isFetchNextPageError && (
 					<Button

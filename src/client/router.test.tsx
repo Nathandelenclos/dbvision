@@ -222,6 +222,24 @@ describe("protected pages", () => {
 		);
 	});
 
+	it("points an empty connection to the SQL editor", async () => {
+		fetchMock.mockImplementation(async (url: string) => {
+			if (url === "/api/connections/reporting")
+				return Response.json({ name: "Reporting" });
+			return Response.json({ schemas: [{ name: "public", tables: [] }] });
+		});
+		visit("/connections/reporting", { session: ada });
+
+		expect(await screen.findByText("No tables or views found.")).toBeDefined();
+		const openSql = screen.getAllByRole("link", { name: "Open SQL editor" });
+		expect(openSql.at(-1)?.getAttribute("href")).toBe(
+			"/connections/reporting/sql",
+		);
+		expect(
+			screen.queryByRole("table", { name: "Tables and views" }),
+		).toBeNull();
+	});
+
 	it("lists data links, estimates and shortcuts on a direct connection visit", async () => {
 		fetchMock.mockImplementation(async (url: string) => {
 			if (url === "/api/connections/reporting")
@@ -793,6 +811,39 @@ describe("table detail", () => {
 		expect(await screen.findByText("No rows found.")).toBeDefined();
 		expect(screen.getByText(/No primary key/)).toBeDefined();
 		expect(rowsRequests()[0].orderBy).toEqual([]);
+	});
+
+	it("offers to clear the filters when none of them matches a row", async () => {
+		const filters = [{ column: "id", operator: "eq", value: 99 }];
+		serveData(() =>
+			Response.json({ columns: resultColumns, rows: [], hasMore: false }),
+		);
+		const router = visit(
+			`${path}/data?filters=${encodeURIComponent(JSON.stringify(filters))}`,
+			{ session: ada },
+		);
+
+		expect(await screen.findByText("No rows found.")).toBeDefined();
+		expect(
+			screen.getByText("No row matches the current filters."),
+		).toBeDefined();
+		fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+		await waitFor(() =>
+			expect(router.state.location.search).not.toHaveProperty("filters"),
+		);
+		expect(rowsRequests().at(-1)?.filters).toEqual([]);
+	});
+
+	it("shows an empty table without a clear action when no filter is set", async () => {
+		serveData(() =>
+			Response.json({ columns: resultColumns, rows: [], hasMore: false }),
+		);
+		visit(`${path}/data`, { session: ada });
+
+		expect(
+			await screen.findByText("This table has no rows yet."),
+		).toBeDefined();
+		expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
 	});
 
 	it("restores filter chips from the URL and lets a keyboard user edit and remove them", async () => {
