@@ -1,14 +1,20 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
+import { openDatabase } from "../db/index.ts";
+import { jwks } from "../db/schema.ts";
 import {
 	type App,
 	cookieFrom,
 	credentials,
+	newDataDir,
+	newSecret,
 	post,
 	signIn,
 	signUp,
 	startApp,
+	withTestDatabase,
 } from "../testing/app.ts";
+import { createAuthForStartup } from "./auth.ts";
 
 const publicUrl = "http://localhost";
 const resource = `${publicUrl}/mcp`;
@@ -158,7 +164,188 @@ function keyId(jwt: string) {
 	).kid as string;
 }
 
+function startAuth(dataDir: string, secret: string) {
+	const db = openDatabase(dataDir);
+	onTestFinished(() => {
+		db.$client.close();
+	});
+	return createAuthForStartup(
+		db,
+		{ secret, publicUrl, allowSignUp: false, hasMcpGrant: () => false },
+		console.warn,
+	);
+}
+
+function storedKeyIds(dataDir: string) {
+	return withTestDatabase(dataDir, (db) =>
+		db
+			.select()
+			.from(jwks)
+			.all()
+			.map(({ id }) => id),
+	);
+}
+
+function watchStartupWarnings() {
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	onTestFinished(() => warn.mockRestore());
+	return warn;
+}
+
 describe("OAuth for MCP clients", () => {
+	it("starts with no signing keys and leaves key creation to Better Auth", async () => {
+		const dataDir = newDataDir();
+		const warn = watchStartupWarnings();
+
+		await startAuth(dataDir, newSecret());
+
+		expect(storedKeyIds(dataDir)).toEqual([]);
+		expect(warn).not.toHaveBeenCalled();
+	});
+
+	it("starts after an auth secret change and issues a token with a fresh key", async () => {
+		const dataDir = newDataDir();
+		const oldSecret = newSecret();
+		const secret = newSecret();
+		const app = startApp({ dataDir, publicUrl, secret: oldSecret });
+		const user = credentials("ada");
+		const clientId = await registerClient(app);
+		const first = await issueTokens(
+			app,
+			clientId,
+			cookieFrom(await signUp(app, user)),
+		);
+		const warn = watchStartupWarnings();
+
+		await startAuth(dataDir, secret);
+
+		expect(storedKeyIds(dataDir)).toEqual([]);
+		expect(warn.mock.calls).toEqual([
+			[
+				JSON.stringify({
+					message:
+						"Removed signing keys that the current auth secret could not decrypt. Affected MCP clients must refresh their tokens or sign in again.",
+					removedKeys: 1,
+				}),
+			],
+		]);
+		const restarted = startApp({ dataDir, publicUrl, secret });
+		const second = await exchangeToken(restarted, {
+			grant_type: "refresh_token",
+			client_id: clientId,
+			refresh_token: first.refresh_token,
+			resource,
+		});
+		expect(keyId(second.access_token)).not.toBe(keyId(first.access_token));
+		expect(storedKeyIds(dataDir)).toEqual([keyId(second.access_token)]);
+	});
+
+	it("keeps the existing key when the auth secret has not changed", async () => {
+		const dataDir = newDataDir();
+		const secret = newSecret();
+		const app = startApp({ dataDir, publicUrl, secret });
+		const before = await app.request("/api/auth/jwks");
+		const keys = await before.json();
+		const warn = watchStartupWarnings();
+
+		const auth = await startAuth(dataDir, secret);
+
+		expect(before.status).toBe(200);
+		expect(keys.keys).toHaveLength(1);
+		expect(await auth.api.getJwks()).toEqual(keys);
+		expect(warn).not.toHaveBeenCalled();
+	});
+
+	it("keeps a versioned key until Better Auth retires its encryption secret", async () => {
+		const dataDir = newDataDir();
+		const secret = newSecret();
+		const previous = newSecret();
+		vi.stubEnv("BETTER_AUTH_SECRETS", `1:${previous}`);
+		onTestFinished(() => {
+			vi.unstubAllEnvs();
+		});
+		const app = startApp({ dataDir, publicUrl, secret });
+		expect((await app.request("/api/auth/jwks")).status).toBe(200);
+		const ids = storedKeyIds(dataDir);
+		expect(ids).toHaveLength(1);
+		const warn = watchStartupWarnings();
+
+		const current = `2:${newSecret()}`;
+		vi.stubEnv("BETTER_AUTH_SECRETS", `${current},1:${previous}`);
+		await startAuth(dataDir, secret);
+		expect(storedKeyIds(dataDir)).toEqual(ids);
+		expect(warn).not.toHaveBeenCalled();
+
+		vi.stubEnv("BETTER_AUTH_SECRETS", current);
+		await startAuth(dataDir, secret);
+		expect(storedKeyIds(dataDir)).toEqual([]);
+		expect(warn).toHaveBeenCalledTimes(1);
+	});
+
+	it("removes only signing keys that the current auth secret cannot decrypt", async () => {
+		const dataDir = newDataDir();
+		const secret = newSecret();
+		const app = startApp({ dataDir, publicUrl, secret });
+		expect((await app.request("/api/auth/jwks")).status).toBe(200);
+		const keptIds = storedKeyIds(dataDir);
+		expect(keptIds).toHaveLength(1);
+		const otherDataDir = newDataDir();
+		const otherApp = startApp({ dataDir: otherDataDir, publicUrl });
+		expect((await otherApp.request("/api/auth/jwks")).status).toBe(200);
+		const oldKeys = withTestDatabase(otherDataDir, (db) =>
+			db.select().from(jwks).all(),
+		);
+		withTestDatabase(dataDir, (db) => db.insert(jwks).values(oldKeys).run());
+		const warn = watchStartupWarnings();
+
+		await startAuth(dataDir, secret);
+
+		expect(storedKeyIds(dataDir)).toEqual(keptIds);
+		expect(warn).toHaveBeenCalledTimes(1);
+		expect(JSON.parse(String(warn.mock.calls[0]?.[0]))).toMatchObject({
+			removedKeys: 1,
+		});
+	});
+
+	it("fails startup when the signing keys cannot be read from the database", async () => {
+		const dataDir = newDataDir();
+		withTestDatabase(dataDir, (db) => db.$client.exec("DROP TABLE jwks"));
+		const warn = watchStartupWarnings();
+
+		await expect(startAuth(dataDir, newSecret())).rejects.toThrow(
+			"no such table: jwks",
+		);
+
+		expect(warn).not.toHaveBeenCalled();
+	});
+
+	it("keeps all stored keys when unexpected key data prevents the startup check", async () => {
+		const dataDir = newDataDir();
+		const oldApp = startApp({ dataDir, publicUrl });
+		expect((await oldApp.request("/api/auth/jwks")).status).toBe(200);
+		const invalidId = randomUUID();
+		withTestDatabase(dataDir, (db) =>
+			db
+				.insert(jwks)
+				.values({
+					id: invalidId,
+					privateKey: newSecret(),
+					publicKey: "{}",
+					createdAt: new Date(),
+				})
+				.run(),
+		);
+		const ids = storedKeyIds(dataDir);
+		const warn = watchStartupWarnings();
+
+		await expect(startAuth(dataDir, newSecret())).rejects.toThrow(
+			"Invalid stored signing key format.",
+		);
+
+		expect(storedKeyIds(dataDir)).toEqual(ids);
+		expect(warn).not.toHaveBeenCalled();
+	});
+
 	it("publishes resource and authorization server discovery for the public origin", async () => {
 		const origin = "https://dbvision.example";
 		const app = startApp({ publicUrl: origin });
