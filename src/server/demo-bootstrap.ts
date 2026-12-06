@@ -1,14 +1,14 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { linkSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { createAuth } from "../auth/auth.ts";
-import { createConnection } from "../connections/application/commands/create-connection.ts";
-import { createDrizzleConnectionRepository } from "../connections/infrastructure/drizzle-connection-repository.ts";
-import { loadMasterKeys } from "../crypto/master-key.ts";
-import { createSecretBox } from "../crypto/secret-box.ts";
-import { openDatabaseForStartup } from "../db/index.ts";
-import { session } from "../db/schema.ts";
-import { everyFeature } from "./application/index.ts";
+import { createAuth } from "./auth/auth.ts";
+import { createConnection } from "./connections/application/commands/create-connection.ts";
+import { createDrizzleConnectionRepository } from "./connections/infrastructure/drizzle-connection-repository.ts";
+import { loadMasterKeys } from "./crypto/master-key.ts";
+import { createSecretBox } from "./crypto/secret-box.ts";
+import { openDatabaseForStartup } from "./db/index.ts";
+import { session } from "./db/schema.ts";
+import { everyFeature } from "./demo/application/index.ts";
 
 type Credential =
 	| "DBVISION_MASTER_KEY"

@@ -4,14 +4,14 @@ import { join } from "node:path";
 import { is } from "drizzle-orm";
 import { SQLiteTable } from "drizzle-orm/sqlite-core";
 import { expect, it } from "vitest";
-import { countAccounts, hasEmailPasswordAccount } from "../auth/auth.ts";
-import { createDrizzleConnectionTargets } from "../connections/infrastructure/drizzle-connection-views.ts";
-import { createSecretBox } from "../crypto/secret-box.ts";
-import { openDatabase } from "../db/index.ts";
-import * as schema from "../db/schema.ts";
-import { newDataDir, newSecret, startApp } from "../testing/app.ts";
-import { demoStartupProblem } from "./application/index.ts";
-import { bootstrapDemo } from "./bootstrap.ts";
+import { countAccounts, hasEmailPasswordAccount } from "./auth/auth.ts";
+import { createDrizzleConnectionTargets } from "./connections/infrastructure/drizzle-connection-views.ts";
+import { createSecretBox } from "./crypto/secret-box.ts";
+import { openDatabase } from "./db/index.ts";
+import * as schema from "./db/schema.ts";
+import { demoStartupProblem } from "./demo/application/index.ts";
+import { bootstrapDemo } from "./demo-bootstrap.ts";
+import { newDataDir, newSecret, startApp } from "./testing/app.ts";
 
 const email = "visitor@example.test";
 

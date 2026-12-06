@@ -28,7 +28,7 @@ In the service's **Environment** tab, enter these values. Use fresh demo-only cr
 | `DEMO_POSTGRES_READER_PASSWORD` | Postgres and bootstrap. The app receives the credential sealed in SQLite. |
 | `DEMO_VISITOR_EMAIL`, `DEMO_VISITOR_PASSWORD` | Bootstrap only. The visitor password must meet Better Auth's requirements. Publish these two credentials after acceptance. |
 
-The original release reference is `ghcr.io/nathandelenclos/dbvision:1.0.0@sha256:d16a35ecd658d10b295c7bd835d8a01d9bc7e901b5a67c31bf82feb5bd088717`. That image predates the offline bootstrap. Use the first release containing `src/server/demo/bootstrap.ts` or a newer verified version.
+The original release reference is `ghcr.io/nathandelenclos/dbvision:1.0.0@sha256:d16a35ecd658d10b295c7bd835d8a01d9bc7e901b5a67c31bf82feb5bd088717`. That image predates the offline bootstrap. Use the first release containing `src/server/demo-bootstrap.ts` or a newer verified version.
 
 Review the vulnerability scan for both pinned images before promoting their digests. Apply the release policy to high and critical findings even when an upstream fix is unavailable. Keep the tested digests for rollback and revalidate them before reuse.
 
