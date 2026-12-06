@@ -1,3 +1,5 @@
+import { Link } from "@tanstack/react-router";
+import { FolderOpenIcon } from "lucide-react";
 import { StructureTree } from "../structure/index.ts";
 
 export function ExplorerPanel({
@@ -16,9 +18,21 @@ export function ExplorerPanel({
 					connectionId={connectionId}
 				/>
 			) : (
-				<p className="text-muted-foreground">
-					Open a connection to explore its structure.
-				</p>
+				<div className="flex items-start gap-2 text-muted-foreground">
+					<FolderOpenIcon
+						aria-hidden="true"
+						className="mt-0.5 size-4 shrink-0"
+					/>
+					<p>
+						<Link
+							to="/connections"
+							className="font-semibold text-link underline underline-offset-2"
+						>
+							Open a connection
+						</Link>{" "}
+						to explore its structure.
+					</p>
+				</div>
 			)}
 		</aside>
 	);

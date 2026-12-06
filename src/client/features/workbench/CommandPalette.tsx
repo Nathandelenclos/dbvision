@@ -91,7 +91,6 @@ export function CommandPalette({
 		>
 			<CommandInput placeholder="Search views, tables, and actions…" />
 			<CommandList label="Available commands">
-				<CommandEmpty>No matching commands or tables.</CommandEmpty>
 				<CommandGroup heading="Views">
 					{[...workbenchLinks(connectionId), ...applicationLinks].map(
 						({ label, href, icon: Icon }) =>
@@ -144,6 +143,7 @@ export function CommandPalette({
 					</CommandItem>
 				</CommandGroup>
 			</CommandList>
+			<CommandEmpty>No matching commands or tables.</CommandEmpty>
 		</CommandDialog>
 	);
 }

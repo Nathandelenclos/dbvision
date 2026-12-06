@@ -1,4 +1,4 @@
-import { Outlet, useLocation, useParams } from "@tanstack/react-router";
+import { Link, Outlet, useLocation, useParams } from "@tanstack/react-router";
 import {
 	useCallback,
 	useEffect,
@@ -15,6 +15,7 @@ import {
 } from "../../components/ui/resizable.tsx";
 import {
 	Sheet,
+	SheetClose,
 	SheetContent,
 	SheetDescription,
 	SheetHeader,
@@ -31,7 +32,7 @@ import { TabStrip } from "./TabStrip.tsx";
 import { tabForUrl } from "./tabs.ts";
 import { WorkbenchViewContext } from "./viewContext.ts";
 
-const mobileQuery = "(width < 768px)";
+const mobileQuery = "(width < 48rem)";
 const panelIds = ["explorer", "work-area"];
 const layoutStorage = {
 	getItem(key: string) {
@@ -293,6 +294,17 @@ export function WorkbenchShell({
 							</SheetDescription>
 						</SheetHeader>
 						{statusBar}
+						{connectionId && (
+							<SheetClose asChild>
+								<Link
+									to="/connections/$connectionId"
+									params={{ connectionId }}
+									className="mx-3 flex min-h-11 items-center self-start text-link underline underline-offset-2"
+								>
+									Connection overview
+								</Link>
+							</SheetClose>
+						)}
 						{explorer}
 					</SheetContent>
 				)}

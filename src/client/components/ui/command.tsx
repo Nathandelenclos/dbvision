@@ -1,4 +1,4 @@
-import { Command as CommandPrimitive } from "cmdk";
+import { Command as CommandPrimitive, useCommandState } from "cmdk";
 import { SearchIcon } from "lucide-react";
 import type * as React from "react";
 import { cn } from "../../lib/utils.ts";
@@ -112,14 +112,20 @@ function CommandList({
 }
 
 function CommandEmpty({
+	className,
+	children,
 	...props
-}: React.ComponentProps<typeof CommandPrimitive.Empty>) {
+}: React.ComponentProps<"div">) {
+	const empty = useCommandState((state) => state.filtered.count === 0);
 	return (
-		<CommandPrimitive.Empty
+		<div
 			data-slot="command-empty"
-			className="py-6 text-center text-sm"
+			role="status"
+			className={cn(empty && "py-6 text-center text-sm", className)}
 			{...props}
-		/>
+		>
+			{empty && children}
+		</div>
 	);
 }
 

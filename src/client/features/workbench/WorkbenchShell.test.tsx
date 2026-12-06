@@ -29,7 +29,7 @@ function setViewport(mobile = false) {
 	vi.stubGlobal(
 		"matchMedia",
 		vi.fn((media: string) => ({
-			matches: mobile && media.includes("768px"),
+			matches: mobile && media.includes("48rem"),
 			addEventListener: vi.fn(),
 			removeEventListener: vi.fn(),
 		})),
@@ -195,10 +195,10 @@ test("opens a named command dialog, searches cached tables, and restores keyboar
 			name: "Search commands and tables",
 		});
 		expect(document.activeElement).toBe(input);
+		const announcement = within(dialog).getByRole("status");
+		expect(announcement.textContent).toBe("");
 		fireEvent.change(input, { target: { value: "does not exist" } });
-		expect(
-			within(dialog).getByText("No matching commands or tables."),
-		).toBeDefined();
+		expect(announcement.textContent).toBe("No matching commands or tables.");
 		fireEvent.keyDown(input, { key: "Escape" });
 		await waitFor(() => expect(document.activeElement).toBe(trigger));
 
@@ -229,6 +229,11 @@ test("offers the explorer and status controls in a mobile drawer", async () => {
 	fireEvent.click(trigger);
 	const drawer = await screen.findByRole("dialog", { name: "Explorer" });
 	expect(within(drawer).getByRole("tree")).toBeDefined();
+	expect(
+		within(drawer)
+			.getByRole("link", { name: "Connection overview" })
+			.getAttribute("href"),
+	).toBe(workspace);
 	const status = within(drawer).getByRole("region", {
 		name: "Workbench status",
 	});
@@ -239,6 +244,29 @@ test("offers the explorer and status controls in a mobile drawer", async () => {
 	expect(document.documentElement.classList.contains("dark")).toBe(true);
 	fireEvent.keyDown(drawer, { key: "Escape" });
 	await waitFor(() => expect(document.activeElement).toBe(trigger));
+});
+
+test("labels mobile actions and keeps settings reachable from the account menu", async () => {
+	setViewport(true);
+	visit("/");
+	const nav = await screen.findByRole("navigation", { name: "Workbench" });
+	expect(within(nav).getByRole("button", { name: "Diagram" }).textContent).toBe(
+		"Diagram",
+	);
+	const account = within(nav).getByRole("button", { name: "Account" });
+	expect(account.textContent).toBe("Account");
+	fireEvent.keyDown(account, { key: "Enter" });
+	const menu = await screen.findByRole("menu");
+	expect(
+		within(menu)
+			.getByRole("menuitem", { name: "MCP clients" })
+			.getAttribute("href"),
+	).toBe("/settings/mcp-clients");
+	expect(
+		within(menu)
+			.getByRole("menuitem", { name: "AI settings" })
+			.getAttribute("href"),
+	).toBe("/settings/ai");
 });
 
 test("uses a fixed explorer when the platform cannot measure the panels", async () => {
