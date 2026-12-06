@@ -6,6 +6,7 @@ import { Button } from "../../components/ui/button.tsx";
 import { Input } from "../../components/ui/input.tsx";
 import { Label } from "../../components/ui/label.tsx";
 import { formatNumber } from "../../lib/format.ts";
+import { useDemoMode } from "../demo/index.ts";
 import {
 	refreshStructure,
 	structureError,
@@ -20,6 +21,7 @@ type Scope = { userId: string; connectionId: string };
 export function StructureTree({ userId, connectionId }: Scope) {
 	const selected = useParams({ strict: false });
 	const queryClient = useQueryClient();
+	const demo = useDemoMode();
 	const options = structureQuery(userId, connectionId);
 	const { queryKey } = options;
 	const structure = useQuery(options);
@@ -98,25 +100,27 @@ export function StructureTree({ userId, connectionId }: Scope) {
 				<h2 id={headingId} className="text-ui font-semibold">
 					Structure
 				</h2>
-				<Button
-					type="button"
-					size="icon-sm"
-					variant="ghost"
-					className="size-11 md:size-7"
-					aria-label={refresh.isPending ? "Refreshing…" : "Refresh structure"}
-					title={refresh.isPending ? "Refreshing…" : "Refresh structure"}
-					aria-disabled={refresh.isPending}
-					onClick={() => {
-						if (!refresh.isPending) refresh.mutate();
-					}}
-				>
-					<RefreshCw
-						aria-hidden="true"
-						className={
-							refresh.isPending ? "motion-safe:animate-spin" : undefined
-						}
-					/>
-				</Button>
+				{!demo && (
+					<Button
+						type="button"
+						size="icon-sm"
+						variant="ghost"
+						className="size-11 md:size-7"
+						aria-label={refresh.isPending ? "Refreshing…" : "Refresh structure"}
+						title={refresh.isPending ? "Refreshing…" : "Refresh structure"}
+						aria-disabled={refresh.isPending}
+						onClick={() => {
+							if (!refresh.isPending) refresh.mutate();
+						}}
+					>
+						<RefreshCw
+							aria-hidden="true"
+							className={
+								refresh.isPending ? "motion-safe:animate-spin" : undefined
+							}
+						/>
+					</Button>
+				)}
 			</div>
 			<div className="grid gap-1">
 				<Label htmlFor={searchId} className="sr-only">

@@ -10,9 +10,15 @@ import {
 	CommandList,
 } from "../../components/ui/command.tsx";
 import { useTheme } from "../../lib/theme.ts";
+import { useDemoMode } from "../demo/index.ts";
 import { structureQuery } from "../structure/index.ts";
 import { themeChoices } from "./ActivityBar.tsx";
-import { accountLink, applicationLinks, workbenchLinks } from "./navigation.ts";
+import {
+	accountLink,
+	applicationLinks,
+	availableLinks,
+	workbenchLinks,
+} from "./navigation.ts";
 import { tableHref } from "./tabs.ts";
 
 function TableCommands({
@@ -72,6 +78,7 @@ export function CommandPalette({
 }) {
 	const navigate = useNavigate();
 	const { setPreference } = useTheme();
+	const demo = useDemoMode();
 	const select = (href: string) => {
 		setOpen(false);
 		void navigate({ href });
@@ -92,8 +99,8 @@ export function CommandPalette({
 			<CommandList label="Available commands">
 				<CommandGroup heading="Views">
 					{[
-						...workbenchLinks(connectionId),
-						...applicationLinks,
+						...workbenchLinks(connectionId, undefined, demo),
+						...availableLinks(applicationLinks, demo),
 						accountLink,
 					].map(
 						({ label, href, icon: Icon }) =>

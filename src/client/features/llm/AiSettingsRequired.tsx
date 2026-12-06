@@ -1,13 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { sessionQuery } from "../auth/index.ts";
+import { useDemoMode } from "../demo/index.ts";
 import { llmSettingsQuery } from "./api.ts";
 
 export function useLlmConfigured() {
 	const { data: session } = useQuery({ ...sessionQuery, enabled: false });
-	const { data, isPending, isError, refetch } = useQuery(
-		llmSettingsQuery(session?.user.id),
-	);
+	// A demo has no AI key, and the server refuses the settings request.
+	const demo = useDemoMode();
+	const { data, isPending, isError, refetch } = useQuery({
+		...llmSettingsQuery(session?.user.id),
+		enabled: !demo && !!session?.user.id,
+	});
 	return { configured: data?.configured, isPending, isError, refetch };
 }
 

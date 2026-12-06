@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { useRef } from "react";
 import { Button } from "../../components/ui/button.tsx";
+import { useDemoMode } from "../demo/index.ts";
 import { connectionsQuery } from "./api.ts";
 import { ConnectionList } from "./ConnectionList.tsx";
 
@@ -11,6 +12,7 @@ export function ConnectionsPage({ userId }: { userId: string }) {
 	const connections = useQuery(connectionsQuery(userId));
 	// An empty list carries its own action.
 	const empty = connections.isSuccess && connections.data.length === 0;
+	const demo = useDemoMode();
 
 	return (
 		<main className="mx-auto grid max-w-3xl gap-4 p-6">
@@ -22,7 +24,7 @@ export function ConnectionsPage({ userId }: { userId: string }) {
 				>
 					Connections
 				</h1>
-				{!empty && (
+				{!empty && !demo && (
 					<Button asChild className="max-md:min-h-11">
 						<Link to="/connections/new">
 							<PlusIcon aria-hidden="true" />

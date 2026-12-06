@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { CircleCheckIcon, CircleDashedIcon } from "lucide-react";
 import { Button } from "../../components/ui/button.tsx";
+import { TurnedOffInDemo, useDemoMode } from "../demo/index.ts";
 import { useLlmConfigured } from "../llm/index.ts";
 import { CopyCommand } from "./CopyCommand.tsx";
 
@@ -18,6 +19,10 @@ function aiStatus({
 
 /** What is left to set up once a database is connected: the AI key and the MCP clients. */
 export function SetupPanel() {
+	return useDemoMode() ? <TurnedOffInDemo /> : <SetupSteps />;
+}
+
+function SetupSteps() {
 	const llm = useLlmConfigured();
 	const status = aiStatus(llm);
 	const Icon = status.done ? CircleCheckIcon : CircleDashedIcon;

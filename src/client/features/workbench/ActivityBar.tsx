@@ -19,7 +19,13 @@ import {
 } from "../../components/ui/tooltip.tsx";
 import { type ThemePreference, useTheme } from "../../lib/theme.ts";
 import { cn } from "../../lib/utils.ts";
-import { accountLink, applicationLinks, workbenchLinks } from "./navigation.ts";
+import { useDemoMode } from "../demo/index.ts";
+import {
+	accountLink,
+	applicationLinks,
+	availableLinks,
+	workbenchLinks,
+} from "./navigation.ts";
 import type { WorkbenchTab } from "./tabs.ts";
 
 const activityStyle =
@@ -103,18 +109,18 @@ export function ActivityBar({
 	signOut: () => void;
 }) {
 	const { preference, setPreference } = useTheme();
-	const views = workbenchLinks(connectionId, kind);
+	const demo = useDemoMode();
+	const views = workbenchLinks(connectionId, kind, demo);
+	const appLinks = availableLinks(applicationLinks, demo);
 	const primaryViews = mobile
 		? views.filter(({ label }) => label !== "Explorer")
 		: views;
 	const primaryLinks = mobile
-		? applicationLinks.filter(({ href }) => href === "/connections")
-		: applicationLinks;
+		? appLinks.filter(({ href }) => href === "/connections")
+		: appLinks;
 	const accountLinks = [
 		accountLink,
-		...(mobile
-			? applicationLinks.filter(({ href }) => href !== "/connections")
-			: []),
+		...(mobile ? appLinks.filter(({ href }) => href !== "/connections") : []),
 	];
 	return (
 		<nav

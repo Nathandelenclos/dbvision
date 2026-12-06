@@ -6,9 +6,12 @@ import { useTheme } from "../../lib/theme.ts";
 
 export function AccountSettings({
 	email,
+	demo = false,
 	backLink,
 }: {
 	email: string;
+	/** The public demo shares one account, so its changes are turned off. */
+	demo?: boolean;
 	backLink?: ReactNode;
 }) {
 	const { preference, setPreference } = useTheme();
@@ -31,6 +34,12 @@ export function AccountSettings({
 					<p className="wrap-anywhere text-muted-foreground">
 						Signed in as <bdi className="text-foreground">{email}</bdi>
 					</p>
+					{demo && (
+						<p className="text-ui-sm text-muted-foreground">
+							Everyone shares this demo account, so changing its email, password
+							or profile is turned off. The theme stays yours.
+						</p>
+					)}
 					<div className="grid gap-2 border-t pt-4 sm:grid-cols-[1fr_auto] sm:items-center">
 						<Label htmlFor={themeId}>Theme</Label>
 						<NativeSelect

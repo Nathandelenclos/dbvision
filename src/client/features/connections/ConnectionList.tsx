@@ -13,6 +13,7 @@ import {
 } from "../../components/ui/dropdown-menu.tsx";
 import { Skeleton } from "../../components/ui/skeleton.tsx";
 import { clearConnectionTabs } from "../../lib/workbench-storage.ts";
+import { demoFeatureText, useDemoMode } from "../demo/index.ts";
 import { connectionsQuery, deleteConnection } from "./api.ts";
 import { DataModeBadge } from "./DataModeBadge.tsx";
 import { EngineIcon } from "./EngineIcon.tsx";
@@ -28,6 +29,7 @@ export function ConnectionList({
 }) {
 	const queryClient = useQueryClient();
 	const connections = useQuery(connectionsQuery(userId));
+	const demo = useDemoMode();
 	const [deleting, setDeleting] = useState<SavedConnection>();
 	const triggers = useRef(new Map<string, HTMLButtonElement>());
 	const confirmed = useRef(false);
@@ -96,17 +98,24 @@ export function ConnectionList({
 						role is enough.
 					</p>
 				</div>
-				<Button asChild className="max-md:min-h-11">
-					<Link to="/connections/new">
-						<PlusIcon aria-hidden="true" />
-						New connection
-					</Link>
-				</Button>
+				{!demo && (
+					<Button asChild className="max-md:min-h-11">
+						<Link to="/connections/new">
+							<PlusIcon aria-hidden="true" />
+							New connection
+						</Link>
+					</Button>
+				)}
 			</div>
 		);
 	}
 	return (
 		<>
+			{demo && (
+				<p className="text-ui-sm text-muted-foreground">
+					{demoFeatureText["connection-management"].reason}
+				</p>
+			)}
 			<ul className="divide-y rounded-md border bg-card">
 				{connections.data.map((connection) => {
 					const { id, name, engine, aiDataMode } = connection;
@@ -131,44 +140,47 @@ export function ConnectionList({
 									</span>
 								</p>
 							</div>
-							<DataModeBadge mode={aiDataMode} />
-							<DropdownMenu>
-								<DropdownMenuTrigger asChild>
-									<Button
-										ref={(element) => {
-											if (element) triggers.current.set(id, element);
-											else triggers.current.delete(id);
-										}}
-										type="button"
-										variant="ghost"
-										size="icon-sm"
-										aria-label={`Actions for ${name}`}
-										className="relative size-11 md:size-8"
-									>
-										<EllipsisIcon aria-hidden="true" />
-									</Button>
-								</DropdownMenuTrigger>
-								<DropdownMenuContent align="end">
-									<DropdownMenuItem asChild className="max-md:min-h-11">
-										<Link
-											to="/connections/$connectionId/edit"
-											params={{ connectionId: id }}
+							{/* A demo has no AI, so what AI may see is moot. */}
+							{!demo && <DataModeBadge mode={aiDataMode} />}
+							{!demo && (
+								<DropdownMenu>
+									<DropdownMenuTrigger asChild>
+										<Button
+											ref={(element) => {
+												if (element) triggers.current.set(id, element);
+												else triggers.current.delete(id);
+											}}
+											type="button"
+											variant="ghost"
+											size="icon-sm"
+											aria-label={`Actions for ${name}`}
+											className="relative size-11 md:size-8"
 										>
-											Edit
-										</Link>
-									</DropdownMenuItem>
-									<DropdownMenuItem
-										variant="destructive"
-										className="max-md:min-h-11"
-										onSelect={() => {
-											deletion.reset();
-											setDeleting(connection);
-										}}
-									>
-										Delete…
-									</DropdownMenuItem>
-								</DropdownMenuContent>
-							</DropdownMenu>
+											<EllipsisIcon aria-hidden="true" />
+										</Button>
+									</DropdownMenuTrigger>
+									<DropdownMenuContent align="end">
+										<DropdownMenuItem asChild className="max-md:min-h-11">
+											<Link
+												to="/connections/$connectionId/edit"
+												params={{ connectionId: id }}
+											>
+												Edit
+											</Link>
+										</DropdownMenuItem>
+										<DropdownMenuItem
+											variant="destructive"
+											className="max-md:min-h-11"
+											onSelect={() => {
+												deletion.reset();
+												setDeleting(connection);
+											}}
+										>
+											Delete…
+										</DropdownMenuItem>
+									</DropdownMenuContent>
+								</DropdownMenu>
+							)}
 						</li>
 					);
 				})}

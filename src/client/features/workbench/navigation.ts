@@ -9,6 +9,7 @@ import {
 	TerminalIcon,
 	UserRoundIcon,
 } from "lucide-react";
+import type { DemoFeature } from "../demo/index.ts";
 import { connectionHref, type WorkbenchTab } from "./tabs.ts";
 
 const connections = {
@@ -18,7 +19,15 @@ const connections = {
 };
 const home = { label: "Home", icon: HouseIcon, href: "/" };
 
-export const workspaceLinks = [
+type ViewLink = { label: string; feature?: DemoFeature };
+
+export const workspaceLinks: ReadonlyArray<
+	ViewLink & {
+		icon: typeof FolderOpenIcon;
+		suffix: string;
+		kinds: WorkbenchTab["kind"][];
+	}
+> = [
 	{
 		label: "Explorer",
 		icon: FolderOpenIcon,
@@ -26,7 +35,13 @@ export const workspaceLinks = [
 		kinds: ["table", "edit"],
 	},
 	{ label: "SQL", icon: TerminalIcon, suffix: "/sql", kinds: ["sql"] },
-	{ label: "Chat", icon: MessageSquareIcon, suffix: "/chat", kinds: ["chat"] },
+	{
+		label: "Chat",
+		icon: MessageSquareIcon,
+		suffix: "/chat",
+		kinds: ["chat"],
+		feature: "chat",
+	},
 	{
 		label: "Diagram",
 		icon: NetworkIcon,
@@ -41,22 +56,47 @@ export const accountLink = {
 	href: "/settings/account",
 };
 
-export const applicationLinks = [
-	{ label: "MCP clients", icon: PlugIcon, href: "/settings/mcp-clients" },
-	{ label: "AI settings", icon: SparklesIcon, href: "/settings/ai" },
+export const applicationLinks: ReadonlyArray<
+	ViewLink & { icon: typeof PlugIcon; href: string }
+> = [
+	{
+		label: "MCP clients",
+		icon: PlugIcon,
+		href: "/settings/mcp-clients",
+		feature: "mcp",
+	},
+	{
+		label: "AI settings",
+		icon: SparklesIcon,
+		href: "/settings/ai",
+		feature: "ai-settings",
+	},
 	connections,
 	home,
 ];
 
+/** A demo leaves out the views behind features it turns off. */
+export function availableLinks<T extends { feature?: DemoFeature }>(
+	links: readonly T[],
+	demo: boolean,
+) {
+	return demo ? links.filter(({ feature }) => !feature) : links;
+}
+
 export function workbenchLinks(
 	connectionId?: string,
 	kind?: WorkbenchTab["kind"],
+	demo = false,
 ) {
-	return workspaceLinks.map(({ suffix, kinds, ...item }) => ({
-		...item,
-		href: connectionId ? `${connectionHref(connectionId)}${suffix}` : undefined,
-		current: kind !== undefined && kinds.includes(kind),
-	}));
+	return availableLinks(workspaceLinks, demo).map(
+		({ suffix, kinds, ...item }) => ({
+			...item,
+			href: connectionId
+				? `${connectionHref(connectionId)}${suffix}`
+				: undefined,
+			current: kind !== undefined && kinds.includes(kind),
+		}),
+	);
 }
 
 export function pageTitle(pathname: string) {

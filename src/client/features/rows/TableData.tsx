@@ -15,6 +15,7 @@ import {
 import { driverErrorLabel } from "../../lib/driver-request-error.ts";
 import { RequestError } from "../../lib/request-error.ts";
 import { ChartSuggestions } from "../charts/index.ts";
+import { useDemoMode } from "../demo/index.ts";
 import { useViewStatus } from "../workbench/index.ts";
 import { maxQueryEntries, rowsQuery } from "./api.ts";
 import { FilterBar, type FilterDraft } from "./FilterBar.tsx";
@@ -43,6 +44,7 @@ export function TableData({
 	const { sort, filters = [] } = search;
 	const queryScope = JSON.stringify([sort, filters]);
 	const phone = usePhoneLayout();
+	const demo = useDemoMode();
 	const gridPane = useRef<HTMLDivElement>(null);
 	const [selected, setSelected] = useState<{
 		cell: GridSelection;
@@ -296,10 +298,12 @@ export function TableData({
 					</Button>
 				)}
 			</div>
-			<ChartSuggestions
-				connectionId={target.connectionId}
-				source={{ type: "table", schema: target.schema, name: target.table }}
-			/>
+			{!demo && (
+				<ChartSuggestions
+					connectionId={target.connectionId}
+					source={{ type: "table", schema: target.schema, name: target.table }}
+				/>
+			)}
 		</section>
 	);
 }
