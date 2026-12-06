@@ -14,7 +14,7 @@ function TableLayout() {
 	const { schema, table } = params;
 
 	return (
-		<div className="grid gap-4 wrap-anywhere">
+		<div className="flex h-full min-h-0 min-w-0 flex-col gap-4 wrap-anywhere">
 			<h1
 				key={JSON.stringify(params)}
 				ref={focusTableHeading}
@@ -23,7 +23,7 @@ function TableLayout() {
 			>
 				{schema}.{table}
 			</h1>
-			<nav aria-label="Table views" className="border-b">
+			<nav aria-label="Table views" className="shrink-0 border-b">
 				<Link
 					to="/connections/$connectionId/tables/$schema/$table"
 					params={params}

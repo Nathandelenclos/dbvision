@@ -6,6 +6,7 @@ import {
 	within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { formatDateTime, formatNumber } from "../../lib/format.ts";
 import { ResultGrid } from "./index.ts";
 
 beforeEach(() => {
@@ -40,7 +41,10 @@ it("distinguishes NULL, empty text, and binary and shows values as plain text", 
 	expect(cells[1]?.textContent).toBe("");
 	expect(cells[2]?.textContent).toBe("Binary, 3 bytes");
 	expect(cells[3]?.textContent).toBe(JSON.stringify({ markup }));
-	expect(cells[4]?.textContent).toBe("2026-12-05T12:00:00Z");
+	expect(cells[4]?.textContent).toBe(formatDateTime("2026-12-05T12:00:00Z"));
+	expect(cells[4]?.querySelector("time")?.dateTime).toBe(
+		"2026-12-05T12:00:00Z",
+	);
 	expect(cells[5]?.textContent).toMatch(/…$/);
 	expect(grid.querySelector("img")).toBeNull();
 
@@ -57,6 +61,27 @@ it("distinguishes NULL, empty text, and binary and shows values as plain text", 
 	fireEvent.keyDown(grid, { key: "ArrowRight" });
 	fireEvent.keyDown(grid, { key: "ArrowRight" });
 	expect(screen.getByText(longText)).toBeDefined();
+});
+
+it("fills a bounded pane only on request and formats numeric cells", () => {
+	const options = {
+		columns: [{ name: "Total", kind: "number" as const, type: "double" }],
+		rows: [[141444.86]],
+	};
+	const view = render(<ResultGrid {...options} />);
+	const viewport = screen.getByRole("grid").parentElement;
+	expect(viewport?.classList.contains("max-h-96")).toBe(true);
+	view.rerender(<ResultGrid {...options} fill />);
+	expect(viewport?.classList.contains("max-h-96")).toBe(false);
+	expect(viewport?.classList.contains("flex-1")).toBe(true);
+	expect(
+		screen.getByRole("cell", { name: formatNumber(141444.86) }),
+	).toBeDefined();
+	expect(
+		screen
+			.getByRole("columnheader", { name: "Total" })
+			.getAttribute("aria-description"),
+	).toBe("double");
 });
 
 it("renders a row window and requests more rows near the end", () => {
