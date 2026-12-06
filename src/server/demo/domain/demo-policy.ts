@@ -100,7 +100,7 @@ export const demoFeatures: RequireFeature = (feature) => {
 
 /** What the metadata database of a demo holds when the instance starts. */
 export interface DemoSeed {
-	readonly users: number;
+	readonly accounts: number;
 	readonly connections: readonly {
 		readonly engine: string;
 		readonly host: string | null;
@@ -129,8 +129,8 @@ export function demoStartupProblem(
 ): string | undefined {
 	if (allowSignUp)
 		return "DBVISION_ALLOW_SIGNUP cannot be true in demo mode: the demo has one seeded account.";
-	if (seed.users !== 1)
-		return `Demo mode needs exactly one seeded account, found ${seed.users}.`;
+	if (seed.accounts !== 1)
+		return `Demo mode needs exactly one seeded account, found ${seed.accounts}.`;
 	const [connection, ...others] = seed.connections;
 	if (!connection || others.length > 0)
 		return `Demo mode needs exactly one seeded connection, found ${seed.connections.length}.`;

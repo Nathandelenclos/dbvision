@@ -70,12 +70,18 @@ export function queryRoutes(
 					now,
 					caps,
 				);
-				if (!("error" in result)) return c.json(result);
-				if (result.error === "too-many-queries")
-					return c.json({ error: "Too many queries are running" }, 429, {
-						"Retry-After": "1",
-					});
-				return c.json({ error: "Connection not found" }, 404);
+				if (result.error === undefined) return c.json(result);
+				const { error } = result;
+				switch (error) {
+					case "too-many-queries":
+						return c.json({ error: "Too many queries are running" }, 429, {
+							"Retry-After": "1",
+						});
+					case "connection-not-found":
+						return c.json({ error: "Connection not found" }, 404);
+					default:
+						return error satisfies never;
+				}
 			},
 		)
 		.get("/:id/completions", async (c) => {

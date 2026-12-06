@@ -99,7 +99,7 @@ describe("starting a demo", () => {
 		database: "shop",
 		user: "dbvision_reader",
 	};
-	const seed = { users: 1, connections: [shop] };
+	const seed = { accounts: 1, connections: [shop] };
 
 	it("starts on the prepared seed", () => {
 		expect(demoStartupProblem(seed, false)).toBeUndefined();
@@ -109,16 +109,16 @@ describe("starting a demo", () => {
 		expect(demoStartupProblem(seed, true)).toMatch(/DBVISION_ALLOW_SIGNUP/);
 	});
 
-	it.each([0, 2])("refuses a database with %i accounts", (users) => {
-		expect(demoStartupProblem({ ...seed, users }, false)).toBe(
-			`Demo mode needs exactly one seeded account, found ${users}.`,
+	it.each([0, 2])("refuses a database with %i accounts", (accounts) => {
+		expect(demoStartupProblem({ ...seed, accounts }, false)).toBe(
+			`Demo mode needs exactly one seeded account, found ${accounts}.`,
 		);
 	});
 
 	it.each([[[]], [[shop, shop]]])(
 		"refuses a database without exactly one connection",
 		(connections) => {
-			expect(demoStartupProblem({ users: 1, connections }, false)).toBe(
+			expect(demoStartupProblem({ accounts: 1, connections }, false)).toBe(
 				`Demo mode needs exactly one seeded connection, found ${connections.length}.`,
 			);
 		},
@@ -133,7 +133,7 @@ describe("starting a demo", () => {
 	])("refuses a connection that reaches %o", (change) => {
 		expect(
 			demoStartupProblem(
-				{ users: 1, connections: [{ ...shop, ...change }] },
+				{ accounts: 1, connections: [{ ...shop, ...change }] },
 				false,
 			),
 		).toBe(

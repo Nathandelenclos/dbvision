@@ -43,3 +43,17 @@ export function createDrizzleConnectionViews(
 		},
 	};
 }
+
+/** Where every stored connection points, for all accounts. It carries no secret and no owner. */
+export function readDrizzleConnectionTargets(db: MetadataDatabase) {
+	return db
+		.select({
+			engine: table.engine,
+			host: table.host,
+			port: table.port,
+			database: table.database,
+			user: table.username,
+		})
+		.from(table)
+		.all();
+}

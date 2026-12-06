@@ -262,7 +262,25 @@ describe("demo mode", () => {
 		vi.stubEnv("DBVISION_ALLOW_SIGNUP", undefined);
 	});
 
-	it("starts on the prepared seed, says so, and sweeps nothing", async () => {
+	it("starts on the prepared seed", async () => {
+		seedDemo({});
+
+		await start();
+
+		expect(serve).toHaveBeenCalledOnce();
+	});
+
+	it("says the instance is a demo", async () => {
+		seedDemo({});
+
+		await start();
+
+		expect(console.log).toHaveBeenCalledWith(
+			"Demo mode is on. The instance is read-only, with AI, MCP and SQL history off.",
+		);
+	});
+
+	it("sweeps nothing", async () => {
 		seedDemo({});
 		const db = openDatabase(process.env.DBVISION_DATA_DIR ?? "");
 		db.insert(oauthClient)
@@ -277,10 +295,6 @@ describe("demo mode", () => {
 
 		await start();
 
-		expect(serve).toHaveBeenCalledOnce();
-		expect(console.log).toHaveBeenCalledWith(
-			"Demo mode is on. The instance is read-only, with AI, MCP and SQL history off.",
-		);
 		const after = openDatabase(process.env.DBVISION_DATA_DIR ?? "");
 		expect(after.select().from(oauthClient).all()).toHaveLength(1);
 	});

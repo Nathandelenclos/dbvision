@@ -3,16 +3,17 @@ import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
 import {
+	countAccounts,
 	createAuthForStartup,
 	isSignUpOpen,
 	loadAuthSecret,
 } from "./auth/auth.ts";
+import { readDrizzleConnectionTargets } from "./connections/infrastructure/drizzle-connection-views.ts";
 import { loadMasterKeys } from "./crypto/master-key.ts";
 import { resealSecrets } from "./crypto/reseal.ts";
 import { createSecretBox } from "./crypto/secret-box.ts";
 import { openDatabaseForStartup } from "./db/index.ts";
 import { demoModeFrom, demoStartupProblem } from "./demo/application/index.ts";
-import { readDrizzleDemoSeed } from "./demo/infrastructure/drizzle-demo-seed.ts";
 import { withSpa } from "./http/spa.ts";
 import { createDrizzleGrants } from "./mcp/infrastructure/drizzle-grants.ts";
 import { createUnusedClientPurge } from "./mcp/infrastructure/drizzle-unused-clients.ts";
@@ -38,7 +39,13 @@ const dataDir = dataDirectory();
 const db = await openDatabaseForStartup(dataDir);
 const allowSignUp = process.env.DBVISION_ALLOW_SIGNUP === "true";
 if (demoMode) {
-	const problem = demoStartupProblem(readDrizzleDemoSeed(db), allowSignUp);
+	const problem = demoStartupProblem(
+		{
+			accounts: await countAccounts(db),
+			connections: readDrizzleConnectionTargets(db),
+		},
+		allowSignUp,
+	);
 	if (problem) throw new Error(problem);
 	console.log(
 		"Demo mode is on. The instance is read-only, with AI, MCP and SQL history off.",

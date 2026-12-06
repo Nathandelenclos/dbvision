@@ -97,21 +97,44 @@ function getSession(app: App, cookie: string) {
 }
 
 describe("a regular instance", () => {
-	it("says it is not a demo and keeps what a demo turns off", async () => {
+	it("says it is not a demo", async () => {
 		const app = startApp();
 
 		const capabilities = await app.request("/api/capabilities");
-		expect(await capabilities.json()).toEqual({ demoMode: false });
-		expect(await (await app.request("/api/sign-up")).json()).toEqual({
-			open: true,
-		});
 
+		expect(await capabilities.json()).toEqual({ demoMode: false });
+	});
+
+	it("keeps sign-up open on an empty database", async () => {
+		const app = startApp();
+
+		const signUpStatus = await app.request("/api/sign-up");
+
+		expect(await signUpStatus.json()).toEqual({ open: true });
+	});
+
+	it("still tests a connection", async () => {
+		const app = startApp();
 		const cookie = cookieFrom(await signUp(app, credentials("ada")));
+
 		const probe = await post(app, "/api/connections/test", seeded, cookie);
+
 		expect(probe.status).toBe(200);
-		expect(
-			(await send(app, "GET", "/api/llm-settings", undefined, cookie)).status,
-		).toBe(200);
+	});
+
+	it("still serves the AI settings", async () => {
+		const app = startApp();
+		const cookie = cookieFrom(await signUp(app, credentials("ada")));
+
+		const settings = await send(
+			app,
+			"GET",
+			"/api/llm-settings",
+			undefined,
+			cookie,
+		);
+
+		expect(settings.status).toBe(200);
 	});
 
 	it("serves MCP when it has a public origin", async () => {
@@ -134,45 +157,94 @@ describe("a demo", () => {
 		expect(await capabilities.json()).toEqual({ demoMode: true });
 	});
 
-	it("lets the visitor sign in and explore the seeded connection", async () => {
-		const { app, visit, path, dataDir } = await startDemo();
-		const cookie = await visit();
+	it("signs the visitor in as the seeded account", async () => {
+		const { app, visit } = await startDemo();
 
-		const current = await getSession(app, cookie);
+		const current = await getSession(app, await visit());
+
 		expect(await current.json()).toMatchObject({
 			user: { email: "visitor@example.com" },
 		});
+	});
+
+	it("lists the seeded connection", async () => {
+		const { app, visit } = await startDemo();
+
 		const listed = await send(
 			app,
 			"GET",
 			"/api/connections",
 			undefined,
-			cookie,
+			await visit(),
 		);
+
 		expect(await listed.json()).toMatchObject([seeded]);
-		for (const read of [
-			"",
-			"/structure",
-			"/tables/public/orders",
-			"/diagram",
-			"/completions",
-		])
-			expect(
-				(await send(app, "GET", `${path}${read}`, undefined, cookie)).status,
-				read,
-			).toBe(200);
-		expect(
-			(await send(app, "GET", "/api/engines", undefined, cookie)).status,
-		).toBe(200);
+	});
+
+	it.each([
+		["the connection", ""],
+		["its structure", "/structure"],
+		["a table", "/tables/public/orders"],
+		["its diagram", "/diagram"],
+		["its completions", "/completions"],
+	])("lets the visitor read %s", async (_what, read) => {
+		const { app, visit, path } = await startDemo();
+
+		const response = await send(
+			app,
+			"GET",
+			`${path}${read}`,
+			undefined,
+			await visit(),
+		);
+
+		expect(response.status).toBe(200);
+	});
+
+	it("tells the visitor which engines exist", async () => {
+		const { app, visit } = await startDemo();
+
+		const engines = await send(
+			app,
+			"GET",
+			"/api/engines",
+			undefined,
+			await visit(),
+		);
+
+		expect(engines.status).toBe(200);
+	});
+
+	it("lets the visitor read a page of a table", async () => {
+		const { app, visit, path } = await startDemo();
+
 		const rows = await post(
 			app,
 			`${path}/rows`,
 			{ schema: "public", table: "orders" },
-			cookie,
+			await visit(),
 		);
+
 		expect(await rows.json()).toMatchObject({ rows: [[1]] });
-		const query = await post(app, `${path}/query`, { sql: "SELECT 1" }, cookie);
+	});
+
+	it("lets the visitor run a statement", async () => {
+		const { app, visit, path } = await startDemo();
+
+		const query = await post(
+			app,
+			`${path}/query`,
+			{ sql: "SELECT 1" },
+			await visit(),
+		);
+
 		expect(await query.json()).toMatchObject({ rows: [[1]] });
+	});
+
+	it("keeps no record of what the visitor runs", async () => {
+		const { app, visit, path, dataDir } = await startDemo();
+
+		await post(app, `${path}/query`, { sql: "SELECT 1" }, await visit());
 
 		// Every visitor is the same account: nothing they run is kept.
 		expect(readExecutions(dataDir)).toEqual([]);

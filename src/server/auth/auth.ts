@@ -331,6 +331,11 @@ export function protectMcp(
 	};
 }
 
+/** How many accounts can sign in. */
+export function countAccounts(db: MetadataDatabase) {
+	return db.$count(schema.user);
+}
+
 /**
  * Sign-up is open until the first user exists, then only when explicitly allowed. A demo
  * never opens it, even on an empty database.
@@ -340,7 +345,7 @@ export async function isSignUpOpen(
 	allowSignUp: boolean,
 	demoMode = false,
 ) {
-	return !demoMode && (allowSignUp || (await db.$count(schema.user)) === 0);
+	return !demoMode && (allowSignUp || (await countAccounts(db)) === 0);
 }
 
 const minSecretLength = 32;
