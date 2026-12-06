@@ -1,9 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
+import { toast } from "sonner";
 import { Button } from "../../components/ui/button.tsx";
 import { Card, CardContent } from "../../components/ui/card.tsx";
+import { ConfirmDialog } from "../../components/ui/confirm-dialog.tsx";
 import {
 	Form,
 	FormControl,
@@ -25,11 +27,14 @@ import {
 } from "./api.ts";
 
 const providers = {
-	openai: "OpenAI",
-	anthropic: "Anthropic",
-	mistral: "Mistral",
-	"openai-compatible": "OpenAI-compatible",
-} satisfies Record<LlmSettingsInput["provider"], string>;
+	openai: { label: "OpenAI", example: "gpt-4.1-mini" },
+	anthropic: { label: "Anthropic", example: "claude-sonnet-4-5" },
+	mistral: { label: "Mistral", example: "mistral-small-latest" },
+	"openai-compatible": { label: "OpenAI-compatible", example: "llama3.2" },
+} satisfies Record<
+	LlmSettingsInput["provider"],
+	{ label: string; example: string }
+>;
 
 const defaults = {
 	provider: "openai",
@@ -51,31 +56,46 @@ const saveErrors: Partial<Record<string, [keyof Fields, string]>> = {
 	"invalid-base-url": ["baseUrl", "Use an allowed HTTP or HTTPS base URL."],
 };
 
-export function AiSettingsPage({ userId }: { userId: string }) {
+export function AiSettingsPage({
+	userId,
+	children,
+}: {
+	userId: string;
+	children?: ReactNode;
+}) {
 	const query = llmSettingsQuery(userId);
 	const settings = useQuery(query);
 	return (
-		<main className="mx-auto grid max-w-2xl gap-4 p-6">
-			<header className="flex items-center justify-between gap-4">
-				<h1 className="text-2xl font-semibold">AI settings</h1>
-				<Button asChild variant="outline">
+		<main className="mx-auto grid max-w-3xl gap-6 p-4 sm:p-6">
+			<header className="flex flex-wrap items-center justify-between gap-3">
+				<h1 className="text-page-title font-semibold">AI settings</h1>
+				<Button asChild variant="ghost" className="max-sm:min-h-11">
 					<Link to="/">Back to home</Link>
 				</Button>
 			</header>
+			<p className="text-muted-foreground">
+				Your API key enables AI chat, natural-language SQL and chart
+				suggestions. Each database connection’s AI data mode controls what the
+				provider can see.
+			</p>
 			{settings.isPending && <p role="status">Loading AI settings…</p>}
 			{settings.isError && (
 				<div className="grid justify-items-start gap-2">
 					<p role="alert" className="text-sm text-destructive">
 						Could not load AI settings.
 					</p>
-					<Button variant="outline" onClick={() => settings.refetch()}>
+					<Button
+						variant="outline"
+						className="max-sm:min-h-11"
+						onClick={() => settings.refetch()}
+					>
 						Try again
 					</Button>
 				</div>
 			)}
 			{settings.data && (
-				<Card>
-					<CardContent>
+				<Card className="rounded-lg py-4 shadow-none">
+					<CardContent className="px-4">
 						<AiSettingsForm
 							key={userId}
 							userId={userId}
@@ -84,6 +104,7 @@ export function AiSettingsPage({ userId }: { userId: string }) {
 					</CardContent>
 				</Card>
 			)}
+			{children}
 		</main>
 	);
 }
@@ -106,13 +127,18 @@ function AiSettingsForm({
 			apiKey: "",
 		},
 	});
-	const compatible =
-		useWatch({ control: form.control, name: "provider" }) ===
-		"openai-compatible";
+	const provider = useWatch({ control: form.control, name: "provider" });
+	const compatible = provider === "openai-compatible";
 	const { errors, isDirty, isSubmitting } = form.formState;
 	const [action, setAction] = useState<"test" | "remove">();
-	const [notice, setNotice] = useState<{ ok: boolean; message: string }>();
+	const [testError, setTestError] = useState<string>();
 	const busy = isSubmitting || !!action;
+	const testHint = useId();
+	const testDescription = !settings.configured
+		? "Save your provider settings and API key before testing."
+		: isDirty
+			? "Test uses the saved settings."
+			: undefined;
 	const focusAfter = useRef<() => void>(undefined);
 	useEffect(() => {
 		if (busy) return;
@@ -121,7 +147,7 @@ function AiSettingsForm({
 	}, [busy]);
 
 	async function save({ provider, model, baseUrl, apiKey }: Fields) {
-		setNotice(undefined);
+		setTestError(undefined);
 		form.clearErrors();
 		const target = {
 			provider,
@@ -151,7 +177,7 @@ function AiSettingsForm({
 				hasKey: true,
 			});
 			form.reset({ ...target, baseUrl: target.baseUrl ?? "", apiKey: "" });
-			setNotice({ ok: true, message: "AI settings saved." });
+			toast.success("AI settings saved.");
 		} catch {
 			form.setError("root", {
 				message: "Could not save AI settings. Try again.",
@@ -165,27 +191,22 @@ function AiSettingsForm({
 
 	async function test() {
 		setAction("test");
-		setNotice(undefined);
+		setTestError(undefined);
 		focusAfter.current = () => testButton.current?.focus();
 		try {
 			const result = await testLlmSettings();
-			setNotice(
-				result.ok ? { ok: true, message: "Provider test passed." } : result,
-			);
+			if (result.ok) toast.success("Provider test passed.");
+			else setTestError(result.message);
 		} catch {
-			setNotice({
-				ok: false,
-				message: "Could not test the provider. Try again.",
-			});
+			setTestError("Could not test the provider. Try again.");
 		} finally {
 			setAction(undefined);
 		}
 	}
 
 	async function remove() {
-		if (!window.confirm("Remove your AI settings and saved API key?")) return;
 		setAction("remove");
-		setNotice(undefined);
+		setTestError(undefined);
 		focusAfter.current = () => removeButton.current?.focus();
 		try {
 			await removeLlmSettings();
@@ -193,12 +214,9 @@ function AiSettingsForm({
 			queryClient.setQueryData(query.queryKey, emptyLlmSettings);
 			form.reset(defaults);
 			focusAfter.current = () => form.setFocus("provider");
-			setNotice({ ok: true, message: "AI settings removed." });
+			toast.success("AI settings removed.");
 		} catch {
-			setNotice({
-				ok: false,
-				message: "Could not remove AI settings. Try again.",
-			});
+			toast.error("Could not remove AI settings. Try again.");
 		} finally {
 			setAction(undefined);
 		}
@@ -211,10 +229,7 @@ function AiSettingsForm({
 				onSubmit={form.handleSubmit(save)}
 				className="grid gap-4"
 			>
-				<p className="text-sm text-muted-foreground">
-					All fields are required.
-				</p>
-				<fieldset disabled={busy} className="grid gap-4">
+				<fieldset disabled={busy} className="grid min-w-0 gap-4">
 					<FormField
 						control={form.control}
 						name="provider"
@@ -225,9 +240,9 @@ function AiSettingsForm({
 									<select
 										{...field}
 										required
-										className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+										className="h-7 w-full rounded-md border border-input bg-background px-3 max-sm:min-h-11"
 									>
-										{Object.entries(providers).map(([id, label]) => (
+										{Object.entries(providers).map(([id, { label }]) => (
 											<option key={id} value={id}>
 												{label}
 											</option>
@@ -247,8 +262,16 @@ function AiSettingsForm({
 							<FormItem>
 								<FormLabel>Model</FormLabel>
 								<FormControl>
-									<Input {...field} required maxLength={256} />
+									<Input
+										{...field}
+										required
+										maxLength={256}
+										className="max-sm:min-h-11"
+									/>
 								</FormControl>
+								<FormDescription>
+									Example: <code>{providers[provider].example}</code>
+								</FormDescription>
 								<FormMessage />
 							</FormItem>
 						)}
@@ -265,7 +288,13 @@ function AiSettingsForm({
 								<FormItem>
 									<FormLabel>Base URL</FormLabel>
 									<FormControl>
-										<Input {...field} type="url" required maxLength={2048} />
+										<Input
+											{...field}
+											type="url"
+											required
+											maxLength={2048}
+											className="max-sm:min-h-11"
+										/>
 									</FormControl>
 									<FormMessage />
 								</FormItem>
@@ -291,6 +320,7 @@ function AiSettingsForm({
 										autoComplete="new-password"
 										required={!settings.hasKey}
 										maxLength={4096}
+										className="max-sm:min-h-11"
 									/>
 								</FormControl>
 								{settings.hasKey && (
@@ -300,7 +330,7 @@ function AiSettingsForm({
 							</FormItem>
 						)}
 					/>
-					<div className="flex flex-wrap gap-2">
+					<div className="flex flex-wrap gap-2 border-t pt-4 [&_button]:max-sm:min-h-11">
 						<Button ref={saveButton} type="submit">
 							{isSubmitting ? "Saving…" : "Save"}
 						</Button>
@@ -308,39 +338,42 @@ function AiSettingsForm({
 							ref={testButton}
 							type="button"
 							variant="outline"
+							aria-describedby={testDescription ? testHint : undefined}
 							disabled={!settings.configured}
 							onClick={test}
 						>
 							{action === "test" ? "Testing…" : "Test"}
 						</Button>
 						{settings.configured && (
-							<Button
-								ref={removeButton}
-								type="button"
-								variant="destructive"
-								onClick={remove}
-							>
-								{action === "remove" ? "Removing…" : "Remove"}
-							</Button>
+							<ConfirmDialog
+								trigger={
+									<Button ref={removeButton} type="button" variant="outline">
+										{action === "remove" ? "Removing…" : "Remove"}
+									</Button>
+								}
+								title="Remove AI settings?"
+								description="This removes your saved API key and disables AI features until you configure a provider again."
+								confirmLabel="Remove"
+								onConfirm={remove}
+							/>
 						)}
 					</div>
 				</fieldset>
-				{settings.configured && isDirty && (
-					<p className="text-sm text-muted-foreground" role="status">
-						Test uses the saved settings.
+				<p
+					id={testHint}
+					className="text-ui-sm text-muted-foreground empty:absolute"
+					role="status"
+				>
+					{testDescription}
+				</p>
+				{testError && (
+					<p className="text-ui text-destructive" role="alert">
+						{testError}
 					</p>
 				)}
 				{errors.root?.message && (
 					<p role="alert" className="text-sm text-destructive">
 						{errors.root.message}
-					</p>
-				)}
-				{notice && (
-					<p
-						role={notice.ok ? "status" : "alert"}
-						className={notice.ok ? "text-sm" : "text-sm text-destructive"}
-					>
-						{notice.message}
 					</p>
 				)}
 			</form>

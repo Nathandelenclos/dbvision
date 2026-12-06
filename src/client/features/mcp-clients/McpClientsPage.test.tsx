@@ -81,6 +81,21 @@ it("shows both registration types, hosts, permissions, connections and dates", a
 	expect(
 		within(first).getByRole("heading", { name: "Claude Code" }),
 	).toBeDefined();
+	const firstDetails = within(first).getByText("Protocol details");
+	const secondDetails = within(second).getByText("Protocol details");
+	assert(firstDetails.parentElement instanceof HTMLDetailsElement);
+	assert(secondDetails.parentElement instanceof HTMLDetailsElement);
+	expect(firstDetails.parentElement.open).toBe(false);
+	for (const label of ["Allowed connections", "Last used"]) {
+		const field = within(first).getByText(label);
+		expect(field.closest("details")).toBeNull();
+		expect(
+			field.compareDocumentPosition(firstDetails) &
+				Node.DOCUMENT_POSITION_FOLLOWING,
+		).toBeTruthy();
+	}
+	firstDetails.parentElement.open = true;
+	secondDetails.parentElement.open = true;
 	for (const text of [
 		"CIMD",
 		"claude.example",
@@ -112,7 +127,28 @@ it("shows both registration types, hosts, permissions, connections and dates", a
 it("explains how to connect an MCP client when the list is empty", async () => {
 	visit(Response.json([]));
 	expect(await screen.findByText("No authorized MCP clients.")).toBeDefined();
-	expect(screen.getByText("docs/guides/connect-mcp-clients.md")).toBeDefined();
+	const endpoint = new URL("/mcp", window.location.origin).href;
+	expect(screen.getByText(endpoint)).toBeDefined();
+	const writeText = vi
+		.fn<(text: string) => Promise<void>>()
+		.mockResolvedValue(undefined);
+	vi.stubGlobal(
+		"navigator",
+		Object.create(navigator, {
+			clipboard: { value: { writeText } },
+		}),
+	);
+	for (const [label, command] of [
+		["MCP endpoint", endpoint],
+		["Claude Code", `claude mcp add --transport http dbvision '${endpoint}'`],
+		[
+			"Codex",
+			`codex mcp add dbvision --url '${endpoint}'\ncodex mcp login dbvision`,
+		],
+	]) {
+		fireEvent.click(screen.getByRole("button", { name: `Copy ${label}` }));
+		expect(writeText).toHaveBeenLastCalledWith(command);
+	}
 });
 
 it("shows loading and allows a failed list request to be retried", async () => {
