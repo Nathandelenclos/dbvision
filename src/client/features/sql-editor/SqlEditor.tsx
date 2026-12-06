@@ -21,16 +21,16 @@ const defaultSchemas = { postgres: "public", mssql: "dbo", sqlite: "main" };
 
 const editorTheme = EditorView.theme({
 	"&.cm-editor": {
-		minHeight: "12rem",
+		height: "100%",
 		backgroundColor: "var(--card)",
 		color: "var(--foreground)",
 	},
-	"&.cm-focused": { outline: "2px solid var(--ring)", outlineOffset: "2px" },
+	"&.cm-focused": { outline: "2px solid var(--ring)", outlineOffset: "-2px" },
 	".cm-scroller": {
 		overflow: "auto",
-		maxHeight: "50vh",
 		fontFamily: "var(--font-mono)",
 	},
+	".cm-content": { paddingBlock: "0.5rem" },
 	".cm-gutters": {
 		backgroundColor: "var(--muted)",
 		color: "var(--muted-foreground)",
@@ -50,8 +50,10 @@ const editorTheme = EditorView.theme({
 		backgroundColor: "var(--selection)",
 		color: "var(--foreground)",
 	},
-	// The fallback highlighter in basicSetup uses a light palette.
-	".dark & .cm-line span": { color: "var(--foreground)" },
+	// Lighten the default syntax palette on dark surfaces while retaining distinct hues.
+	".dark & .cm-line span:not([class^='cm-'])": {
+		filter: "brightness(0.35) invert(1) hue-rotate(180deg)",
+	},
 });
 
 type SqlProblem = { line: number; column?: number; message: string };
@@ -60,6 +62,7 @@ export function SqlEditor({
 	engine,
 	database,
 	schema,
+	initialSql = "",
 	problem,
 	loadedStatement,
 	proposal,
@@ -69,6 +72,7 @@ export function SqlEditor({
 	engine: Engine;
 	database?: string | null;
 	schema?: Record<string, string[]>;
+	initialSql?: string;
 	problem?: SqlProblem;
 	loadedStatement?: { sql: string };
 	proposal?: { sql: string };
@@ -78,6 +82,7 @@ export function SqlEditor({
 	const host = useRef<HTMLDivElement>(null);
 	const view = useRef<EditorView>(null);
 	const [language] = useState(() => new Compartment());
+	const [initialDoc] = useState(initialSql);
 	const changeStatement = useEffectEvent(onChange);
 	const runStatement = useEffectEvent(onRun);
 
@@ -85,9 +90,11 @@ export function SqlEditor({
 		if (!host.current) return;
 		const editor = new EditorView({
 			parent: host.current,
+			doc: initialDoc,
 			extensions: [
 				basicSetup,
 				editorTheme,
+				EditorView.lineWrapping,
 				language.of([]),
 				EditorView.contentAttributes.of({ "aria-label": "SQL statement" }),
 				EditorView.updateListener.of((update) => {
@@ -111,7 +118,7 @@ export function SqlEditor({
 			view.current = null;
 			editor.destroy();
 		};
-	}, [language]);
+	}, [initialDoc, language]);
 
 	useEffect(() => {
 		const defaultSchema =
@@ -175,5 +182,5 @@ export function SqlEditor({
 		}
 	}, [problem]);
 
-	return <div className="min-w-0 rounded-md border" ref={host} />;
+	return <div className="h-full min-w-0" ref={host} />;
 }

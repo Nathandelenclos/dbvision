@@ -150,6 +150,13 @@ export function WorkbenchShell({
 				return;
 			const key = event.key.toLowerCase();
 			if (key === "k") {
+				if (
+					event.defaultPrevented ||
+					document.activeElement?.closest(".cm-editor") ||
+					(event.target instanceof Element &&
+						event.target.closest(".cm-editor"))
+				)
+					return;
 				event.preventDefault();
 				if (paletteOpen) setPaletteOpen(false);
 				else openPalette();
