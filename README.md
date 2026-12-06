@@ -6,6 +6,8 @@
 
 Explore any database from your browser: schema, data and SQL. Let AI clients connect through an MCP server with OAuth, and use built-in AI features (chat with your data, natural language to SQL, generated charts) with your own LLM key.
 
+Documentation: [dbvision.delenclosnathan.fr](https://dbvision.delenclosnathan.fr).
+
 Status: early development.
 
 ## Install with Docker

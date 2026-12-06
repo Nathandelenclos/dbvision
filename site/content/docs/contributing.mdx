@@ -1,0 +1,33 @@
+---
+title: Contributing
+description: Local development setup, sample databases, tests, and workflow for contributing to DBVision.
+---
+
+DBVision is Apache-2.0 licensed. See [CONTRIBUTING.md](https://github.com/Nathandelenclos/dbvision/blob/main/CONTRIBUTING.md) and the [delivery workflow](https://github.com/Nathandelenclos/dbvision/blob/main/docs/development/workflow.md) for full details.
+
+## Local development
+
+You need the Node.js version in `.node-version` and the `pnpm` version pinned in `package.json`:
+
+```sh
+pnpm install
+pnpm dev        # API on :3000, Vite client on :5173
+pnpm test
+pnpm typecheck
+pnpm lint
+```
+
+## Sample databases
+
+`compose.yaml` starts seeded PostgreSQL, MySQL, and SQL Server containers on `127.0.0.1` for local development:
+
+```sh
+docker compose up -d
+docker compose down -v
+```
+
+## Architecture & ADRs
+
+- Code follows vertical slices with Clean Architecture inside each slice (`src/server/<slice>/` and `src/client/features/<slice>/`).
+- Significant architectural choices are recorded under [`docs/adr/`](https://github.com/Nathandelenclos/dbvision/tree/main/docs/adr).
+- Every PR requires tests covering new behaviour, passing `pnpm typecheck`, `pnpm lint`, and Conventional Commits titles.

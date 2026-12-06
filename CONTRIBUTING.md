@@ -65,6 +65,17 @@ Integration tests start the same databases with Testcontainers and need Docker. 
 
 The commands and code conventions are listed in [AGENTS.md](AGENTS.md#commands). The full workflow is described in [docs/development/workflow.md](docs/development/workflow.md), and significant decisions in [docs/adr](docs/adr/README.md).
 
+### Public documentation site
+
+The public landing page and documentation live in `site/` (Next.js static export + Fumadocs, independent of the root `pnpm` workspace):
+
+```sh
+npm --prefix site ci
+npm --prefix site run dev
+npm --prefix site run build
+npm --prefix site test
+```
+
 ## License
 
 By contributing, you agree that your contributions are licensed under the Apache License 2.0, like the rest of the project.

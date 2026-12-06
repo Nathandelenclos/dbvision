@@ -1,0 +1,26 @@
+---
+title: Schema Explorer & Data Grid
+description: Browse schemas, tables, views, columns, indexes, and foreign keys, and inspect rows in a virtualized data grid.
+---
+
+Once a connection is open, DBVision displays the database workspace with a schema tree, table metadata views, and a virtualized data grid.
+
+## Schema tree
+
+The explorer lists schemas, tables, and views for the selected connection. Selecting an item opens its detail view with tabs for structure and data.
+
+## Table structure
+
+For each table or view, DBVision introspects and displays:
+
+- **Columns**: column names, data types, nullability, and defaults.
+- **Primary keys**: primary key column membership.
+- **Indexes**: index names and indexed columns.
+- **Foreign keys**: referenced tables and column mappings.
+
+## Virtualized data grid
+
+The **Data** tab renders rows in a virtualized grid powered by TanStack Table and TanStack Virtual, keeping large result sets responsive in the browser.
+
+- Rows are fetched in pages from the target database in read-only mode.
+- Wide or binary values and engine-specific types (such as out-of-range SQL Server decimals) are formatted safely for display.
