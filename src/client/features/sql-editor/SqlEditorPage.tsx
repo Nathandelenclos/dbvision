@@ -67,6 +67,8 @@ export function SqlEditorPage({
 	const id = useId();
 	const queryClient = useQueryClient();
 	const form = useRef<HTMLFormElement>(null);
+	const editorPane = useRef<HTMLDivElement>(null);
+	const returnToEditor = useRef(false);
 	const running = useRef(false);
 	const draftKey = `dbvision.sql.draft.${JSON.stringify([userId, connectionId, tab])}`;
 	const [statement, setStatement] = useState(() => {
@@ -364,7 +366,7 @@ export function SqlEditorPage({
 										)}
 									</p>
 								)}
-								<div className="min-h-0 flex-1">
+								<div ref={editorPane} className="min-h-0 flex-1">
 									<SqlEditor
 										engine={connection.data.engine}
 										database={connection.data.database}
@@ -456,8 +458,19 @@ export function SqlEditorPage({
 							userId={userId}
 							connectionId={connectionId}
 							onLoad={(sql) => {
+								returnToEditor.current = true;
 								setLoadedStatement({ sql });
 								setHistoryOpen(false);
+							}}
+							onCloseAutoFocus={(event) => {
+								if (!returnToEditor.current) return;
+								returnToEditor.current = false;
+								const editor =
+									editorPane.current?.querySelector<HTMLElement>(".cm-content");
+								if (editor) {
+									event.preventDefault();
+									editor.focus();
+								}
 							}}
 						/>
 					)}

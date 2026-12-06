@@ -14,10 +14,12 @@ export function SqlHistoryPanel({
 	userId,
 	connectionId,
 	onLoad,
+	onCloseAutoFocus,
 }: {
 	userId: string;
 	connectionId: string;
 	onLoad: (statement: string) => void;
+	onCloseAutoFocus: (event: Event) => void;
 }) {
 	const history = useInfiniteQuery(sqlHistoryQuery(userId, connectionId));
 	const entries = history.data?.pages.flatMap((page) => page.entries) ?? [];
@@ -27,6 +29,7 @@ export function SqlHistoryPanel({
 			side="right"
 			showCloseButton={false}
 			className="w-full gap-0 sm:max-w-md"
+			onCloseAutoFocus={onCloseAutoFocus}
 		>
 			<SheetHeader className="sticky top-0 z-10 border-b bg-card">
 				<div className="flex items-center justify-between gap-2">

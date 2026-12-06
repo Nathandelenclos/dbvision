@@ -112,17 +112,14 @@ function shortcut(editor: HTMLElement) {
 	fireEvent.keyDown(editor, { key: "Enter", ctrlKey: true });
 }
 
-it("loads the SQL from chat navigation and waits for an explicit run", async () => {
-	const client = new QueryClient();
-	client.setQueryData(sessionQuery.queryKey, {
-		user: { id: "ada" },
-	} as Session);
-	const router = createAppRouter(
-		client,
-		createMemoryHistory({ initialEntries: ["/connections/reporting"] }),
+it("loads SQL from chat into a new tab and preserves the existing draft", async () => {
+	const { router } = await openEditor();
+	await act(() =>
+		router.navigate({
+			to: "/connections/$connectionId/chat",
+			params: { connectionId: "reporting" },
+		}),
 	);
-	render(<App queryClient={client} router={router} />);
-	await screen.findByRole("link", { name: "Chat" });
 	await act(() =>
 		router.navigate({
 			to: "/connections/$connectionId/sql",
@@ -130,14 +127,24 @@ it("loads the SQL from chat navigation and waits for an explicit run", async () 
 			state: { chatSql: { connectionId: "reporting", sql: "select 42" } },
 		}),
 	);
-	const editor = await screen.findByRole("textbox", { name: "SQL statement" });
-	expect(editor.textContent).toBe("select 42");
+	await waitFor(() => {
+		expect(router.state.location.search).toHaveProperty("tab");
+		expect(
+			screen.getByRole("textbox", { name: "SQL statement" }).textContent,
+		).toBe("select 42");
+	});
 	expect(runQuery).not.toHaveBeenCalled();
 	fireEvent.click(screen.getByRole("button", { name: "Run" }));
 	await waitFor(() => expect(runQuery).toHaveBeenCalledOnce());
 	expect(JSON.parse(String(runQuery.mock.lastCall?.[0].body)).sql).toBe(
 		"select 42",
 	);
+	await act(() => router.navigate({ href: "/connections/reporting/sql" }));
+	expect(
+		EditorView.findFromDOM(
+			screen.getByRole("textbox", { name: "SQL statement" }),
+		)?.state.doc.toString(),
+	).toBe(statement);
 });
 
 it.each([
@@ -547,6 +554,7 @@ it("lists history and loads complete SQL into the editor without running it", as
 
 	fireEvent.click(load);
 	expect(editor.textContent).toBe("SELECT '<id>'");
+	await waitFor(() => expect(document.activeElement).toBe(editor));
 	expect(runQuery).not.toHaveBeenCalled();
 });
 

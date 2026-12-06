@@ -1,4 +1,4 @@
-import { createFileRoute, useLocation } from "@tanstack/react-router";
+import { createFileRoute, redirect, useLocation } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { SqlEditorPage } from "../../../features/sql-editor/index.ts";
 
@@ -21,8 +21,26 @@ export const Route = createFileRoute(
 					? String(search.tab)
 					: undefined,
 	}),
+	beforeLoad: ({ location, params, search }) => {
+		const { chatSql } = location.state;
+		if (!search.tab && chatSql?.connectionId === params.connectionId) {
+			throw redirect({
+				to: "/connections/$connectionId/sql",
+				params,
+				search: { tab: newQueryTabId() },
+				state: location.state,
+				replace: true,
+			});
+		}
+	},
 	component: Sql,
 });
+
+function newQueryTabId() {
+	return Array.from(crypto.getRandomValues(new Uint32Array(2)), (value) =>
+		value.toString(36),
+	).join("-");
+}
 
 function Sql() {
 	const { session } = Route.useRouteContext();
@@ -53,12 +71,7 @@ function Sql() {
 			openNewQuery={() =>
 				void navigate({
 					params: { connectionId },
-					search: {
-						tab: Array.from(
-							crypto.getRandomValues(new Uint32Array(2)),
-							(value) => value.toString(36),
-						).join("-"),
-					},
+					search: { tab: newQueryTabId() },
 				})
 			}
 		/>
