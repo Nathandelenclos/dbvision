@@ -58,6 +58,12 @@ export function ConsentPage({
 							access your DBVision account and selected connections?
 						</p>
 					)}
+					{details.data && (
+						<p className="text-(length:--text-ui-sm) text-muted-foreground">
+							The client name is provided by the client and is not verified by
+							DBVision.
+						</p>
+					)}
 				</CardHeader>
 				<CardContent className="grid gap-4">
 					{!request ? (

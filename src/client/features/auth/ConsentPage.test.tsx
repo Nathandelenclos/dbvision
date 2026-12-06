@@ -276,6 +276,11 @@ describe("choosing the connections an MCP client may use", () => {
 		expect(
 			screen.getByText("Accepting or denying returns you to your MCP client."),
 		).toBeDefined();
+		expect(
+			screen.getByText(
+				"The client name is provided by the client and is not verified by DBVision.",
+			),
+		).toBeDefined();
 
 		const group = screen.getByRole("group", {
 			name: "Connections this client may use",
