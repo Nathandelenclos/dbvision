@@ -39,8 +39,8 @@ function ResizableHandle({
 			{...props}
 		>
 			{withHandle && (
-				<div className="z-10 flex h-4 w-3 items-center justify-center rounded-xs border border-input bg-card">
-					<GripVerticalIcon className="size-2.5" />
+				<div className="z-10 flex h-4 w-3 items-center justify-center rounded-xs border border-input bg-card text-foreground">
+					<GripVerticalIcon aria-hidden="true" className="size-2.5" />
 				</div>
 			)}
 		</ResizablePrimitive.Separator>

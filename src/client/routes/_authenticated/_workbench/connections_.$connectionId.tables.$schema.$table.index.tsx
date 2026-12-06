@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { TableDetailPage } from "../../features/structure/index.ts";
+import { TableDetailPage } from "../../../features/structure/index.ts";
 
 export const Route = createFileRoute(
-	"/_authenticated/connections_/$connectionId/tables/$schema/$table/",
+	"/_authenticated/_workbench/connections_/$connectionId/tables/$schema/$table/",
 )({
 	component: TableDetail,
 });

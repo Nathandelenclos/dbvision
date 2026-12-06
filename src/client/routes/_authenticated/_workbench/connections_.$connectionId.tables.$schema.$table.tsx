@@ -1,7 +1,7 @@
 import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
 
 export const Route = createFileRoute(
-	"/_authenticated/connections_/$connectionId/tables/$schema/$table",
+	"/_authenticated/_workbench/connections_/$connectionId/tables/$schema/$table",
 )({
 	component: TableLayout,
 });

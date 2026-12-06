@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { DiagramPage } from "../../features/diagram/index.ts";
+import { DiagramPage } from "../../../features/diagram/index.ts";
 
 export const Route = createFileRoute(
-	"/_authenticated/connections_/$connectionId/diagram",
+	"/_authenticated/_workbench/connections_/$connectionId/diagram",
 )({
 	validateSearch: (search): { schema?: string } => ({
 		schema: typeof search.schema === "string" ? search.schema : undefined,

@@ -12,20 +12,21 @@ import { Route as rootRouteImport } from "./routes/__root"
 import { Route as AuthenticatedRouteImport } from "./routes/_authenticated"
 import { Route as LoginRouteImport } from "./routes/login"
 import { Route as SignupRouteImport } from "./routes/signup"
-import { Route as AuthenticatedIndexRouteImport } from "./routes/_authenticated/index"
-import { Route as AuthenticatedConnectionsRouteImport } from "./routes/_authenticated/connections"
+import { Route as AuthenticatedWorkbenchRouteImport } from "./routes/_authenticated/_workbench"
 import { Route as AuthenticatedConsentRouteImport } from "./routes/_authenticated/consent"
-import { Route as AuthenticatedConnectionsConnectionIdRouteImport } from "./routes/_authenticated/connections_.$connectionId"
-import { Route as AuthenticatedConnectionsNewRouteImport } from "./routes/_authenticated/connections_.new"
-import { Route as AuthenticatedSettingsAiRouteImport } from "./routes/_authenticated/settings/ai"
-import { Route as AuthenticatedSettingsMcpClientsRouteImport } from "./routes/_authenticated/settings/mcp-clients"
-import { Route as AuthenticatedConnectionsConnectionIdChatRouteImport } from "./routes/_authenticated/connections_.$connectionId.chat"
-import { Route as AuthenticatedConnectionsConnectionIdDiagramRouteImport } from "./routes/_authenticated/connections_.$connectionId.diagram"
-import { Route as AuthenticatedConnectionsConnectionIdEditRouteImport } from "./routes/_authenticated/connections_.$connectionId.edit"
-import { Route as AuthenticatedConnectionsConnectionIdSqlRouteImport } from "./routes/_authenticated/connections_.$connectionId.sql"
-import { Route as AuthenticatedConnectionsConnectionIdTablesSchemaTableRouteImport } from "./routes/_authenticated/connections_.$connectionId.tables.$schema.$table"
-import { Route as AuthenticatedConnectionsConnectionIdTablesSchemaTableIndexRouteImport } from "./routes/_authenticated/connections_.$connectionId.tables.$schema.$table.index"
-import { Route as AuthenticatedConnectionsConnectionIdTablesSchemaTableDataRouteImport } from "./routes/_authenticated/connections_.$connectionId.tables.$schema.$table.data"
+import { Route as AuthenticatedWorkbenchIndexRouteImport } from "./routes/_authenticated/_workbench/index"
+import { Route as AuthenticatedWorkbenchConnectionsRouteImport } from "./routes/_authenticated/_workbench/connections"
+import { Route as AuthenticatedWorkbenchConnectionsConnectionIdRouteImport } from "./routes/_authenticated/_workbench/connections_.$connectionId"
+import { Route as AuthenticatedWorkbenchConnectionsNewRouteImport } from "./routes/_authenticated/_workbench/connections_.new"
+import { Route as AuthenticatedWorkbenchSettingsAiRouteImport } from "./routes/_authenticated/_workbench/settings/ai"
+import { Route as AuthenticatedWorkbenchSettingsMcpClientsRouteImport } from "./routes/_authenticated/_workbench/settings/mcp-clients"
+import { Route as AuthenticatedWorkbenchConnectionsConnectionIdChatRouteImport } from "./routes/_authenticated/_workbench/connections_.$connectionId.chat"
+import { Route as AuthenticatedWorkbenchConnectionsConnectionIdDiagramRouteImport } from "./routes/_authenticated/_workbench/connections_.$connectionId.diagram"
+import { Route as AuthenticatedWorkbenchConnectionsConnectionIdEditRouteImport } from "./routes/_authenticated/_workbench/connections_.$connectionId.edit"
+import { Route as AuthenticatedWorkbenchConnectionsConnectionIdSqlRouteImport } from "./routes/_authenticated/_workbench/connections_.$connectionId.sql"
+import { Route as AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableRouteImport } from "./routes/_authenticated/_workbench/connections_.$connectionId.tables.$schema.$table"
+import { Route as AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableIndexRouteImport } from "./routes/_authenticated/_workbench/connections_.$connectionId.tables.$schema.$table.index"
+import { Route as AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableDataRouteImport } from "./routes/_authenticated/_workbench/connections_.$connectionId.tables.$schema.$table.data"
 
 const AuthenticatedRoute = AuthenticatedRouteImport.update({
   id: "/_authenticated",
@@ -41,144 +42,157 @@ const SignupRoute = SignupRouteImport.update({
   path: "/signup",
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
-  id: "/",
-  path: "/",
+const AuthenticatedWorkbenchRoute = AuthenticatedWorkbenchRouteImport.update({
+  id: "/_workbench",
   getParentRoute: () => AuthenticatedRoute,
 } as any)
-const AuthenticatedConnectionsRoute =
-  AuthenticatedConnectionsRouteImport.update({
-    id: "/connections",
-    path: "/connections",
-    getParentRoute: () => AuthenticatedRoute,
-  } as any)
 const AuthenticatedConsentRoute = AuthenticatedConsentRouteImport.update({
   id: "/consent",
   path: "/consent",
   getParentRoute: () => AuthenticatedRoute,
 } as any)
-const AuthenticatedConnectionsConnectionIdRoute =
-  AuthenticatedConnectionsConnectionIdRouteImport.update({
-    id: "/connections_/$connectionId",
-    path: "/connections/$connectionId",
-    getParentRoute: () => AuthenticatedRoute,
-  } as any)
-const AuthenticatedConnectionsNewRoute =
-  AuthenticatedConnectionsNewRouteImport.update({
-    id: "/connections_/new",
-    path: "/connections/new",
-    getParentRoute: () => AuthenticatedRoute,
-  } as any)
-const AuthenticatedSettingsAiRoute = AuthenticatedSettingsAiRouteImport.update({
-  id: "/settings/ai",
-  path: "/settings/ai",
-  getParentRoute: () => AuthenticatedRoute,
-} as any)
-const AuthenticatedSettingsMcpClientsRoute =
-  AuthenticatedSettingsMcpClientsRouteImport.update({
-    id: "/settings/mcp-clients",
-    path: "/settings/mcp-clients",
-    getParentRoute: () => AuthenticatedRoute,
-  } as any)
-const AuthenticatedConnectionsConnectionIdChatRoute =
-  AuthenticatedConnectionsConnectionIdChatRouteImport.update({
-    id: "/chat",
-    path: "/chat",
-    getParentRoute: () => AuthenticatedConnectionsConnectionIdRoute,
-  } as any)
-const AuthenticatedConnectionsConnectionIdDiagramRoute =
-  AuthenticatedConnectionsConnectionIdDiagramRouteImport.update({
-    id: "/diagram",
-    path: "/diagram",
-    getParentRoute: () => AuthenticatedConnectionsConnectionIdRoute,
-  } as any)
-const AuthenticatedConnectionsConnectionIdEditRoute =
-  AuthenticatedConnectionsConnectionIdEditRouteImport.update({
-    id: "/edit",
-    path: "/edit",
-    getParentRoute: () => AuthenticatedConnectionsConnectionIdRoute,
-  } as any)
-const AuthenticatedConnectionsConnectionIdSqlRoute =
-  AuthenticatedConnectionsConnectionIdSqlRouteImport.update({
-    id: "/sql",
-    path: "/sql",
-    getParentRoute: () => AuthenticatedConnectionsConnectionIdRoute,
-  } as any)
-const AuthenticatedConnectionsConnectionIdTablesSchemaTableRoute =
-  AuthenticatedConnectionsConnectionIdTablesSchemaTableRouteImport.update({
-    id: "/tables/$schema/$table",
-    path: "/tables/$schema/$table",
-    getParentRoute: () => AuthenticatedConnectionsConnectionIdRoute,
-  } as any)
-const AuthenticatedConnectionsConnectionIdTablesSchemaTableIndexRoute =
-  AuthenticatedConnectionsConnectionIdTablesSchemaTableIndexRouteImport.update({
+const AuthenticatedWorkbenchIndexRoute =
+  AuthenticatedWorkbenchIndexRouteImport.update({
     id: "/",
     path: "/",
-    getParentRoute: () =>
-      AuthenticatedConnectionsConnectionIdTablesSchemaTableRoute,
+    getParentRoute: () => AuthenticatedWorkbenchRoute,
   } as any)
-const AuthenticatedConnectionsConnectionIdTablesSchemaTableDataRoute =
-  AuthenticatedConnectionsConnectionIdTablesSchemaTableDataRouteImport.update({
-    id: "/data",
-    path: "/data",
-    getParentRoute: () =>
-      AuthenticatedConnectionsConnectionIdTablesSchemaTableRoute,
+const AuthenticatedWorkbenchConnectionsRoute =
+  AuthenticatedWorkbenchConnectionsRouteImport.update({
+    id: "/connections",
+    path: "/connections",
+    getParentRoute: () => AuthenticatedWorkbenchRoute,
   } as any)
+const AuthenticatedWorkbenchConnectionsConnectionIdRoute =
+  AuthenticatedWorkbenchConnectionsConnectionIdRouteImport.update({
+    id: "/connections_/$connectionId",
+    path: "/connections/$connectionId",
+    getParentRoute: () => AuthenticatedWorkbenchRoute,
+  } as any)
+const AuthenticatedWorkbenchConnectionsNewRoute =
+  AuthenticatedWorkbenchConnectionsNewRouteImport.update({
+    id: "/connections_/new",
+    path: "/connections/new",
+    getParentRoute: () => AuthenticatedWorkbenchRoute,
+  } as any)
+const AuthenticatedWorkbenchSettingsAiRoute =
+  AuthenticatedWorkbenchSettingsAiRouteImport.update({
+    id: "/settings/ai",
+    path: "/settings/ai",
+    getParentRoute: () => AuthenticatedWorkbenchRoute,
+  } as any)
+const AuthenticatedWorkbenchSettingsMcpClientsRoute =
+  AuthenticatedWorkbenchSettingsMcpClientsRouteImport.update({
+    id: "/settings/mcp-clients",
+    path: "/settings/mcp-clients",
+    getParentRoute: () => AuthenticatedWorkbenchRoute,
+  } as any)
+const AuthenticatedWorkbenchConnectionsConnectionIdChatRoute =
+  AuthenticatedWorkbenchConnectionsConnectionIdChatRouteImport.update({
+    id: "/chat",
+    path: "/chat",
+    getParentRoute: () => AuthenticatedWorkbenchConnectionsConnectionIdRoute,
+  } as any)
+const AuthenticatedWorkbenchConnectionsConnectionIdDiagramRoute =
+  AuthenticatedWorkbenchConnectionsConnectionIdDiagramRouteImport.update({
+    id: "/diagram",
+    path: "/diagram",
+    getParentRoute: () => AuthenticatedWorkbenchConnectionsConnectionIdRoute,
+  } as any)
+const AuthenticatedWorkbenchConnectionsConnectionIdEditRoute =
+  AuthenticatedWorkbenchConnectionsConnectionIdEditRouteImport.update({
+    id: "/edit",
+    path: "/edit",
+    getParentRoute: () => AuthenticatedWorkbenchConnectionsConnectionIdRoute,
+  } as any)
+const AuthenticatedWorkbenchConnectionsConnectionIdSqlRoute =
+  AuthenticatedWorkbenchConnectionsConnectionIdSqlRouteImport.update({
+    id: "/sql",
+    path: "/sql",
+    getParentRoute: () => AuthenticatedWorkbenchConnectionsConnectionIdRoute,
+  } as any)
+const AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableRoute =
+  AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableRouteImport.update(
+    {
+      id: "/tables/$schema/$table",
+      path: "/tables/$schema/$table",
+      getParentRoute: () => AuthenticatedWorkbenchConnectionsConnectionIdRoute,
+    } as any,
+  )
+const AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableIndexRoute =
+  AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableIndexRouteImport.update(
+    {
+      id: "/",
+      path: "/",
+      getParentRoute: () =>
+        AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableRoute,
+    } as any,
+  )
+const AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableDataRoute =
+  AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableDataRouteImport.update(
+    {
+      id: "/data",
+      path: "/data",
+      getParentRoute: () =>
+        AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableRoute,
+    } as any,
+  )
 
 export interface FileRoutesByFullPath {
-  "/": typeof AuthenticatedIndexRoute
+  "/": typeof AuthenticatedWorkbenchIndexRoute
   "/login": typeof LoginRoute
   "/signup": typeof SignupRoute
-  "/connections": typeof AuthenticatedConnectionsRoute
   "/consent": typeof AuthenticatedConsentRoute
-  "/connections/$connectionId": typeof AuthenticatedConnectionsConnectionIdRouteWithChildren
-  "/connections/new": typeof AuthenticatedConnectionsNewRoute
-  "/settings/ai": typeof AuthenticatedSettingsAiRoute
-  "/settings/mcp-clients": typeof AuthenticatedSettingsMcpClientsRoute
-  "/connections/$connectionId/chat": typeof AuthenticatedConnectionsConnectionIdChatRoute
-  "/connections/$connectionId/diagram": typeof AuthenticatedConnectionsConnectionIdDiagramRoute
-  "/connections/$connectionId/edit": typeof AuthenticatedConnectionsConnectionIdEditRoute
-  "/connections/$connectionId/sql": typeof AuthenticatedConnectionsConnectionIdSqlRoute
-  "/connections/$connectionId/tables/$schema/$table": typeof AuthenticatedConnectionsConnectionIdTablesSchemaTableRouteWithChildren
-  "/connections/$connectionId/tables/$schema/$table/data": typeof AuthenticatedConnectionsConnectionIdTablesSchemaTableDataRoute
-  "/connections/$connectionId/tables/$schema/$table/": typeof AuthenticatedConnectionsConnectionIdTablesSchemaTableIndexRoute
+  "/connections": typeof AuthenticatedWorkbenchConnectionsRoute
+  "/connections/$connectionId": typeof AuthenticatedWorkbenchConnectionsConnectionIdRouteWithChildren
+  "/connections/new": typeof AuthenticatedWorkbenchConnectionsNewRoute
+  "/settings/ai": typeof AuthenticatedWorkbenchSettingsAiRoute
+  "/settings/mcp-clients": typeof AuthenticatedWorkbenchSettingsMcpClientsRoute
+  "/connections/$connectionId/chat": typeof AuthenticatedWorkbenchConnectionsConnectionIdChatRoute
+  "/connections/$connectionId/diagram": typeof AuthenticatedWorkbenchConnectionsConnectionIdDiagramRoute
+  "/connections/$connectionId/edit": typeof AuthenticatedWorkbenchConnectionsConnectionIdEditRoute
+  "/connections/$connectionId/sql": typeof AuthenticatedWorkbenchConnectionsConnectionIdSqlRoute
+  "/connections/$connectionId/tables/$schema/$table": typeof AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableRouteWithChildren
+  "/connections/$connectionId/tables/$schema/$table/data": typeof AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableDataRoute
+  "/connections/$connectionId/tables/$schema/$table/": typeof AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableIndexRoute
 }
 export interface FileRoutesByTo {
+  "/": typeof AuthenticatedWorkbenchIndexRoute
   "/login": typeof LoginRoute
   "/signup": typeof SignupRoute
-  "/connections": typeof AuthenticatedConnectionsRoute
   "/consent": typeof AuthenticatedConsentRoute
-  "/": typeof AuthenticatedIndexRoute
-  "/connections/$connectionId": typeof AuthenticatedConnectionsConnectionIdRouteWithChildren
-  "/connections/new": typeof AuthenticatedConnectionsNewRoute
-  "/settings/ai": typeof AuthenticatedSettingsAiRoute
-  "/settings/mcp-clients": typeof AuthenticatedSettingsMcpClientsRoute
-  "/connections/$connectionId/chat": typeof AuthenticatedConnectionsConnectionIdChatRoute
-  "/connections/$connectionId/diagram": typeof AuthenticatedConnectionsConnectionIdDiagramRoute
-  "/connections/$connectionId/edit": typeof AuthenticatedConnectionsConnectionIdEditRoute
-  "/connections/$connectionId/sql": typeof AuthenticatedConnectionsConnectionIdSqlRoute
-  "/connections/$connectionId/tables/$schema/$table/data": typeof AuthenticatedConnectionsConnectionIdTablesSchemaTableDataRoute
-  "/connections/$connectionId/tables/$schema/$table": typeof AuthenticatedConnectionsConnectionIdTablesSchemaTableIndexRoute
+  "/connections": typeof AuthenticatedWorkbenchConnectionsRoute
+  "/connections/$connectionId": typeof AuthenticatedWorkbenchConnectionsConnectionIdRouteWithChildren
+  "/connections/new": typeof AuthenticatedWorkbenchConnectionsNewRoute
+  "/settings/ai": typeof AuthenticatedWorkbenchSettingsAiRoute
+  "/settings/mcp-clients": typeof AuthenticatedWorkbenchSettingsMcpClientsRoute
+  "/connections/$connectionId/chat": typeof AuthenticatedWorkbenchConnectionsConnectionIdChatRoute
+  "/connections/$connectionId/diagram": typeof AuthenticatedWorkbenchConnectionsConnectionIdDiagramRoute
+  "/connections/$connectionId/edit": typeof AuthenticatedWorkbenchConnectionsConnectionIdEditRoute
+  "/connections/$connectionId/sql": typeof AuthenticatedWorkbenchConnectionsConnectionIdSqlRoute
+  "/connections/$connectionId/tables/$schema/$table/data": typeof AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableDataRoute
+  "/connections/$connectionId/tables/$schema/$table": typeof AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   "/_authenticated": typeof AuthenticatedRouteWithChildren
   "/login": typeof LoginRoute
   "/signup": typeof SignupRoute
-  "/_authenticated/connections": typeof AuthenticatedConnectionsRoute
+  "/_authenticated/_workbench": typeof AuthenticatedWorkbenchRouteWithChildren
   "/_authenticated/consent": typeof AuthenticatedConsentRoute
-  "/_authenticated/": typeof AuthenticatedIndexRoute
-  "/_authenticated/connections_/$connectionId": typeof AuthenticatedConnectionsConnectionIdRouteWithChildren
-  "/_authenticated/connections_/new": typeof AuthenticatedConnectionsNewRoute
-  "/_authenticated/settings/ai": typeof AuthenticatedSettingsAiRoute
-  "/_authenticated/settings/mcp-clients": typeof AuthenticatedSettingsMcpClientsRoute
-  "/_authenticated/connections_/$connectionId/chat": typeof AuthenticatedConnectionsConnectionIdChatRoute
-  "/_authenticated/connections_/$connectionId/diagram": typeof AuthenticatedConnectionsConnectionIdDiagramRoute
-  "/_authenticated/connections_/$connectionId/edit": typeof AuthenticatedConnectionsConnectionIdEditRoute
-  "/_authenticated/connections_/$connectionId/sql": typeof AuthenticatedConnectionsConnectionIdSqlRoute
-  "/_authenticated/connections_/$connectionId/tables/$schema/$table": typeof AuthenticatedConnectionsConnectionIdTablesSchemaTableRouteWithChildren
-  "/_authenticated/connections_/$connectionId/tables/$schema/$table/data": typeof AuthenticatedConnectionsConnectionIdTablesSchemaTableDataRoute
-  "/_authenticated/connections_/$connectionId/tables/$schema/$table/": typeof AuthenticatedConnectionsConnectionIdTablesSchemaTableIndexRoute
+  "/_authenticated/_workbench/connections": typeof AuthenticatedWorkbenchConnectionsRoute
+  "/_authenticated/_workbench/": typeof AuthenticatedWorkbenchIndexRoute
+  "/_authenticated/_workbench/connections_/$connectionId": typeof AuthenticatedWorkbenchConnectionsConnectionIdRouteWithChildren
+  "/_authenticated/_workbench/connections_/new": typeof AuthenticatedWorkbenchConnectionsNewRoute
+  "/_authenticated/_workbench/settings/ai": typeof AuthenticatedWorkbenchSettingsAiRoute
+  "/_authenticated/_workbench/settings/mcp-clients": typeof AuthenticatedWorkbenchSettingsMcpClientsRoute
+  "/_authenticated/_workbench/connections_/$connectionId/chat": typeof AuthenticatedWorkbenchConnectionsConnectionIdChatRoute
+  "/_authenticated/_workbench/connections_/$connectionId/diagram": typeof AuthenticatedWorkbenchConnectionsConnectionIdDiagramRoute
+  "/_authenticated/_workbench/connections_/$connectionId/edit": typeof AuthenticatedWorkbenchConnectionsConnectionIdEditRoute
+  "/_authenticated/_workbench/connections_/$connectionId/sql": typeof AuthenticatedWorkbenchConnectionsConnectionIdSqlRoute
+  "/_authenticated/_workbench/connections_/$connectionId/tables/$schema/$table": typeof AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableRouteWithChildren
+  "/_authenticated/_workbench/connections_/$connectionId/tables/$schema/$table/data": typeof AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableDataRoute
+  "/_authenticated/_workbench/connections_/$connectionId/tables/$schema/$table/": typeof AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -186,8 +200,8 @@ export interface FileRouteTypes {
     | "/"
     | "/login"
     | "/signup"
-    | "/connections"
     | "/consent"
+    | "/connections"
     | "/connections/$connectionId"
     | "/connections/new"
     | "/settings/ai"
@@ -201,11 +215,11 @@ export interface FileRouteTypes {
     | "/connections/$connectionId/tables/$schema/$table/"
   fileRoutesByTo: FileRoutesByTo
   to:
+    | "/"
     | "/login"
     | "/signup"
-    | "/connections"
     | "/consent"
-    | "/"
+    | "/connections"
     | "/connections/$connectionId"
     | "/connections/new"
     | "/settings/ai"
@@ -221,20 +235,21 @@ export interface FileRouteTypes {
     | "/_authenticated"
     | "/login"
     | "/signup"
-    | "/_authenticated/connections"
+    | "/_authenticated/_workbench"
     | "/_authenticated/consent"
-    | "/_authenticated/"
-    | "/_authenticated/connections_/$connectionId"
-    | "/_authenticated/connections_/new"
-    | "/_authenticated/settings/ai"
-    | "/_authenticated/settings/mcp-clients"
-    | "/_authenticated/connections_/$connectionId/chat"
-    | "/_authenticated/connections_/$connectionId/diagram"
-    | "/_authenticated/connections_/$connectionId/edit"
-    | "/_authenticated/connections_/$connectionId/sql"
-    | "/_authenticated/connections_/$connectionId/tables/$schema/$table"
-    | "/_authenticated/connections_/$connectionId/tables/$schema/$table/data"
-    | "/_authenticated/connections_/$connectionId/tables/$schema/$table/"
+    | "/_authenticated/_workbench/connections"
+    | "/_authenticated/_workbench/"
+    | "/_authenticated/_workbench/connections_/$connectionId"
+    | "/_authenticated/_workbench/connections_/new"
+    | "/_authenticated/_workbench/settings/ai"
+    | "/_authenticated/_workbench/settings/mcp-clients"
+    | "/_authenticated/_workbench/connections_/$connectionId/chat"
+    | "/_authenticated/_workbench/connections_/$connectionId/diagram"
+    | "/_authenticated/_workbench/connections_/$connectionId/edit"
+    | "/_authenticated/_workbench/connections_/$connectionId/sql"
+    | "/_authenticated/_workbench/connections_/$connectionId/tables/$schema/$table"
+    | "/_authenticated/_workbench/connections_/$connectionId/tables/$schema/$table/data"
+    | "/_authenticated/_workbench/connections_/$connectionId/tables/$schema/$table/"
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -266,18 +281,11 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof SignupRouteImport
       parentRoute: typeof rootRouteImport
     }
-    "/_authenticated/": {
-      id: "/_authenticated/"
-      path: "/"
+    "/_authenticated/_workbench": {
+      id: "/_authenticated/_workbench"
+      path: ""
       fullPath: "/"
-      preLoaderRoute: typeof AuthenticatedIndexRouteImport
-      parentRoute: typeof AuthenticatedRoute
-    }
-    "/_authenticated/connections": {
-      id: "/_authenticated/connections"
-      path: "/connections"
-      fullPath: "/connections"
-      preLoaderRoute: typeof AuthenticatedConnectionsRouteImport
+      preLoaderRoute: typeof AuthenticatedWorkbenchRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     "/_authenticated/consent": {
@@ -287,150 +295,182 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof AuthenticatedConsentRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
-    "/_authenticated/connections_/$connectionId": {
-      id: "/_authenticated/connections_/$connectionId"
+    "/_authenticated/_workbench/": {
+      id: "/_authenticated/_workbench/"
+      path: "/"
+      fullPath: "/"
+      preLoaderRoute: typeof AuthenticatedWorkbenchIndexRouteImport
+      parentRoute: typeof AuthenticatedWorkbenchRoute
+    }
+    "/_authenticated/_workbench/connections": {
+      id: "/_authenticated/_workbench/connections"
+      path: "/connections"
+      fullPath: "/connections"
+      preLoaderRoute: typeof AuthenticatedWorkbenchConnectionsRouteImport
+      parentRoute: typeof AuthenticatedWorkbenchRoute
+    }
+    "/_authenticated/_workbench/connections_/$connectionId": {
+      id: "/_authenticated/_workbench/connections_/$connectionId"
       path: "/connections/$connectionId"
       fullPath: "/connections/$connectionId"
-      preLoaderRoute: typeof AuthenticatedConnectionsConnectionIdRouteImport
-      parentRoute: typeof AuthenticatedRoute
+      preLoaderRoute: typeof AuthenticatedWorkbenchConnectionsConnectionIdRouteImport
+      parentRoute: typeof AuthenticatedWorkbenchRoute
     }
-    "/_authenticated/connections_/new": {
-      id: "/_authenticated/connections_/new"
+    "/_authenticated/_workbench/connections_/new": {
+      id: "/_authenticated/_workbench/connections_/new"
       path: "/connections/new"
       fullPath: "/connections/new"
-      preLoaderRoute: typeof AuthenticatedConnectionsNewRouteImport
-      parentRoute: typeof AuthenticatedRoute
+      preLoaderRoute: typeof AuthenticatedWorkbenchConnectionsNewRouteImport
+      parentRoute: typeof AuthenticatedWorkbenchRoute
     }
-    "/_authenticated/settings/ai": {
-      id: "/_authenticated/settings/ai"
+    "/_authenticated/_workbench/settings/ai": {
+      id: "/_authenticated/_workbench/settings/ai"
       path: "/settings/ai"
       fullPath: "/settings/ai"
-      preLoaderRoute: typeof AuthenticatedSettingsAiRouteImport
-      parentRoute: typeof AuthenticatedRoute
+      preLoaderRoute: typeof AuthenticatedWorkbenchSettingsAiRouteImport
+      parentRoute: typeof AuthenticatedWorkbenchRoute
     }
-    "/_authenticated/settings/mcp-clients": {
-      id: "/_authenticated/settings/mcp-clients"
+    "/_authenticated/_workbench/settings/mcp-clients": {
+      id: "/_authenticated/_workbench/settings/mcp-clients"
       path: "/settings/mcp-clients"
       fullPath: "/settings/mcp-clients"
-      preLoaderRoute: typeof AuthenticatedSettingsMcpClientsRouteImport
-      parentRoute: typeof AuthenticatedRoute
+      preLoaderRoute: typeof AuthenticatedWorkbenchSettingsMcpClientsRouteImport
+      parentRoute: typeof AuthenticatedWorkbenchRoute
     }
-    "/_authenticated/connections_/$connectionId/chat": {
-      id: "/_authenticated/connections_/$connectionId/chat"
+    "/_authenticated/_workbench/connections_/$connectionId/chat": {
+      id: "/_authenticated/_workbench/connections_/$connectionId/chat"
       path: "/chat"
       fullPath: "/connections/$connectionId/chat"
-      preLoaderRoute: typeof AuthenticatedConnectionsConnectionIdChatRouteImport
-      parentRoute: typeof AuthenticatedConnectionsConnectionIdRoute
+      preLoaderRoute: typeof AuthenticatedWorkbenchConnectionsConnectionIdChatRouteImport
+      parentRoute: typeof AuthenticatedWorkbenchConnectionsConnectionIdRoute
     }
-    "/_authenticated/connections_/$connectionId/diagram": {
-      id: "/_authenticated/connections_/$connectionId/diagram"
+    "/_authenticated/_workbench/connections_/$connectionId/diagram": {
+      id: "/_authenticated/_workbench/connections_/$connectionId/diagram"
       path: "/diagram"
       fullPath: "/connections/$connectionId/diagram"
-      preLoaderRoute: typeof AuthenticatedConnectionsConnectionIdDiagramRouteImport
-      parentRoute: typeof AuthenticatedConnectionsConnectionIdRoute
+      preLoaderRoute: typeof AuthenticatedWorkbenchConnectionsConnectionIdDiagramRouteImport
+      parentRoute: typeof AuthenticatedWorkbenchConnectionsConnectionIdRoute
     }
-    "/_authenticated/connections_/$connectionId/edit": {
-      id: "/_authenticated/connections_/$connectionId/edit"
+    "/_authenticated/_workbench/connections_/$connectionId/edit": {
+      id: "/_authenticated/_workbench/connections_/$connectionId/edit"
       path: "/edit"
       fullPath: "/connections/$connectionId/edit"
-      preLoaderRoute: typeof AuthenticatedConnectionsConnectionIdEditRouteImport
-      parentRoute: typeof AuthenticatedConnectionsConnectionIdRoute
+      preLoaderRoute: typeof AuthenticatedWorkbenchConnectionsConnectionIdEditRouteImport
+      parentRoute: typeof AuthenticatedWorkbenchConnectionsConnectionIdRoute
     }
-    "/_authenticated/connections_/$connectionId/sql": {
-      id: "/_authenticated/connections_/$connectionId/sql"
+    "/_authenticated/_workbench/connections_/$connectionId/sql": {
+      id: "/_authenticated/_workbench/connections_/$connectionId/sql"
       path: "/sql"
       fullPath: "/connections/$connectionId/sql"
-      preLoaderRoute: typeof AuthenticatedConnectionsConnectionIdSqlRouteImport
-      parentRoute: typeof AuthenticatedConnectionsConnectionIdRoute
+      preLoaderRoute: typeof AuthenticatedWorkbenchConnectionsConnectionIdSqlRouteImport
+      parentRoute: typeof AuthenticatedWorkbenchConnectionsConnectionIdRoute
     }
-    "/_authenticated/connections_/$connectionId/tables/$schema/$table": {
-      id: "/_authenticated/connections_/$connectionId/tables/$schema/$table"
+    "/_authenticated/_workbench/connections_/$connectionId/tables/$schema/$table": {
+      id: "/_authenticated/_workbench/connections_/$connectionId/tables/$schema/$table"
       path: "/tables/$schema/$table"
       fullPath: "/connections/$connectionId/tables/$schema/$table"
-      preLoaderRoute: typeof AuthenticatedConnectionsConnectionIdTablesSchemaTableRouteImport
-      parentRoute: typeof AuthenticatedConnectionsConnectionIdRoute
+      preLoaderRoute: typeof AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableRouteImport
+      parentRoute: typeof AuthenticatedWorkbenchConnectionsConnectionIdRoute
     }
-    "/_authenticated/connections_/$connectionId/tables/$schema/$table/": {
-      id: "/_authenticated/connections_/$connectionId/tables/$schema/$table/"
+    "/_authenticated/_workbench/connections_/$connectionId/tables/$schema/$table/": {
+      id: "/_authenticated/_workbench/connections_/$connectionId/tables/$schema/$table/"
       path: "/"
       fullPath: "/connections/$connectionId/tables/$schema/$table/"
-      preLoaderRoute: typeof AuthenticatedConnectionsConnectionIdTablesSchemaTableIndexRouteImport
-      parentRoute: typeof AuthenticatedConnectionsConnectionIdTablesSchemaTableRoute
+      preLoaderRoute: typeof AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableIndexRouteImport
+      parentRoute: typeof AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableRoute
     }
-    "/_authenticated/connections_/$connectionId/tables/$schema/$table/data": {
-      id: "/_authenticated/connections_/$connectionId/tables/$schema/$table/data"
+    "/_authenticated/_workbench/connections_/$connectionId/tables/$schema/$table/data": {
+      id: "/_authenticated/_workbench/connections_/$connectionId/tables/$schema/$table/data"
       path: "/data"
       fullPath: "/connections/$connectionId/tables/$schema/$table/data"
-      preLoaderRoute: typeof AuthenticatedConnectionsConnectionIdTablesSchemaTableDataRouteImport
-      parentRoute: typeof AuthenticatedConnectionsConnectionIdTablesSchemaTableRoute
+      preLoaderRoute: typeof AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableDataRouteImport
+      parentRoute: typeof AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableRoute
     }
   }
 }
 
-interface AuthenticatedConnectionsConnectionIdTablesSchemaTableRouteChildren {
-  AuthenticatedConnectionsConnectionIdTablesSchemaTableDataRoute: typeof AuthenticatedConnectionsConnectionIdTablesSchemaTableDataRoute
-  AuthenticatedConnectionsConnectionIdTablesSchemaTableIndexRoute: typeof AuthenticatedConnectionsConnectionIdTablesSchemaTableIndexRoute
+interface AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableRouteChildren {
+  AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableDataRoute: typeof AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableDataRoute
+  AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableIndexRoute: typeof AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableIndexRoute
 }
 
-const AuthenticatedConnectionsConnectionIdTablesSchemaTableRouteChildren: AuthenticatedConnectionsConnectionIdTablesSchemaTableRouteChildren =
+const AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableRouteChildren: AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableRouteChildren =
   {
-    AuthenticatedConnectionsConnectionIdTablesSchemaTableDataRoute:
-      AuthenticatedConnectionsConnectionIdTablesSchemaTableDataRoute,
-    AuthenticatedConnectionsConnectionIdTablesSchemaTableIndexRoute:
-      AuthenticatedConnectionsConnectionIdTablesSchemaTableIndexRoute,
+    AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableDataRoute:
+      AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableDataRoute,
+    AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableIndexRoute:
+      AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableIndexRoute,
   }
 
-const AuthenticatedConnectionsConnectionIdTablesSchemaTableRouteWithChildren =
-  AuthenticatedConnectionsConnectionIdTablesSchemaTableRoute._addFileChildren(
-    AuthenticatedConnectionsConnectionIdTablesSchemaTableRouteChildren,
+const AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableRouteWithChildren =
+  AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableRoute._addFileChildren(
+    AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableRouteChildren,
   )
 
-interface AuthenticatedConnectionsConnectionIdRouteChildren {
-  AuthenticatedConnectionsConnectionIdChatRoute: typeof AuthenticatedConnectionsConnectionIdChatRoute
-  AuthenticatedConnectionsConnectionIdDiagramRoute: typeof AuthenticatedConnectionsConnectionIdDiagramRoute
-  AuthenticatedConnectionsConnectionIdEditRoute: typeof AuthenticatedConnectionsConnectionIdEditRoute
-  AuthenticatedConnectionsConnectionIdSqlRoute: typeof AuthenticatedConnectionsConnectionIdSqlRoute
-  AuthenticatedConnectionsConnectionIdTablesSchemaTableRoute: typeof AuthenticatedConnectionsConnectionIdTablesSchemaTableRouteWithChildren
+interface AuthenticatedWorkbenchConnectionsConnectionIdRouteChildren {
+  AuthenticatedWorkbenchConnectionsConnectionIdChatRoute: typeof AuthenticatedWorkbenchConnectionsConnectionIdChatRoute
+  AuthenticatedWorkbenchConnectionsConnectionIdDiagramRoute: typeof AuthenticatedWorkbenchConnectionsConnectionIdDiagramRoute
+  AuthenticatedWorkbenchConnectionsConnectionIdEditRoute: typeof AuthenticatedWorkbenchConnectionsConnectionIdEditRoute
+  AuthenticatedWorkbenchConnectionsConnectionIdSqlRoute: typeof AuthenticatedWorkbenchConnectionsConnectionIdSqlRoute
+  AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableRoute: typeof AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableRouteWithChildren
 }
 
-const AuthenticatedConnectionsConnectionIdRouteChildren: AuthenticatedConnectionsConnectionIdRouteChildren =
+const AuthenticatedWorkbenchConnectionsConnectionIdRouteChildren: AuthenticatedWorkbenchConnectionsConnectionIdRouteChildren =
   {
-    AuthenticatedConnectionsConnectionIdChatRoute:
-      AuthenticatedConnectionsConnectionIdChatRoute,
-    AuthenticatedConnectionsConnectionIdDiagramRoute:
-      AuthenticatedConnectionsConnectionIdDiagramRoute,
-    AuthenticatedConnectionsConnectionIdEditRoute:
-      AuthenticatedConnectionsConnectionIdEditRoute,
-    AuthenticatedConnectionsConnectionIdSqlRoute:
-      AuthenticatedConnectionsConnectionIdSqlRoute,
-    AuthenticatedConnectionsConnectionIdTablesSchemaTableRoute:
-      AuthenticatedConnectionsConnectionIdTablesSchemaTableRouteWithChildren,
+    AuthenticatedWorkbenchConnectionsConnectionIdChatRoute:
+      AuthenticatedWorkbenchConnectionsConnectionIdChatRoute,
+    AuthenticatedWorkbenchConnectionsConnectionIdDiagramRoute:
+      AuthenticatedWorkbenchConnectionsConnectionIdDiagramRoute,
+    AuthenticatedWorkbenchConnectionsConnectionIdEditRoute:
+      AuthenticatedWorkbenchConnectionsConnectionIdEditRoute,
+    AuthenticatedWorkbenchConnectionsConnectionIdSqlRoute:
+      AuthenticatedWorkbenchConnectionsConnectionIdSqlRoute,
+    AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableRoute:
+      AuthenticatedWorkbenchConnectionsConnectionIdTablesSchemaTableRouteWithChildren,
   }
 
-const AuthenticatedConnectionsConnectionIdRouteWithChildren =
-  AuthenticatedConnectionsConnectionIdRoute._addFileChildren(
-    AuthenticatedConnectionsConnectionIdRouteChildren,
+const AuthenticatedWorkbenchConnectionsConnectionIdRouteWithChildren =
+  AuthenticatedWorkbenchConnectionsConnectionIdRoute._addFileChildren(
+    AuthenticatedWorkbenchConnectionsConnectionIdRouteChildren,
+  )
+
+interface AuthenticatedWorkbenchRouteChildren {
+  AuthenticatedWorkbenchConnectionsRoute: typeof AuthenticatedWorkbenchConnectionsRoute
+  AuthenticatedWorkbenchIndexRoute: typeof AuthenticatedWorkbenchIndexRoute
+  AuthenticatedWorkbenchConnectionsConnectionIdRoute: typeof AuthenticatedWorkbenchConnectionsConnectionIdRouteWithChildren
+  AuthenticatedWorkbenchConnectionsNewRoute: typeof AuthenticatedWorkbenchConnectionsNewRoute
+  AuthenticatedWorkbenchSettingsAiRoute: typeof AuthenticatedWorkbenchSettingsAiRoute
+  AuthenticatedWorkbenchSettingsMcpClientsRoute: typeof AuthenticatedWorkbenchSettingsMcpClientsRoute
+}
+
+const AuthenticatedWorkbenchRouteChildren: AuthenticatedWorkbenchRouteChildren =
+  {
+    AuthenticatedWorkbenchConnectionsRoute:
+      AuthenticatedWorkbenchConnectionsRoute,
+    AuthenticatedWorkbenchIndexRoute: AuthenticatedWorkbenchIndexRoute,
+    AuthenticatedWorkbenchConnectionsConnectionIdRoute:
+      AuthenticatedWorkbenchConnectionsConnectionIdRouteWithChildren,
+    AuthenticatedWorkbenchConnectionsNewRoute:
+      AuthenticatedWorkbenchConnectionsNewRoute,
+    AuthenticatedWorkbenchSettingsAiRoute:
+      AuthenticatedWorkbenchSettingsAiRoute,
+    AuthenticatedWorkbenchSettingsMcpClientsRoute:
+      AuthenticatedWorkbenchSettingsMcpClientsRoute,
+  }
+
+const AuthenticatedWorkbenchRouteWithChildren =
+  AuthenticatedWorkbenchRoute._addFileChildren(
+    AuthenticatedWorkbenchRouteChildren,
   )
 
 interface AuthenticatedRouteChildren {
-  AuthenticatedConnectionsRoute: typeof AuthenticatedConnectionsRoute
+  AuthenticatedWorkbenchRoute: typeof AuthenticatedWorkbenchRouteWithChildren
   AuthenticatedConsentRoute: typeof AuthenticatedConsentRoute
-  AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
-  AuthenticatedConnectionsConnectionIdRoute: typeof AuthenticatedConnectionsConnectionIdRouteWithChildren
-  AuthenticatedConnectionsNewRoute: typeof AuthenticatedConnectionsNewRoute
-  AuthenticatedSettingsAiRoute: typeof AuthenticatedSettingsAiRoute
-  AuthenticatedSettingsMcpClientsRoute: typeof AuthenticatedSettingsMcpClientsRoute
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
-  AuthenticatedConnectionsRoute: AuthenticatedConnectionsRoute,
+  AuthenticatedWorkbenchRoute: AuthenticatedWorkbenchRouteWithChildren,
   AuthenticatedConsentRoute: AuthenticatedConsentRoute,
-  AuthenticatedIndexRoute: AuthenticatedIndexRoute,
-  AuthenticatedConnectionsConnectionIdRoute:
-    AuthenticatedConnectionsConnectionIdRouteWithChildren,
-  AuthenticatedConnectionsNewRoute: AuthenticatedConnectionsNewRoute,
-  AuthenticatedSettingsAiRoute: AuthenticatedSettingsAiRoute,
-  AuthenticatedSettingsMcpClientsRoute: AuthenticatedSettingsMcpClientsRoute,
 }
 
 const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(
