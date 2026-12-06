@@ -70,6 +70,7 @@ Layout: server slices live in `src/server/<slice>/`, with Better Auth in `src/se
 - [Delivery workflow](docs/development/workflow.md)
 - [Parallel delivery](docs/development/parallel-delivery.md)
 - [Releases](docs/development/releases.md)
+- [Console design system](docs/development/design-system.md)
 - [Architecture decision records](docs/adr/README.md)
 <!-- grace:begin -->
 At the first exchange of a new conversation (thread), before handling the request, follow `grace-update` to check the local kit: fetch the manifest with `grace_check_installation({ harness, locale })`, validate it and read its current procedure. If MCP is unavailable, use the public fallback described by the skill. An explicit update request authorizes application after backup; otherwise, offer **Update / Later**.

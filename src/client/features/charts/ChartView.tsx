@@ -8,6 +8,7 @@ import { init, use } from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "../../components/ui/button.tsx";
+import { formatNumber } from "../../lib/format.ts";
 import type { ChartProps } from "./Chart.tsx";
 import { toEChartsOption } from "./echarts-option.ts";
 
@@ -99,7 +100,7 @@ export default function ChartView({ spec, data, fullSize }: ChartProps) {
 		chart.kind === "kpi" ? (
 			<p className={`grid ${height} content-center gap-1 px-3`}>
 				<span className="text-3xl font-semibold tabular-nums">
-					{chart.value?.toLocaleString() ?? "No value"}
+					{chart.value == null ? "No value" : formatNumber(chart.value)}
 				</span>
 				{chart.label && (
 					<span className="text-muted-foreground">{chart.label}</span>

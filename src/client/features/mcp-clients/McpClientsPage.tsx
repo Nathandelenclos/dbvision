@@ -1,12 +1,8 @@
 import { AlertDialog } from "radix-ui";
 import { type ReactNode, useRef, useState } from "react";
 import { Button } from "../../components/ui/button.tsx";
+import { formatDateTime } from "../../lib/format.ts";
 import type { McpClient, useMcpClients } from "./api.ts";
-
-const dateTime = new Intl.DateTimeFormat(undefined, {
-	dateStyle: "medium",
-	timeStyle: "short",
-});
 
 function clientHost(client: McpClient) {
 	const address =
@@ -111,7 +107,7 @@ export function McpClientsPage({
 										<dt className="font-medium">Granted</dt>
 										<dd>
 											<time dateTime={client.authorizedAt}>
-												{dateTime.format(new Date(client.authorizedAt))}
+												{formatDateTime(client.authorizedAt)}
 											</time>
 										</dd>
 									</div>
@@ -120,7 +116,7 @@ export function McpClientsPage({
 										<dd>
 											{client.lastUsedAt ? (
 												<time dateTime={client.lastUsedAt}>
-													{dateTime.format(new Date(client.lastUsedAt))}
+													{formatDateTime(client.lastUsedAt)}
 												</time>
 											) : (
 												"Never"

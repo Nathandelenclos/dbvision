@@ -1,75 +1,119 @@
 @import "tailwindcss";
 
-/* shadcn/ui neutral theme, limited to the tokens our components use. */
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
 	--color-background: var(--background);
 	--color-foreground: var(--foreground);
 	--color-card: var(--card);
-	--color-card-foreground: var(--card-foreground);
+	--color-card-foreground: var(--foreground);
+	--color-popover: var(--popover);
+	--color-popover-foreground: var(--popover-foreground);
 	--color-primary: var(--primary);
 	--color-primary-foreground: var(--primary-foreground);
 	--color-secondary: var(--secondary);
-	--color-secondary-foreground: var(--secondary-foreground);
+	--color-secondary-foreground: var(--foreground);
 	--color-muted: var(--muted);
 	--color-muted-foreground: var(--muted-foreground);
 	--color-accent: var(--accent);
-	--color-accent-foreground: var(--accent-foreground);
+	--color-accent-foreground: var(--foreground);
 	--color-destructive: var(--destructive);
+	--color-destructive-foreground: var(--destructive-foreground);
 	--color-border: var(--border);
 	--color-input: var(--input);
 	--color-ring: var(--ring);
-	--radius-sm: calc(var(--radius) * 0.6);
-	--radius-md: calc(var(--radius) * 0.8);
+	--color-selection: var(--selection);
+	--color-link: var(--link);
+	--color-info: var(--info);
+	--color-chart-1: var(--chart-1);
+	--color-success: var(--success);
+	--color-warning: var(--warning);
+	--color-overlay: var(--overlay);
+	--radius-xs: 3px;
+	--radius-sm: var(--radius);
+	--radius-md: var(--radius);
 	--radius-lg: var(--radius);
-	--radius-xl: calc(var(--radius) * 1.4);
+	--radius-xl: 6px;
+	--shadow-overlay: 0 8px 24px var(--overlay);
+	--text-ui-xs: 11px;
+	--text-ui-sm: 12px;
+	--text-ui: 13px;
+	--text-reading: 14px;
+	--text-view-title: 17px;
+	--text-page-title: 20px;
+	--font-sans: system-ui, sans-serif;
+	--font-mono: ui-monospace, monospace;
+	--default-transition-duration: 120ms;
 }
 
 :root {
-	--radius: 0.625rem;
-	--background: oklch(1 0 0);
-	--foreground: oklch(0.145 0 0);
-	--card: oklch(1 0 0);
-	--card-foreground: oklch(0.145 0 0);
-	--primary: oklch(0.205 0 0);
-	--primary-foreground: oklch(0.985 0 0);
-	--secondary: oklch(0.97 0 0);
-	--secondary-foreground: oklch(0.205 0 0);
-	--muted: oklch(0.97 0 0);
-	--muted-foreground: oklch(0.556 0 0);
-	--accent: oklch(0.97 0 0);
-	--accent-foreground: oklch(0.205 0 0);
-	--destructive: oklch(0.577 0.245 27.325);
-	--border: oklch(0.922 0 0);
-	--input: oklch(0.922 0 0);
-	--ring: oklch(0.708 0 0);
+	color-scheme: light;
+	--radius: 4px;
+	--background: #e8ebef;
+	--card: #ffffff;
+	--popover: var(--card);
+	--popover-foreground: var(--foreground);
+	--muted: #f3f5f7;
+	--secondary: var(--muted);
+	--accent: var(--muted);
+	--foreground: #161a20;
+	--muted-foreground: #566070;
+	--primary: #9e5400;
+	--ring: var(--primary);
+	--primary-foreground: #ffffff;
+	--border: #cad0d9;
+	--input: #7c8594;
+	--selection: #fff1dc;
+	--link: #1c5bb8;
+	--info: var(--link);
+	--chart-1: var(--link);
+	--success: #1a7a44;
+	--warning: #8f5e00;
+	--destructive: #b3261e;
+	--destructive-foreground: #ffffff;
+	--overlay: rgb(0 0 0 / 50%);
 }
 
 .dark {
-	--background: oklch(0.145 0 0);
-	--foreground: oklch(0.985 0 0);
-	--card: oklch(0.205 0 0);
-	--card-foreground: oklch(0.985 0 0);
-	--primary: oklch(0.922 0 0);
-	--primary-foreground: oklch(0.205 0 0);
-	--secondary: oklch(0.269 0 0);
-	--secondary-foreground: oklch(0.985 0 0);
-	--muted: oklch(0.269 0 0);
-	--muted-foreground: oklch(0.708 0 0);
-	--accent: oklch(0.269 0 0);
-	--accent-foreground: oklch(0.985 0 0);
-	--destructive: oklch(0.704 0.191 22.216);
-	--border: oklch(1 0 0 / 10%);
-	--input: oklch(1 0 0 / 15%);
-	--ring: oklch(0.556 0 0);
+	color-scheme: dark;
+	--background: #13161b;
+	--card: #181c22;
+	--muted: #1f242c;
+	--foreground: #d9dee7;
+	--muted-foreground: #8c97a8;
+	--primary: #f0a33a;
+	--primary-foreground: #1d1303;
+	--border: #2c323c;
+	--input: #667080;
+	--selection: #3a2c14;
+	--link: #7db3f2;
+	--success: #63c58a;
+	--warning: #e0b050;
+	--destructive: #f0857a;
+	--destructive-foreground: #1d1303;
 }
 
 @layer base {
 	* {
-		@apply border-border outline-ring/50;
+		@apply border-border;
 	}
+
 	body {
-		@apply bg-background text-foreground;
+		@apply bg-background font-sans text-ui text-foreground;
+	}
+
+	:focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: 2px;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms;
+		transition-duration: 0.01ms;
+		scroll-behavior: auto;
 	}
 }

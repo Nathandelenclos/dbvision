@@ -1,6 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useId } from "react";
 import { Button } from "../../components/ui/button.tsx";
+import { formatDateTime, formatDuration } from "../../lib/format.ts";
 import { sqlHistoryQuery } from "./api.ts";
 
 export function SqlHistoryPanel({
@@ -59,13 +60,12 @@ export function SqlHistoryPanel({
 									<span className="text-sm">Statement unreadable</span>
 								)}
 								<p className="text-sm text-muted-foreground">
-									{status === "ok" ? "Succeeded" : "Failed"} · {durationMs} ms
+									{status === "ok" ? "Succeeded" : "Failed"} ·{" "}
+									{formatDuration(durationMs)}
 									{rowCount !== null &&
 										` · ${rowCount} ${rowCount === 1 ? "row" : "rows"}`}
 									{" · "}
-									<time dateTime={createdAt}>
-										{new Date(createdAt).toLocaleString()}
-									</time>
+									<time dateTime={createdAt}>{formatDateTime(createdAt)}</time>
 								</p>
 							</li>
 						),
