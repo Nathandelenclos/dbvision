@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { Button } from "../../components/ui/button.tsx";
@@ -56,13 +56,7 @@ const saveErrors: Partial<Record<string, [keyof Fields, string]>> = {
 	"invalid-base-url": ["baseUrl", "Use an allowed HTTP or HTTPS base URL."],
 };
 
-export function AiSettingsPage({
-	userId,
-	children,
-}: {
-	userId: string;
-	children?: ReactNode;
-}) {
+export function AiSettingsPage({ userId }: { userId: string }) {
 	const query = llmSettingsQuery(userId);
 	const settings = useQuery(query);
 	return (
@@ -104,7 +98,6 @@ export function AiSettingsPage({
 					</CardContent>
 				</Card>
 			)}
-			{children}
 		</main>
 	);
 }

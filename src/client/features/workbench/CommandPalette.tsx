@@ -12,7 +12,7 @@ import {
 import { useTheme } from "../../lib/theme.ts";
 import { structureQuery } from "../structure/index.ts";
 import { themeChoices } from "./ActivityBar.tsx";
-import { applicationLinks, workbenchLinks } from "./navigation.ts";
+import { accountLink, applicationLinks, workbenchLinks } from "./navigation.ts";
 import { tableHref } from "./tabs.ts";
 
 function TableCommands({
@@ -24,10 +24,9 @@ function TableCommands({
 	connectionId: string;
 	select: (href: string) => void;
 }) {
-	const structure = useQuery({
-		...structureQuery(userId, connectionId),
-		enabled: false,
-	});
+	// The palette only mounts this while open. On a phone the explorer is closed,
+	// so nothing else has loaded the catalog; the shared query is cached after that.
+	const structure = useQuery(structureQuery(userId, connectionId));
 	if (!structure.data?.schemas.some(({ tables }) => tables.length > 0))
 		return null;
 	return (
@@ -92,7 +91,11 @@ export function CommandPalette({
 			<CommandInput placeholder="Search views, tables, and actions…" />
 			<CommandList label="Available commands">
 				<CommandGroup heading="Views">
-					{[...workbenchLinks(connectionId), ...applicationLinks].map(
+					{[
+						...workbenchLinks(connectionId),
+						...applicationLinks,
+						accountLink,
+					].map(
 						({ label, href, icon: Icon }) =>
 							href && (
 								<CommandItem

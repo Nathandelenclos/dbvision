@@ -18,6 +18,7 @@ import { Route as AuthenticatedWorkbenchIndexRouteImport } from "./routes/_authe
 import { Route as AuthenticatedWorkbenchConnectionsRouteImport } from "./routes/_authenticated/_workbench/connections"
 import { Route as AuthenticatedWorkbenchConnectionsConnectionIdRouteImport } from "./routes/_authenticated/_workbench/connections_.$connectionId"
 import { Route as AuthenticatedWorkbenchConnectionsNewRouteImport } from "./routes/_authenticated/_workbench/connections_.new"
+import { Route as AuthenticatedWorkbenchSettingsAccountRouteImport } from "./routes/_authenticated/_workbench/settings/account"
 import { Route as AuthenticatedWorkbenchSettingsAiRouteImport } from "./routes/_authenticated/_workbench/settings/ai"
 import { Route as AuthenticatedWorkbenchSettingsMcpClientsRouteImport } from "./routes/_authenticated/_workbench/settings/mcp-clients"
 import { Route as AuthenticatedWorkbenchConnectionsConnectionIdChatRouteImport } from "./routes/_authenticated/_workbench/connections_.$connectionId.chat"
@@ -73,6 +74,12 @@ const AuthenticatedWorkbenchConnectionsNewRoute =
   AuthenticatedWorkbenchConnectionsNewRouteImport.update({
     id: "/connections_/new",
     path: "/connections/new",
+    getParentRoute: () => AuthenticatedWorkbenchRoute,
+  } as any)
+const AuthenticatedWorkbenchSettingsAccountRoute =
+  AuthenticatedWorkbenchSettingsAccountRouteImport.update({
+    id: "/settings/account",
+    path: "/settings/account",
     getParentRoute: () => AuthenticatedWorkbenchRoute,
   } as any)
 const AuthenticatedWorkbenchSettingsAiRoute =
@@ -146,6 +153,7 @@ export interface FileRoutesByFullPath {
   "/connections": typeof AuthenticatedWorkbenchConnectionsRoute
   "/connections/$connectionId": typeof AuthenticatedWorkbenchConnectionsConnectionIdRouteWithChildren
   "/connections/new": typeof AuthenticatedWorkbenchConnectionsNewRoute
+  "/settings/account": typeof AuthenticatedWorkbenchSettingsAccountRoute
   "/settings/ai": typeof AuthenticatedWorkbenchSettingsAiRoute
   "/settings/mcp-clients": typeof AuthenticatedWorkbenchSettingsMcpClientsRoute
   "/connections/$connectionId/chat": typeof AuthenticatedWorkbenchConnectionsConnectionIdChatRoute
@@ -164,6 +172,7 @@ export interface FileRoutesByTo {
   "/connections": typeof AuthenticatedWorkbenchConnectionsRoute
   "/connections/$connectionId": typeof AuthenticatedWorkbenchConnectionsConnectionIdRouteWithChildren
   "/connections/new": typeof AuthenticatedWorkbenchConnectionsNewRoute
+  "/settings/account": typeof AuthenticatedWorkbenchSettingsAccountRoute
   "/settings/ai": typeof AuthenticatedWorkbenchSettingsAiRoute
   "/settings/mcp-clients": typeof AuthenticatedWorkbenchSettingsMcpClientsRoute
   "/connections/$connectionId/chat": typeof AuthenticatedWorkbenchConnectionsConnectionIdChatRoute
@@ -184,6 +193,7 @@ export interface FileRoutesById {
   "/_authenticated/_workbench/": typeof AuthenticatedWorkbenchIndexRoute
   "/_authenticated/_workbench/connections_/$connectionId": typeof AuthenticatedWorkbenchConnectionsConnectionIdRouteWithChildren
   "/_authenticated/_workbench/connections_/new": typeof AuthenticatedWorkbenchConnectionsNewRoute
+  "/_authenticated/_workbench/settings/account": typeof AuthenticatedWorkbenchSettingsAccountRoute
   "/_authenticated/_workbench/settings/ai": typeof AuthenticatedWorkbenchSettingsAiRoute
   "/_authenticated/_workbench/settings/mcp-clients": typeof AuthenticatedWorkbenchSettingsMcpClientsRoute
   "/_authenticated/_workbench/connections_/$connectionId/chat": typeof AuthenticatedWorkbenchConnectionsConnectionIdChatRoute
@@ -204,6 +214,7 @@ export interface FileRouteTypes {
     | "/connections"
     | "/connections/$connectionId"
     | "/connections/new"
+    | "/settings/account"
     | "/settings/ai"
     | "/settings/mcp-clients"
     | "/connections/$connectionId/chat"
@@ -222,6 +233,7 @@ export interface FileRouteTypes {
     | "/connections"
     | "/connections/$connectionId"
     | "/connections/new"
+    | "/settings/account"
     | "/settings/ai"
     | "/settings/mcp-clients"
     | "/connections/$connectionId/chat"
@@ -241,6 +253,7 @@ export interface FileRouteTypes {
     | "/_authenticated/_workbench/"
     | "/_authenticated/_workbench/connections_/$connectionId"
     | "/_authenticated/_workbench/connections_/new"
+    | "/_authenticated/_workbench/settings/account"
     | "/_authenticated/_workbench/settings/ai"
     | "/_authenticated/_workbench/settings/mcp-clients"
     | "/_authenticated/_workbench/connections_/$connectionId/chat"
@@ -321,6 +334,13 @@ declare module "@tanstack/react-router" {
       path: "/connections/new"
       fullPath: "/connections/new"
       preLoaderRoute: typeof AuthenticatedWorkbenchConnectionsNewRouteImport
+      parentRoute: typeof AuthenticatedWorkbenchRoute
+    }
+    "/_authenticated/_workbench/settings/account": {
+      id: "/_authenticated/_workbench/settings/account"
+      path: "/settings/account"
+      fullPath: "/settings/account"
+      preLoaderRoute: typeof AuthenticatedWorkbenchSettingsAccountRouteImport
       parentRoute: typeof AuthenticatedWorkbenchRoute
     }
     "/_authenticated/_workbench/settings/ai": {
@@ -439,6 +459,7 @@ interface AuthenticatedWorkbenchRouteChildren {
   AuthenticatedWorkbenchIndexRoute: typeof AuthenticatedWorkbenchIndexRoute
   AuthenticatedWorkbenchConnectionsConnectionIdRoute: typeof AuthenticatedWorkbenchConnectionsConnectionIdRouteWithChildren
   AuthenticatedWorkbenchConnectionsNewRoute: typeof AuthenticatedWorkbenchConnectionsNewRoute
+  AuthenticatedWorkbenchSettingsAccountRoute: typeof AuthenticatedWorkbenchSettingsAccountRoute
   AuthenticatedWorkbenchSettingsAiRoute: typeof AuthenticatedWorkbenchSettingsAiRoute
   AuthenticatedWorkbenchSettingsMcpClientsRoute: typeof AuthenticatedWorkbenchSettingsMcpClientsRoute
 }
@@ -452,6 +473,8 @@ const AuthenticatedWorkbenchRouteChildren: AuthenticatedWorkbenchRouteChildren =
       AuthenticatedWorkbenchConnectionsConnectionIdRouteWithChildren,
     AuthenticatedWorkbenchConnectionsNewRoute:
       AuthenticatedWorkbenchConnectionsNewRoute,
+    AuthenticatedWorkbenchSettingsAccountRoute:
+      AuthenticatedWorkbenchSettingsAccountRoute,
     AuthenticatedWorkbenchSettingsAiRoute:
       AuthenticatedWorkbenchSettingsAiRoute,
     AuthenticatedWorkbenchSettingsMcpClientsRoute:

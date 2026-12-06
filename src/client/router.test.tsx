@@ -119,6 +119,47 @@ describe("protected pages", () => {
 		expect(router.state.location.pathname).toBe("/settings/ai");
 	});
 
+	it("opens the account and appearance page on its own route, apart from AI settings", async () => {
+		const router = visit("/settings/account", {
+			session: ada,
+			connections: [reporting],
+		});
+
+		expect(
+			await screen.findByRole("heading", {
+				name: "Account and appearance",
+				level: 1,
+			}),
+		).toBeDefined();
+		expect(screen.getByText("ada@example.com")).toBeDefined();
+		expect(screen.getByLabelText("Theme")).toBeDefined();
+		expect(document.title).toBe("Account and appearance | DBVision");
+		expect(screen.queryByLabelText("API key")).toBeNull();
+		fireEvent.click(screen.getByRole("link", { name: "Back to home" }));
+		await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+	});
+
+	it("keeps only the AI settings on /settings/ai", async () => {
+		serverAnswers(200, {
+			configured: false,
+			provider: null,
+			model: null,
+			baseUrl: null,
+			hasKey: false,
+		});
+		visit("/settings/ai", { session: ada, connections: [reporting] });
+
+		expect(
+			await screen.findByRole("heading", { name: "AI settings", level: 1 }),
+		).toBeDefined();
+		expect(await screen.findByLabelText("API key")).toBeDefined();
+		expect(screen.queryByLabelText("Theme")).toBeNull();
+		expect(
+			screen.queryByRole("heading", { name: "Account and appearance" }),
+		).toBeNull();
+		expect(document.title).toBe("AI settings | DBVision");
+	});
+
 	it("opens MCP client settings from the signed-in home", async () => {
 		serverAnswers(200, []);
 		const router = visit("/", { session: ada, connections: [reporting] });
@@ -139,6 +180,7 @@ describe("protected pages", () => {
 		"/connections/reporting/tables/sales/items",
 		"/connections/reporting/diagram?schema=sales",
 		"/settings/ai",
+		"/settings/account",
 		"/settings/mcp-clients",
 	])(
 		"sends a visitor from %s to sign-in, remembering the path",

@@ -1,18 +1,30 @@
-import { useId } from "react";
+import { type ReactNode, useId } from "react";
 import { Card, CardContent } from "../../components/ui/card.tsx";
 import { Label } from "../../components/ui/label.tsx";
 import { useTheme } from "../../lib/theme.ts";
 
-export function AccountSettings({ email }: { email: string }) {
+export function AccountSettings({
+	email,
+	backLink,
+}: {
+	email: string;
+	backLink?: ReactNode;
+}) {
 	const { preference, setPreference } = useTheme();
 	const headingId = useId();
 	const themeId = useId();
 
 	return (
-		<section aria-labelledby={headingId} className="grid gap-3">
-			<h2 id={headingId} className="text-view-title font-semibold">
-				Account and appearance
-			</h2>
+		<main
+			aria-labelledby={headingId}
+			className="mx-auto grid max-w-3xl gap-6 p-4 sm:p-6"
+		>
+			<header className="flex flex-wrap items-center justify-between gap-3">
+				<h1 id={headingId} className="text-page-title font-semibold">
+					Account and appearance
+				</h1>
+				{backLink}
+			</header>
 			<Card className="rounded-lg py-4 shadow-none">
 				<CardContent className="grid gap-4 px-4">
 					<p className="wrap-anywhere text-muted-foreground">
@@ -42,6 +54,6 @@ export function AccountSettings({ email }: { email: string }) {
 					</div>
 				</CardContent>
 			</Card>
-		</section>
+		</main>
 	);
 }

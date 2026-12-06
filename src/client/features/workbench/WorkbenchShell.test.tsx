@@ -29,7 +29,7 @@ const accounts = `${workspace}/tables/public/accounts`;
 const session = {
 	user: { id: userId, email: "analyst@example.test" },
 } as Session;
-const request = vi.fn(async () => Response.json({}));
+const request = vi.fn(async (_url: string) => Response.json({}));
 const reportingConnection = {
 	id: connectionId,
 	name: "Reporting",
@@ -348,6 +348,101 @@ test("labels mobile actions and keeps settings reachable from the account menu",
 			.getByRole("menuitem", { name: "AI settings" })
 			.getAttribute("href"),
 	).toBe("/settings/ai");
+});
+
+test("lists the tables in the command palette on a phone, before the explorer ever opened", async () => {
+	setViewport(true);
+	Object.defineProperty(Element.prototype, "scrollIntoView", {
+		configurable: true,
+		value: vi.fn(),
+	});
+	try {
+		const { queryClient } = visit(`${workspace}/sql`);
+		queryClient.removeQueries({
+			queryKey: structureQuery(userId, connectionId).queryKey,
+		});
+		const catalog = {
+			schemas: [
+				{
+					name: "public",
+					tables: [{ name: "orders", kind: "base table", estimatedRows: null }],
+				},
+			],
+		};
+		request.mockImplementation(async (url: string) =>
+			Response.json(url.endsWith("/structure") ? catalog : {}),
+		);
+		await screen.findByRole("button", { name: "Open explorer" });
+		expect(screen.queryByRole("tree")).toBeNull();
+		fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+		const dialog = await screen.findByRole("dialog", {
+			name: "Command palette",
+		});
+
+		expect(
+			await within(dialog).findByRole("option", { name: "public.orders" }),
+		).toBeDefined();
+		expect(within(dialog).getByText("Tables")).toBeDefined();
+	} finally {
+		Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+	}
+});
+
+test("gives every icon-only activity entry a tooltip, with MCP clients and AI settings told apart", async () => {
+	setViewport();
+	visit(workspace);
+	const nav = await screen.findByRole("navigation", { name: "Workbench" });
+	const entries = within(nav)
+		.getAllByRole("link")
+		.concat(within(nav).getAllByRole("button"));
+	expect(entries.length).toBeGreaterThanOrEqual(7);
+	for (const entry of entries) {
+		const name = entry.getAttribute("aria-label");
+		expect(name).toBeTruthy();
+		expect(entry.textContent).toBe("");
+		fireEvent.focus(entry);
+		expect(
+			await screen.findByRole("tooltip", { name: name ?? "" }),
+		).toBeDefined();
+		fireEvent.blur(entry);
+	}
+	const mcp = within(nav).getByRole("link", { name: "MCP clients" });
+	const ai = within(nav).getByRole("link", { name: "AI settings" });
+	expect(mcp.querySelector("svg")?.getAttribute("class")).not.toBe(
+		ai.querySelector("svg")?.getAttribute("class"),
+	);
+});
+
+test("reaches the account and appearance page from the account menu and the palette", async () => {
+	setViewport();
+	Object.defineProperty(Element.prototype, "scrollIntoView", {
+		configurable: true,
+		value: vi.fn(),
+	});
+	try {
+		const { router } = visit("/");
+		const nav = await screen.findByRole("navigation", { name: "Workbench" });
+		fireEvent.keyDown(within(nav).getByRole("button", { name: "Account" }), {
+			key: "Enter",
+		});
+		const menu = await screen.findByRole("menu");
+		expect(
+			within(menu)
+				.getByRole("menuitem", { name: "Account and appearance" })
+				.getAttribute("href"),
+		).toBe("/settings/account");
+		fireEvent.keyDown(menu, { key: "Escape" });
+
+		fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+		fireEvent.click(
+			await screen.findByRole("option", { name: "Account and appearance" }),
+		);
+		await waitFor(() =>
+			expect(router.state.location.pathname).toBe("/settings/account"),
+		);
+	} finally {
+		Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+	}
 });
 
 test("uses a fixed explorer when the platform cannot measure the panels", async () => {
