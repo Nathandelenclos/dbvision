@@ -9,8 +9,10 @@ import {
 	render,
 	screen,
 	waitFor,
+	within,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { Toaster } from "../../components/ui/sonner.tsx";
 import { createAppRouter } from "../../router.tsx";
 import { type Session, sessionQuery } from "../auth/index.ts";
 import {
@@ -58,6 +60,7 @@ function visit(
 			<RouterContextProvider router={router}>
 				<AiSettingsPage userId="ada" />
 				<AiEntryPoint />
+				<Toaster />
 			</RouterContextProvider>
 		</QueryClientProvider>,
 	);
@@ -106,7 +109,7 @@ it("trims a new key before sending it and clears the field", async () => {
 	);
 	expect(key.value).toBe("");
 	expect(document.body.innerHTML).not.toContain(apiKey);
-	expect(screen.getByText("A key is saved")).toBeDefined();
+	expect(await screen.findByText("A key is saved")).toBeDefined();
 });
 
 it("shows the base URL only for OpenAI-compatible providers", async () => {
@@ -168,6 +171,8 @@ it.each([
 		requests.mockResolvedValueOnce(Response.json(result));
 		fireEvent.click(test);
 		expect(await screen.findByText(message)).toBeDefined();
+		if (!result.ok) expect(screen.getByRole("alert").textContent).toBe(message);
+		await waitFor(() => expect(document.activeElement).toBe(test));
 		expect(requests.mock.calls[1]?.[0]).toBe("/api/llm-settings/test");
 		expect(requests.mock.calls[1]?.[1]).toMatchObject({ method: "POST" });
 	},
@@ -176,15 +181,25 @@ it.each([
 it("removes the saved settings only after confirmation and disables the AI entry point", async () => {
 	const requests = visit();
 	const remove = await screen.findByRole("button", { name: "Remove" });
-	const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false);
 	fireEvent.click(remove);
+	const dialog = await screen.findByRole("alertdialog", {
+		name: "Remove AI settings?",
+	});
+	fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
 	expect(requests).toHaveBeenCalledTimes(1);
-	confirm.mockReturnValueOnce(true);
 	requests.mockResolvedValueOnce(new Response(null, { status: 204 }));
 	fireEvent.click(remove);
+	fireEvent.click(
+		within(await screen.findByRole("alertdialog")).getByRole("button", {
+			name: "Remove",
+		}),
+	);
 	expect(await screen.findByText("AI settings removed.")).toBeDefined();
 	expect(requests.mock.calls[1]?.[1]).toMatchObject({ method: "DELETE" });
 	expect(screen.queryByText("A key is saved")).toBeNull();
+	await waitFor(() =>
+		expect(document.activeElement).toBe(screen.getByLabelText("Provider")),
+	);
 	expect(
 		screen.getByRole<HTMLButtonElement>("button", { name: "Test" }).disabled,
 	).toBe(true);
@@ -215,4 +230,38 @@ it.each([
 	visit(empty, history);
 	fireEvent.click(await screen.findByRole("link", { name: label }));
 	await waitFor(() => expect(history.location.pathname).toBe(to));
+});
+
+it("explains why testing is disabled before saving a provider", async () => {
+	visit(empty);
+	const test = await screen.findByRole<HTMLButtonElement>("button", {
+		name: "Test",
+	});
+	expect(test.disabled).toBe(true);
+	const hint = document.getElementById(
+		test.getAttribute("aria-describedby") ?? "",
+	);
+	expect(hint?.textContent).toBe(
+		"Save your provider settings and API key before testing.",
+	);
+});
+
+it("updates the model example and explains which settings an enabled test uses", async () => {
+	visit();
+	const provider = await screen.findByLabelText("Provider");
+	expect(screen.getByText("gpt-4.1-mini")).toBeDefined();
+	for (const [value, example] of [
+		["anthropic", "claude-sonnet-4-5"],
+		["mistral", "mistral-small-latest"],
+		["openai-compatible", "llama3.2"],
+	] as const) {
+		fireEvent.change(provider, { target: { value } });
+		expect(screen.getByText(example)).toBeDefined();
+	}
+	const test = screen.getByRole<HTMLButtonElement>("button", { name: "Test" });
+	expect(test.disabled).toBe(false);
+	const hint = document.getElementById(
+		test.getAttribute("aria-describedby") ?? "",
+	);
+	expect(hint?.textContent).toBe("Test uses the saved settings.");
 });

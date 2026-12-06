@@ -18,7 +18,7 @@ function McpClients() {
 		<McpClientsPage
 			{...clients}
 			backLink={
-				<Button asChild variant="outline">
+				<Button asChild variant="ghost" className="max-sm:min-h-11">
 					<Link to="/">Back to home</Link>
 				</Button>
 			}
