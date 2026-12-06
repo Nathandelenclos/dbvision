@@ -11,6 +11,7 @@ import {
 	FormMessage,
 } from "../../components/ui/form.tsx";
 import { Input } from "../../components/ui/input.tsx";
+import { PasswordInput } from "./PasswordInput.tsx";
 
 const credentials = z.object({
 	email: z.email("Enter an email address such as ada@example.com."),
@@ -47,6 +48,9 @@ export function SignInForm({ onSignIn }: { onSignIn: SignIn }) {
 				noValidate
 				className="grid gap-4"
 			>
+				<p className="text-(length:--text-ui-sm) text-muted-foreground">
+					All fields are required.
+				</p>
 				<FormField
 					control={form.control}
 					name="email"
@@ -67,18 +71,17 @@ export function SignInForm({ onSignIn }: { onSignIn: SignIn }) {
 						<FormItem>
 							<FormLabel>Password</FormLabel>
 							<FormControl>
-								<Input
-									type="password"
-									autoComplete="current-password"
-									{...field}
-								/>
+								<PasswordInput autoComplete="current-password" {...field} />
 							</FormControl>
-							<FormMessage />
+							<FormMessage className="text-(length:--text-ui-sm)" />
 						</FormItem>
 					)}
 				/>
 				{errors.root && (
-					<p role="alert" className="text-sm text-destructive">
+					<p
+						role="alert"
+						className="text-(length:--text-ui-sm) text-destructive"
+					>
 						{errors.root.message}
 					</p>
 				)}

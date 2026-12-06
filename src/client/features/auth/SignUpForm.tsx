@@ -5,12 +5,14 @@ import { Button } from "../../components/ui/button.tsx";
 import {
 	Form,
 	FormControl,
+	FormDescription,
 	FormField,
 	FormItem,
 	FormLabel,
 	FormMessage,
 } from "../../components/ui/form.tsx";
 import { Input } from "../../components/ui/input.tsx";
+import { PasswordInput } from "./PasswordInput.tsx";
 
 // Better Auth refuses passwords shorter than 8 characters by default.
 const minPasswordLength = 8;
@@ -53,6 +55,9 @@ export function SignUpForm({ onSignUp }: { onSignUp: SignUp }) {
 				noValidate
 				className="grid gap-4"
 			>
+				<p className="text-(length:--text-ui-sm) text-muted-foreground">
+					All fields are required.
+				</p>
 				<FormField
 					control={form.control}
 					name="name"
@@ -86,14 +91,20 @@ export function SignUpForm({ onSignUp }: { onSignUp: SignUp }) {
 						<FormItem>
 							<FormLabel>Password</FormLabel>
 							<FormControl>
-								<Input type="password" autoComplete="new-password" {...field} />
+								<PasswordInput autoComplete="new-password" {...field} />
 							</FormControl>
-							<FormMessage />
+							<FormDescription className="text-(length:--text-ui-sm)">
+								At least {minPasswordLength} characters.
+							</FormDescription>
+							<FormMessage className="text-(length:--text-ui-sm)" />
 						</FormItem>
 					)}
 				/>
 				{errors.root && (
-					<p role="alert" className="text-sm text-destructive">
+					<p
+						role="alert"
+						className="text-(length:--text-ui-sm) text-destructive"
+					>
 						{errors.root.message}
 					</p>
 				)}

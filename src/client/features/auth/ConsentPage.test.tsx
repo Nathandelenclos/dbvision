@@ -259,4 +259,35 @@ describe("choosing the connections an MCP client may use", () => {
 		).toBeDefined();
 		expect(accept().disabled).toBe(true);
 	});
+
+	it("renders the AI data mode badge next to each connection without changing its label", async () => {
+		serve({
+			connections: [
+				{ id: "reports", name: "Reports", aiDataMode: "schema" },
+				{ id: "archive", name: "Archive", aiDataMode: "samples" },
+			],
+		});
+		renderConsent();
+
+		expect(await checkbox("Reports")).toBeDefined();
+		expect(screen.getByText("AI sees: schema only")).toBeDefined();
+		expect(screen.getByText("AI sees: sample rows")).toBeDefined();
+		expect(screen.getByText("Database assistant")).toBeDefined();
+		expect(
+			screen.getByText("Accepting or denying returns you to your MCP client."),
+		).toBeDefined();
+		expect(
+			screen.getByText(
+				"The client name is provided by the client and is not verified by DBVision.",
+			),
+		).toBeDefined();
+
+		const group = screen.getByRole("group", {
+			name: "Connections this client may use",
+		});
+		const hint = document.getElementById(
+			group.getAttribute("aria-describedby") ?? "",
+		);
+		expect(hint?.className).not.toContain("text-destructive");
+	});
 });
