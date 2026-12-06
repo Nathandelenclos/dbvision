@@ -56,7 +56,7 @@ it.each([
 ] as const)(
 	"keeps every token class at 4.5:1 or more on the %s editor surfaces",
 	(_theme, theme) => {
-		for (const surface of ["card", "muted"]) {
+		for (const surface of ["card", "muted", "selection"]) {
 			for (const name of Object.values(sqlHighlightColors)) {
 				expect(
 					contrast(resolve(theme, name), resolve(theme, surface)),
