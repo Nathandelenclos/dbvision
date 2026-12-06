@@ -1,7 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
-import { GenericContainer, type StartedTestContainer } from "testcontainers";
+import {
+	GenericContainer,
+	type StartedTestContainer,
+	Wait,
+} from "testcontainers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const repoFile = (name: string) =>
@@ -10,6 +14,7 @@ const repoFile = (name: string) =>
 describe("demo PostgreSQL role", () => {
 	let postgres: StartedTestContainer;
 	let reader: pg.Pool;
+	let readerOptions: pg.ClientConfig;
 
 	beforeAll(async () => {
 		const password = randomBytes(32).toString("base64url");
@@ -40,15 +45,27 @@ describe("demo PostgreSQL role", () => {
 				},
 			])
 			.withCommand(["postgres", "-c", "config_file=/demo-init/postgres.conf"])
+			// The port opens before the server accepts connections, and postgres.conf logs no
+			// readiness line. Wait on the health check of deploy/demo/compose.yaml instead.
+			.withHealthCheck({
+				test: [
+					"CMD-SHELL",
+					`PGPASSWORD="$DEMO_POSTGRES_READER_PASSWORD" psql -wXqAt -h 127.0.0.1 -U dbvision_reader -d shop -c 'SELECT id FROM public.products LIMIT 1' >/dev/null 2>&1`,
+				],
+				interval: 1000,
+				timeout: 3000,
+				retries: 60,
+			})
+			.withWaitStrategy(Wait.forHealthCheck())
 			.start();
-		reader = new pg.Pool({
+		readerOptions = {
 			host: postgres.getHost(),
 			port: postgres.getMappedPort(5432),
 			database: "shop",
 			user: "dbvision_reader",
 			password,
-			max: 1,
-		});
+		};
+		reader = new pg.Pool({ ...readerOptions, max: 1 });
 	});
 
 	afterAll(async () => {
@@ -96,13 +113,36 @@ describe("demo PostgreSQL role", () => {
 			await session.query("SET default_transaction_read_only = off");
 			const denied = [
 				["UPDATE public.products SET price = 0 WHERE false", "42501"],
+				["INSERT INTO public.products SELECT * FROM public.products", "42501"],
+				["DELETE FROM public.products WHERE false", "42501"],
+				["TRUNCATE public.products", "42501"],
 				["CREATE TABLE public.forbidden (id integer)", "42501"],
 				["CREATE TEMP TABLE forbidden (id integer)", "42501"],
+				["CREATE SCHEMA forbidden", "42501"],
+				["CREATE EXTENSION pgcrypto", "42501"],
 				["COPY (SELECT 1) TO PROGRAM 'false'", "42501"],
+				["COPY public.products FROM PROGRAM 'true'", "42501"],
+				["COPY public.products TO '/tmp/products'", "42501"],
 				["SELECT pg_read_file('PG_VERSION')", "42501"],
 				["SELECT lo_import('PG_VERSION')", "42501"],
+				// Large objects and logical messages need no table privilege and write to disk.
+				["SELECT lo_from_bytea(0, '\\x00')", "42501"],
+				["SELECT lo_creat(-1)", "42501"],
+				["SELECT lo_create(0)", "42501"],
+				["SELECT pg_logical_emit_message(false, 'demo', 'text')", "42501"],
+				[
+					"SELECT pg_logical_emit_message(false, 'demo', '\\x00'::bytea)",
+					"42501",
+				],
+				// Every visitor is this role, so signalling its backends reaches other visitors.
+				["SELECT pg_cancel_backend(pg_backend_pid())", "42501"],
+				["SELECT pg_terminate_backend(pg_backend_pid())", "42501"],
 				["SELECT dblink('', 'SELECT 1')", "42883"],
 				["SET ROLE demo_owner", "42501"],
+				["SET SESSION AUTHORIZATION demo_owner", "42501"],
+				["SET temp_file_limit = -1", "42501"],
+				["ALTER ROLE dbvision_reader CONNECTION LIMIT 50", "42501"],
+				["ALTER ROLE dbvision_reader SUPERUSER", "42501"],
 			];
 			for (const [statement, code] of denied) {
 				if (!statement) throw new Error("Missing test statement");
@@ -113,6 +153,59 @@ describe("demo PostgreSQL role", () => {
 		} finally {
 			// Throw away the session whose default was changed above.
 			session.release(true);
+		}
+	});
+
+	it("keeps its own password and settings in the transaction DBVision opens", async () => {
+		// PostgreSQL lets any role change its own password and its own defaults for the
+		// settings a session may set. Only the read-only transaction stops that, so this
+		// follows the Postgres adapter: BEGIN READ ONLY, a savepoint, one visitor statement.
+		const session = await reader.connect();
+		try {
+			await session.query("BEGIN READ ONLY");
+			await session.query("SAVEPOINT dbvision_cursor");
+			const denied = [
+				["ALTER ROLE dbvision_reader PASSWORD NULL", "25006"],
+				["ALTER ROLE dbvision_reader SET statement_timeout = 0", "25006"],
+				[
+					"ALTER ROLE dbvision_reader IN DATABASE shop SET default_transaction_read_only = off",
+					"25006",
+				],
+				["SET TRANSACTION READ WRITE", "25001"],
+				["SELECT set_config('transaction_read_only', 'off', true)", "25001"],
+				["DO $$ BEGIN COMMIT; END $$", "2D000"],
+			];
+			for (const [statement, code] of denied) {
+				if (!statement) throw new Error("Missing test statement");
+				await expect(session.query(statement), statement).rejects.toMatchObject(
+					{ code },
+				);
+				await session.query("ROLLBACK TO SAVEPOINT dbvision_cursor");
+			}
+		} finally {
+			session.release(true);
+		}
+		// A new connection still authenticates and still gets the role defaults.
+		expect(
+			(await reader.query("SELECT current_setting('statement_timeout') AS t"))
+				.rows,
+		).toEqual([{ t: "2s" }]);
+	});
+
+	it("hides the running statement of another visitor", async () => {
+		const other = new pg.Client(readerOptions);
+		await other.connect();
+		const running = other.query("SELECT pg_sleep(1) /* typed by a visitor */");
+		try {
+			const others = () =>
+				reader.query(
+					"SELECT state, query FROM pg_stat_activity WHERE usename = current_user AND pid <> pg_backend_pid()",
+				);
+			await expect.poll(async () => (await others()).rowCount).toBe(1);
+			expect((await others()).rows).toEqual([{ state: "disabled", query: "" }]);
+		} finally {
+			await running.catch(() => {});
+			await other.end();
 		}
 	});
 
