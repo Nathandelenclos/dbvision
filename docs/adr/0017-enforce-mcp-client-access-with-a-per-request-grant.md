@@ -3,7 +3,7 @@
 Date: 2026-12-05
 
 ## Status
-Proposed
+Accepted (Nathan Delenclos, 2026-12-06)
 
 ## Context and problem
 
