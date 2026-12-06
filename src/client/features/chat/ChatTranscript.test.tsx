@@ -85,6 +85,7 @@ it("loads the chart library only for a live chart and offers an accessible full-
 	);
 	const chart = await screen.findByRole("img", { name: "Daily sales" });
 	expect(chart.getAttribute("aria-describedby")).toBeTruthy();
+	expect(rerun).toHaveBeenCalledWith(sql);
 	await waitFor(() =>
 		expect(echarts.setOption).toHaveBeenCalledWith(
 			expect.objectContaining({ animation: false }),

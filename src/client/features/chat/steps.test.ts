@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { errorWords, rowsSentToModel, stepLabel } from "./steps.ts";
+import { errorWords, rowsSharedInMode, stepLabel } from "./steps.ts";
 
 it("names the tools in words and spells out unknown ones", () => {
 	expect(stepLabel("describe_table")).toBe("Read schema");
@@ -12,7 +12,7 @@ it("explains error codes and spells out unknown ones", () => {
 	expect(errorWords("query-timeout")).toBe("Query timeout.");
 });
 
-it("counts the rows the model received from the data mode", () => {
+it("counts the rows each data mode would share for the same steps", () => {
 	const steps = [
 		{ name: "describe_table" },
 		{ name: "sample_rows", rowCount: 50 },
@@ -20,7 +20,7 @@ it("counts the rows the model received from the data mode", () => {
 		{ name: "run_query", errorCode: "syntax" },
 		{ name: "render_chart", rowCount: 99 },
 	];
-	expect(rowsSentToModel("schema", steps)).toBe(0);
-	expect(rowsSentToModel("samples", steps)).toBe(40);
-	expect(rowsSentToModel("results", steps)).toBe(50);
+	expect(rowsSharedInMode("schema", steps)).toBe(0);
+	expect(rowsSharedInMode("samples", steps)).toBe(40);
+	expect(rowsSharedInMode("results", steps)).toBe(50);
 });

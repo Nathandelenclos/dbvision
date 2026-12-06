@@ -43,8 +43,8 @@ export function rowsLabel(count: number) {
 
 const maxSampleRows = 20;
 
-/** The rows the model received, from the connection's AI data mode. */
-export function rowsSentToModel(mode: AiDataMode, steps: Step[]) {
+/** Historical turns do not record the mode used for each tool result. */
+export function rowsSharedInMode(mode: AiDataMode, steps: Step[]) {
 	if (mode === "schema") return 0;
 	return steps.reduce((total, { name, rowCount = 0 }) => {
 		if (name === "sample_rows")

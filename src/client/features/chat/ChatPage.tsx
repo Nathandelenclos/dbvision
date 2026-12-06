@@ -126,8 +126,7 @@ function Conversations({
 	const [sending, setSending] = useState(false);
 	const [steps, setSteps] = useState<Step[]>([]);
 	const [contextOpen, setContextOpen] = useState(false);
-	const current = useRef(activeId);
-	current.current = activeId;
+	const current = useRef(selection);
 	const settings = useLlmConfigured();
 	const options = conversationsQuery(userId, connectionId);
 	const list = useQuery(options);
@@ -141,7 +140,7 @@ function Conversations({
 			client.setQueryData(options.queryKey, (previous) =>
 				previous?.filter((item) => item.id !== id),
 			);
-			open();
+			if (current.current.id === id) open();
 			void client.invalidateQueries({
 				queryKey: options.queryKey,
 				exact: true,
@@ -154,10 +153,14 @@ function Conversations({
 	useTabTitle(activeTitle);
 
 	function show(id?: string) {
+		const next = { key: crypto.randomUUID(), id };
+		current.current = next;
 		removal.reset();
 		setActiveId(id);
+		setSending(false);
+		setSteps([]);
 		setContextOpen(false);
-		select({ key: crypto.randomUUID(), id });
+		select(next);
 	}
 
 	function open(id?: string) {
@@ -168,7 +171,7 @@ function Conversations({
 	// A tab or a link changed the conversation in the URL.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: Only a new URL value matters.
 	useEffect(() => {
-		if (conversationId !== current.current) show(conversationId);
+		if (conversationId !== current.current.id) show(conversationId);
 	}, [conversationId]);
 
 	if (list.error instanceof RequestError && list.error.status === 403)
@@ -196,8 +199,31 @@ function Conversations({
 			removalFailed={removal.isError}
 		/>
 	);
+	const phoneContext = phone && (
+		<Sheet open={contextOpen} onOpenChange={setContextOpen}>
+			<SheetTrigger asChild>
+				<Button type="button" variant="outline" className="min-h-11">
+					<PanelRightOpenIcon aria-hidden="true" />
+					Conversations
+				</Button>
+			</SheetTrigger>
+			<SheetContent side="right" className="gap-0 p-0">
+				<SheetHeader>
+					<SheetTitle>Conversations</SheetTitle>
+					<SheetDescription>
+						What the assistant can see, its latest steps and saved
+						conversations.
+					</SheetDescription>
+				</SheetHeader>
+				{context}
+			</SheetContent>
+		</Sheet>
+	);
 	const thread = (
 		<>
+			{phone && selection.id && !detail.data && (
+				<div className="border-b p-3">{phoneContext}</div>
+			)}
 			{selection.id && detail.isPending && (
 				<p role="status" className="p-3">
 					Loading conversation…
@@ -219,36 +245,19 @@ function Conversations({
 					title={activeTitle}
 					canSend={settings.configured === true}
 					composerNotice={composerNotice}
-					actions={
-						phone && (
-							<Sheet open={contextOpen} onOpenChange={setContextOpen}>
-								<SheetTrigger asChild>
-									<Button type="button" variant="outline" className="min-h-11">
-										<PanelRightOpenIcon aria-hidden="true" />
-										Conversations
-									</Button>
-								</SheetTrigger>
-								<SheetContent side="right" className="gap-0 p-0">
-									<SheetHeader>
-										<SheetTitle>Conversations</SheetTitle>
-										<SheetDescription>
-											What the assistant can see, its latest steps and saved
-											conversations.
-										</SheetDescription>
-									</SheetHeader>
-									{context}
-								</SheetContent>
-							</Sheet>
-						)
-					}
+					actions={phoneContext}
 					focusOnOpen={selection.key !== "initial"}
 					sending={sending}
 					deleting={removal.isPending}
 					onAccepted={(id) => {
+						if (current.current.key !== selection.key) return;
+						current.current = { ...selection, id };
 						setActiveId(id);
 						onConversationChange?.(id, { replace: true });
 					}}
-					onSendingChange={setSending}
+					onSendingChange={(value) => {
+						if (current.current.key === selection.key) setSending(value);
+					}}
 					onSettled={() =>
 						void client.invalidateQueries({
 							queryKey: options.queryKey,

@@ -164,7 +164,13 @@ function ChartBlock({
 	);
 }
 
-function LiveChart({ output }: { output: unknown }) {
+function LiveChart({
+	output,
+	rerun,
+}: {
+	output: unknown;
+	rerun: (sql: string) => ReactNode;
+}) {
 	const result = useMemo(
 		() => chartOutput.safeParse(output).data?.value,
 		[output],
@@ -186,6 +192,7 @@ function LiveChart({ output }: { output: unknown }) {
 				rowCount: result.rows.length,
 			}}
 			result={result}
+			rerun={rerun(result.spec.sql)}
 		/>
 	);
 }
@@ -227,7 +234,12 @@ function liveStep(part: LivePart): {
 	};
 }
 
-function streamedPart(part: LivePart, index: number, role: Role) {
+function streamedPart(
+	part: LivePart,
+	index: number,
+	role: Role,
+	rerun: (sql: string) => ReactNode,
+) {
 	if (part.type === "text")
 		return role === "assistant" ? (
 			<Markdown key={index} text={part.text} />
@@ -238,13 +250,19 @@ function streamedPart(part: LivePart, index: number, role: Role) {
 		);
 	if (isToolUIPart(part) && getToolName(part) === "render_chart") {
 		if (part.state === "output-available")
-			return <LiveChart key={part.toolCallId} output={part.output} />;
+			return (
+				<LiveChart key={part.toolCallId} output={part.output} rerun={rerun} />
+			);
 	}
 	const live = liveStep(part);
 	if (!live || !isToolUIPart(part)) return null;
 	return (
 		<div key={part.toolCallId} className="min-w-0 space-y-1">
-			<StepRow step={live.step} result={live.result} />
+			<StepRow
+				step={live.step}
+				result={live.result}
+				rerun={live.result && live.step.sql ? rerun(live.step.sql) : undefined}
+			/>
 			{live.problem && (
 				<p role="alert" className="text-destructive">
 					{live.problem}
@@ -348,7 +366,7 @@ export function ChatTranscript({
 			{live.map(({ id, role, parts }) => (
 				<li key={id} className={itemClass(role)}>
 					<Author role={role} />
-					{parts.map((part, index) => streamedPart(part, index, role))}
+					{parts.map((part, index) => streamedPart(part, index, role, rerun))}
 				</li>
 			))}
 		</ol>

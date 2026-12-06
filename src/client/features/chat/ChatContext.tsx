@@ -5,10 +5,11 @@ import { ConfirmDialog } from "../../components/ui/confirm-dialog.tsx";
 import { cn } from "../../lib/utils.ts";
 import type { SavedConnection } from "../connections/index.ts";
 import type { ConversationSummary } from "./api.ts";
+import { CodeBlock } from "./CodeBlock.tsx";
 import {
 	modeSummary,
 	rowsLabel,
-	rowsSentToModel,
+	rowsSharedInMode,
 	type Step,
 	stepLabel,
 } from "./steps.ts";
@@ -81,36 +82,39 @@ export function ChatContext({
 				) : (
 					<>
 						<ul className="space-y-1">
-							{steps.map(({ name, rowCount, errorCode }, index) => (
+							{steps.map(({ name, sql, rowCount, errorCode }, index) => (
 								// biome-ignore lint/suspicious/noArrayIndexKey: Steps have no IDs and are listed in call order.
-								<li key={index} className="flex items-center gap-2">
-									{errorCode ? (
-										<CircleAlertIcon
-											aria-hidden="true"
-											className="size-3.5 shrink-0 text-destructive"
-										/>
-									) : (
-										<CheckIcon
-											aria-hidden="true"
-											className="size-3.5 shrink-0 text-success"
-										/>
-									)}
-									<span>{stepLabel(name)}</span>
-									{rowCount !== undefined && (
-										<span className="text-muted-foreground">
-											{rowsLabel(rowCount)} returned
-										</span>
-									)}
-									{errorCode && (
-										<span className="text-destructive">Failed</span>
-									)}
+								<li key={index} className="min-w-0 space-y-1">
+									<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+										{errorCode ? (
+											<CircleAlertIcon
+												aria-hidden="true"
+												className="size-3.5 shrink-0 text-destructive"
+											/>
+										) : (
+											<CheckIcon
+												aria-hidden="true"
+												className="size-3.5 shrink-0 text-success"
+											/>
+										)}
+										<span>{stepLabel(name)}</span>
+										{rowCount !== undefined && (
+											<span className="text-muted-foreground">
+												{rowsLabel(rowCount)} returned
+											</span>
+										)}
+										{errorCode && (
+											<span className="text-destructive">Failed</span>
+										)}
+									</div>
+									{sql && <CodeBlock>{sql}</CodeBlock>}
 								</li>
 							))}
 						</ul>
 						<p className="text-muted-foreground">
-							Rows sent to the model:{" "}
+							Rows this mode would share for these steps:{" "}
 							<span className="font-semibold text-foreground">
-								{rowsSentToModel(aiDataMode, steps)}
+								{rowsSharedInMode(aiDataMode, steps)}
 							</span>
 						</p>
 					</>
