@@ -7,9 +7,24 @@ import { connectionQuery } from "../connections/index.ts";
 import { structureError, structureQuery } from "./api.ts";
 
 const shortcuts = [
-	{ name: "SQL", to: "/connections/$connectionId/sql", Icon: Terminal },
-	{ name: "Chat", to: "/connections/$connectionId/chat", Icon: MessageSquare },
-	{ name: "Diagram", to: "/connections/$connectionId/diagram", Icon: Network },
+	{
+		name: "SQL",
+		label: "Open SQL editor",
+		to: "/connections/$connectionId/sql",
+		Icon: Terminal,
+	},
+	{
+		name: "Chat",
+		label: "Open chat",
+		to: "/connections/$connectionId/chat",
+		Icon: MessageSquare,
+	},
+	{
+		name: "Diagram",
+		label: "Open diagram",
+		to: "/connections/$connectionId/diagram",
+		Icon: Network,
+	},
 ] as const;
 
 export function ConnectionWorkspace({
@@ -26,7 +41,7 @@ export function ConnectionWorkspace({
 		tables.map((table) => ({ schema, ...table })),
 	);
 	return (
-		<main className="mx-auto grid max-w-screen-2xl gap-6 p-3 md:p-6">
+		<div className="grid gap-6">
 			<header className="flex flex-wrap items-start justify-between gap-3">
 				<div className="min-w-0">
 					<h1 className="wrap-anywhere text-page-title font-semibold">
@@ -40,9 +55,9 @@ export function ConnectionWorkspace({
 					)}
 				</div>
 				<nav aria-label="Connection shortcuts" className="flex flex-wrap gap-2">
-					{shortcuts.map(({ name, to, Icon }) => (
+					{shortcuts.map(({ name, label, to, Icon }) => (
 						<Button key={to} asChild variant="outline" className="h-11 md:h-7">
-							<Link to={to} params={{ connectionId }}>
+							<Link to={to} params={{ connectionId }} aria-label={label}>
 								<Icon aria-hidden="true" />
 								{name}
 							</Link>
@@ -127,6 +142,6 @@ export function ConnectionWorkspace({
 					</tbody>
 				</table>
 			)}
-		</main>
+		</div>
 	);
 }

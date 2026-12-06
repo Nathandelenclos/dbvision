@@ -27,21 +27,24 @@ function Workspace() {
 		shouldThrow: false,
 	});
 	if (edit) return <Outlet />;
-	if (overview)
-		return (
-			<ConnectionWorkspace
-				userId={session.user.id}
-				connectionId={connectionId}
-			/>
-		);
 	return (
+		// One landmark for the overview and the child pages, so it survives navigation.
 		<main className="mx-auto max-w-screen-2xl p-3 md:p-6">
-			{!table && (
-				<h1 className="mb-5 text-page-title font-semibold">
-					Connection workspace
-				</h1>
+			{overview ? (
+				<ConnectionWorkspace
+					userId={session.user.id}
+					connectionId={connectionId}
+				/>
+			) : (
+				<>
+					{!table && (
+						<h1 className="mb-5 text-page-title font-semibold">
+							Connection workspace
+						</h1>
+					)}
+					<Outlet />
+				</>
 			)}
-			<Outlet />
 		</main>
 	);
 }

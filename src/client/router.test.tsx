@@ -232,9 +232,14 @@ describe("protected pages", () => {
 		const shortcuts = within(
 			screen.getByRole("navigation", { name: "Connection shortcuts" }),
 		);
-		for (const name of ["SQL", "Chat", "Diagram"]) {
+		// Distinct from the activity bar links, which keep the short names.
+		for (const [name, path] of [
+			["Open SQL editor", "sql"],
+			["Open chat", "chat"],
+			["Open diagram", "diagram"],
+		]) {
 			expect(shortcuts.getByRole("link", { name }).getAttribute("href")).toBe(
-				`/connections/reporting/${name.toLowerCase()}`,
+				`/connections/reporting/${path}`,
 			);
 		}
 	});
