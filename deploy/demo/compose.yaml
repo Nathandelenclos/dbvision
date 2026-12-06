@@ -59,7 +59,12 @@ services:
       traefik.http.middlewares.dbvision-demo-body.buffering.memrequestbodybytes: "32768"
 
   postgres:
-    image: "postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328"
+    image: dbvision-demo-postgres:18.7-alpine
+    pull_policy: build
+    build:
+      context: .
+      dockerfile: postgres.Dockerfile
+      no_cache: true
     user: "999:999"
     restart: unless-stopped
     command: ["postgres", "-c", "config_file=/demo-init/postgres.conf"]

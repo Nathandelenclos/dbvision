@@ -6,16 +6,16 @@ DBV-57 runs one disposable DBVision instance at `https://demo.dbvision.delenclos
 
 1. Use a Dokploy **Docker Compose** service sourced from a checkout of the released commit. Set the Compose path to `deploy/demo/compose.yaml`. Enable **Isolated Deployments** and **Create env file**. Use one replica, keep Compose service names unchanged, and leave **Domains** empty. The checked-in Traefik configuration supplies the only public routers. [Dokploy Compose settings](https://docs.dokploy.com/docs/core/docker-compose) · [Isolated Deployments](https://docs.dokploy.com/docs/core/docker-compose/utilities)
 2. Verify that DNS for the demo hostname resolves to the Dokploy host. Verify that its Traefik supports file-provider router hierarchies (v3.6 or later) and has the `web` and `websecure` entry points and `letsencrypt` resolver. Traefik must see client peer IPs for the per-IP limits. Keep forwarded headers untrusted on direct ingress and verify the source addresses if there is another proxy. Check the existing header-size and request-read limits on those entry points. [Dokploy domains](https://docs.dokploy.com/docs/core/domains) · [Traefik routing](https://doc.traefik.io/traefik/v3.6/reference/routing-configuration/http/routing/multi-layer-routing/) · [Traefik entry points](https://doc.traefik.io/traefik/v3.6/reference/install-configuration/entrypoints/)
-3. On the deploy host, use a checkout of the same commit to stage the public Postgres files in a stable directory outside Dokploy's checkout, which Dokploy replaces on redeploy. Use a new directory when promoting a release.
+3. Use a disabled **Dokploy Server** job with **Run Now** to run host operations from the Dokploy container when it shares `/etc/dokploy` with the host at the same path. Confirm Docker access with `docker ps --format '{{.Names}}' | wc -l` and `docker compose version`. Stop if either command fails. Use the same commit as the Dokploy service to stage the public Postgres files in a stable directory outside Dokploy's checkout. Use a new directory when promoting a release.
 
    ```sh
-   init_dir=/etc/dbvision-demo/postgres-init
+   init_dir=/etc/dokploy/dbvision-demo/postgres-init
    install -d -m 0755 "$init_dir"
    install -m 0644 dev/seed/postgres.sql deploy/demo/reader.sql deploy/demo/postgres.conf "$init_dir/"
    install -m 0555 deploy/demo/init-postgres.sh "$init_dir/"
    ```
 
-In the service's **Environment** tab, enter these values. Use fresh demo-only credentials from the operator's secret store. Keep Dokploy's generated `.env` readable only by the deploy operator and never dump the resolved Compose config into a deployment log.
+Enter the non-confidential values in the service's **Environment** tab. Generate the four private values on the deploy host or load them from the operator's secret store into `/etc/dokploy/dbvision-demo/.runtime.env` with mode `0600`. Pass this file as a second `--env-file` in the Dokploy Compose command, after the generated `deploy/demo/.env`. Use both files for the offline bootstrap as well. Keep both files readable only by the deploy operator and keep resolved Compose configuration out of the logs.
 
 | Variable | Value or consumer |
 | --- | --- |
@@ -30,27 +30,50 @@ In the service's **Environment** tab, enter these values. Use fresh demo-only cr
 
 The original release reference is `ghcr.io/nathandelenclos/dbvision:1.0.0@sha256:d16a35ecd658d10b295c7bd835d8a01d9bc7e901b5a67c31bf82feb5bd088717`. That image predates the offline bootstrap. Use the first release containing `src/server/demo-bootstrap.ts` or a newer verified version.
 
-Review the vulnerability scan for both pinned images before promoting their digests. Apply the release policy to high and critical findings even when an upstream fix is unavailable. Keep the tested digests for rollback and revalidate them before reuse.
+Review the signed DBVision image's vulnerability scan before promoting its digest. Dokploy rebuilds `dbvision-demo-postgres:18.7-alpine` from [`postgres.Dockerfile`](../../deploy/demo/postgres.Dockerfile) without the build cache at each promotion. The Dockerfile pins the official Alpine base, upgrades its packages and removes `gosu`. PostgreSQL starts as UID 999, so its entrypoint skips the root-only `gosu` branch. Keep the demo routers offline during a promotion until the scan and acceptance checks pass.
+
+The December 6, 2026 Dokploy build reported zero HIGH and CRITICAL findings on `linux/amd64`. For each rebuild, apply the [release policy](../development/releases.md) to all findings. A HIGH or CRITICAL finding with a fix, or a CRITICAL finding reachable through visitor SQL, blocks publication. For any HIGH or CRITICAL finding without a fix, record its reachability and mitigation. Obtain maintainer approval for any exception and record its owner and expiry, within 90 days or sooner if the risk requires. The DBVision maintainer rescans the running image weekly and moves the pinned base digest when an upstream rebuild carries the fixes. Take ingress offline if a rescan fails the policy. Keep the previously accepted image available for rollback.
 
 ## Create the seed and start the services
 
 1. On a first deployment, trigger Dokploy **Deploy** with the new seed volume still absent and the Traefik file still uninstalled. Compose stops at the missing external volume. This first attempt allows Dokploy to materialize the service's Environment file next to the main Compose file. If it fails earlier, fix the configuration before continuing.
-2. On the deploy host, change to the released checkout used for the staged files. Set `demo_project` to the Dokploy Compose service's generated name and `volume` to the exact `DEMO_SEED_VOLUME` value. Run the bootstrap against the `.env` Dokploy generated for this promotion. Specify its absolute path for `env_file`.
+2. On the deploy host, change to the Dokploy checkout used for the staged files. Set `demo_project` to the Dokploy Compose service's generated name and `volume` to the exact `DEMO_SEED_VOLUME` value. Set `env_file` to the absolute path of the generated `.env` and `runtime_env` to the private file's path.
 
    ```sh
-   chmod 0600 "$env_file"
+   chmod 0600 "$env_file" "$runtime_env"
    docker volume create "$volume"
-   docker compose --env-file "$env_file" --project-name "${demo_project}-seed" \
+   docker compose --env-file "$env_file" --env-file "$runtime_env" \
+     --project-name "${demo_project}-seed" \
      -f deploy/demo/bootstrap.compose.yaml run --rm --no-deps bootstrap
    ```
 
    Expect `Demo seed created.` The container has no network and writes a closed `dbvision.db`. A second run refuses to replace an existing seed. Regenerate the seed in a fresh volume when promoting an image or rotating the master key or visitor password. For reader credential rotation, coordinate the Postgres password change with the new seed before restarting the app.
 3. Deploy or redeploy the service in Dokploy. Wait for the app and Postgres to become healthy. Verify only the app and Postgres belong to this Compose project and that they share its isolated network with Traefik. Neither may publish a port or join `dokploy-network`. App health requires a successfully copied seed and Postgres health requires the reader to query the seeded shop.
-4. Install [`deploy/demo/traefik.yaml`](../../deploy/demo/traefik.yaml) as a dedicated dynamic file in Dokploy's Traefik file provider. Its routers use the service and middleware declared in Compose. The API parent limits all API calls to 60 requests per minute per peer IP with burst 20 and a 32 KiB request body. The email sign-in child further limits sign-ins to 10 per minute per peer IP with burst 5 and at most four requests in flight across the host. Confirm that the demo routers loaded before opening the demo.
+4. With ingress offline, confirm the Dokploy build used the approved checkout commit, [Dockerfile](../../deploy/demo/postgres.Dockerfile) and base digest in that file. Check the build log on the demo host and confirm the image ID and architecture match the running service. Keep the source commit, base digest, deployment log reference and resulting image ID together as evidence. Set `postgres_container` to the single container with the demo project's Compose label and service `postgres`. Run the following in the Dokploy Server job with Bash, `set -e` and `set -o pipefail`.
+
+   ```sh
+   postgres_image_id=$(docker inspect --format '{{.Image}}' "$postgres_container")
+   evidence_dir=/etc/dokploy/dbvision-demo/evidence
+   umask 077
+   install -d -m 0700 "$evidence_dir"
+   sbom=$(mktemp "$evidence_dir/.sbom.XXXXXX")
+   trap 'rm -f -- "$sbom"' EXIT
+   docker image save "$postgres_image_id" | docker run --rm -i --entrypoint /bin/sh \
+     aquasec/trivy:0.70.0@sha256:be1190afcb28352bfddc4ddeb71470835d16462af68d310f9f4bca710961a41e -ec '
+       cat > /tmp/postgres.tar
+       trivy image --input /tmp/postgres.tar --scanners vuln --severity HIGH,CRITICAL >&2
+       trivy image --input /tmp/postgres.tar --format cyclonedx
+       trivy image --input /tmp/postgres.tar --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 >&2
+     ' > "$sbom"
+   mv "$sbom" "$evidence_dir/${postgres_image_id#sha256:}.cdx.json"
+   ```
+
+   Keep ingress offline if any command fails or the remaining findings do not meet the release policy. Retain the completed SBOM and scan evidence under the image ID. Use the same command against the running image for the weekly rescan.
+5. Install [`deploy/demo/traefik.yaml`](../../deploy/demo/traefik.yaml) as a dedicated dynamic file in Dokploy's Traefik file provider. Its routers use the service and middleware declared in Compose. The API parent limits all API calls to 60 requests per minute per peer IP with burst 20 and a 32 KiB request body. The email sign-in child further limits sign-ins to 10 per minute per peer IP with burst 5 and at most four requests in flight across the host. Confirm that the demo routers loaded before opening the demo.
 
 ## Schedule the hourly reset
 
-In Dokploy, add a **Server** job on the server running this Compose deployment. Use `0 * * * *` and verify that the displayed schedule is hourly at minute zero in UTC. Replace `REPLACE_WITH_EXACT_COMPOSE_PROJECT` in the script with the generated project name used above. Confirm it against the deployed containers' `com.docker.compose.project` label. [Dokploy Schedule Jobs](https://docs.dokploy.com/docs/core/schedule-jobs)
+In Dokploy, replace the disabled **Dokploy Server** job's preflight commands with the script below. Use `0 * * * *` in UTC. Replace `REPLACE_WITH_EXACT_COMPOSE_PROJECT` with the generated project name and confirm it against the deployed app's `com.docker.compose.project` label. Use **Run Now** for acceptance before enabling the hourly schedule. [Dokploy Schedule Jobs](https://docs.dokploy.com/docs/core/schedule-jobs)
 
 ```sh
 #!/bin/sh
