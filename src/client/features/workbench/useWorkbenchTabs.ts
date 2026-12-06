@@ -15,7 +15,6 @@ export function useWorkbenchTabs(
 	connectionId: string,
 	active?: WorkbenchTab,
 	title?: string,
-	discarded?: { id: string },
 ) {
 	const navigate = useNavigate();
 	const key = tabStorageKey(userId, connectionId);
@@ -26,11 +25,6 @@ export function useWorkbenchTabs(
 	useEffect(() => {
 		setTabs((previous) => openTab(previous, active, title));
 	}, [active, title]);
-
-	// A view dropped something its tab points to: forget the tab without navigating.
-	useEffect(() => {
-		if (discarded) setTabs((previous) => closeTab(previous, discarded.id).tabs);
-	}, [discarded]);
 
 	useEffect(() => {
 		writeTabs(key, tabs);
@@ -47,5 +41,9 @@ export function useWorkbenchTabs(
 		return next.neighbor?.id;
 	}
 
-	return { tabs, close };
+	function discard(id: string) {
+		setTabs((previous) => closeTab(previous, id).tabs);
+	}
+
+	return { tabs, close, discard };
 }

@@ -38,7 +38,7 @@ interface ChatScope {
 	/** Reflects the open conversation in the URL. */
 	onConversationChange?: (
 		id: string | undefined,
-		options: { replace: boolean },
+		options: { replace: boolean; ifCurrent?: string },
 	) => void;
 }
 
@@ -142,7 +142,6 @@ function Conversations({
 				previous?.filter((item) => item.id !== id),
 			);
 			discardTab(chatTabId(id));
-			if (current.current.id === id) open();
 			void client.invalidateQueries({
 				queryKey: options.queryKey,
 				exact: true,
@@ -197,7 +196,15 @@ function Conversations({
 			activeTitle={activeTitle}
 			locked={locked}
 			open={open}
-			remove={(id) => removal.mutate(id)}
+			remove={(id) =>
+				removal.mutate(id, {
+					onSuccess: () => {
+						if (current.current.id !== id) return;
+						show();
+						onConversationChange?.(undefined, { replace: true, ifCurrent: id });
+					},
+				})
+			}
 			removalFailed={removal.isError}
 		/>
 	);

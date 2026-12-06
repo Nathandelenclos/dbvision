@@ -661,6 +661,41 @@ it("keeps the tab the user moved to when a deletion finishes later", async () =>
 	expect(screen.getByText("Saved second answer")).toBeDefined();
 });
 
+it("removes the saved tab while the user is outside the connection", async () => {
+	localStorage.clear();
+	seedTabs({
+		[`chat:${first.id}`]: { title: first.title, href: chatHref(first.id) },
+		[`chat:${second.id}`]: { title: second.title, href: chatHref(second.id) },
+	});
+	const pending = Promise.withResolvers<Response>();
+	const { remove, history } = visit(true, undefined, {
+		route: chatHref(first.id),
+	});
+	remove.mockReturnValueOnce(pending.promise);
+	await screen.findByText("Saved first answer");
+	await open("Delete conversation");
+	fireEvent.click(
+		within(await screen.findByRole("alertdialog")).getByRole("button", {
+			name: "Delete",
+		}),
+	);
+	await waitFor(() => expect(remove).toHaveBeenCalledOnce());
+	act(() => history.push("/settings/account"));
+	await screen.findByRole("heading", { name: "Account and appearance" });
+	pending.resolve(new Response(null, { status: 204 }));
+
+	await waitFor(() => {
+		const stored = JSON.parse(
+			localStorage.getItem(tabStorageKey("ada", "reporting")) ?? "[]",
+		) as { id: string }[];
+		expect(stored.map(({ id }) => id)).toEqual([`chat:${second.id}`]);
+	});
+	expect(history.location.pathname).toBe("/settings/account");
+	act(() => history.push(chatHref(second.id)));
+	await screen.findByText("Saved second answer");
+	expect(screen.queryByRole("link", { name: `${first.title} tab` })).toBeNull();
+});
+
 it("explains that AI is turned off when the server refuses the chat routes", async () => {
 	visit(true, undefined, { denied: true });
 	expect(
