@@ -238,7 +238,8 @@ export function ResultGrid({
 											scope="col"
 											// biome-ignore lint/suspicious/noArrayIndexKey: SQL may return duplicate column names.
 											key={`${name}-${index}`}
-											aria-label={`${name}, ${type ?? kind}${primaryKey ? ", primary key" : ""}${foreignKey ? ", foreign key" : ""}`}
+											aria-label={name}
+											aria-description={`${type ?? kind}${primaryKey ? ", primary key" : ""}${foreignKey ? ", foreign key" : ""}`}
 											aria-sort={
 												direction === "asc"
 													? "ascending"

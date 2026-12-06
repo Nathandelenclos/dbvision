@@ -78,8 +78,10 @@ it("fills a bounded pane only on request and formats numeric cells", () => {
 		screen.getByRole("cell", { name: formatNumber(141444.86) }),
 	).toBeDefined();
 	expect(
-		screen.getByRole("columnheader", { name: "Total, double" }),
-	).toBeDefined();
+		screen
+			.getByRole("columnheader", { name: "Total" })
+			.getAttribute("aria-description"),
+	).toBe("double");
 });
 
 it("renders a row window and requests more rows near the end", () => {

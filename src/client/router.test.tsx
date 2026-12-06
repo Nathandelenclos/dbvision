@@ -847,6 +847,47 @@ describe("table detail", () => {
 		);
 	});
 
+	it("inspects a row in a side panel, filters by its value and returns focus to the grid on close", async () => {
+		vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(160);
+		serveData(() =>
+			Response.json({
+				columns: resultColumns,
+				rows: [[1, "10"]],
+				hasMore: false,
+			}),
+		);
+		const router = visit(`${path}/data`, { session: ada });
+		const grid = await screen.findByRole("grid");
+		fireEvent.click(screen.getByRole("button", { name: "Inspect row 1" }));
+		const inspector = screen.getByRole("complementary", {
+			name: "Row inspector",
+		});
+		expect(within(inspector).getByText("Row 1")).toBeDefined();
+		fireEvent.click(
+			within(inspector).getByRole("button", { name: "Filter by this value" }),
+		);
+		const filter = [{ column: "id", operator: "eq", value: 1 }];
+		await waitFor(() =>
+			expect(router.state.location.search).toMatchObject({ filters: filter }),
+		);
+		await waitFor(() => expect(rowsRequests().at(-1)?.filters).toEqual(filter));
+		expect(
+			screen.queryByRole("complementary", { name: "Row inspector" }),
+		).toBeNull();
+
+		fireEvent.keyDown(await screen.findByRole("grid"), { key: "Enter" });
+		fireEvent.click(
+			within(
+				screen.getByRole("complementary", { name: "Row inspector" }),
+			).getByRole("button", { name: "Close row inspector" }),
+		);
+		expect(
+			screen.queryByRole("complementary", { name: "Row inspector" }),
+		).toBeNull();
+		expect(document.activeElement).toBe(screen.getByRole("grid"));
+		expect(grid.isConnected).toBe(false);
+	});
+
 	it("keeps paging in the mobile view and inspects a row in a keyboard-dismissable sheet", async () => {
 		vi.stubGlobal("matchMedia", (query: string) => ({
 			matches: query === "(width < 48rem)",
