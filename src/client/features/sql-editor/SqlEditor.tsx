@@ -9,6 +9,7 @@ import { EditorView, keymap } from "@codemirror/view";
 import { basicSetup } from "codemirror";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { Engine } from "../../../server/target-databases/domain/port.ts";
+import { sqlHighlighting } from "./sql-highlighting.ts";
 
 const dialects = {
 	postgres: PostgreSQL,
@@ -50,10 +51,6 @@ const editorTheme = EditorView.theme({
 		backgroundColor: "var(--selection)",
 		color: "var(--foreground)",
 	},
-	// Lighten the default syntax palette on dark surfaces while retaining distinct hues.
-	".dark & .cm-line span:not([class^='cm-'])": {
-		filter: "brightness(0.35) invert(1) hue-rotate(180deg)",
-	},
 });
 
 type SqlProblem = { line: number; column?: number; message: string };
@@ -94,6 +91,7 @@ export function SqlEditor({
 			extensions: [
 				basicSetup,
 				editorTheme,
+				sqlHighlighting,
 				EditorView.lineWrapping,
 				language.of([]),
 				EditorView.contentAttributes.of({ "aria-label": "SQL statement" }),
