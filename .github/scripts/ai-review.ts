@@ -1,7 +1,7 @@
 // Helper of the advisory `ai-review` workflow. The diff, the PR text and the model output are
 // untrusted data: nothing here runs, imports or interpolates them.
 //   prepare: PR diff on stdin → size check, review input and changed-line map.
-//            Env: REVIEW_DIR, PR_TITLE, PR_BODY.
+//            Env: REVIEW_DIR, GITHUB_EVENT_PATH.
 //   report:  validates the model output against the changed lines, prints annotations and
 //            fails only on a validated blocking finding.
 //            Env: REVIEW_DIR, CLAUDE_OUTPUT, HEAD_SHA, PR_NUMBER, REPOSITORY, GITHUB_RUN_ID.
@@ -12,13 +12,15 @@ export const LIMITS = {
 	files: 40,
 	changedLines: 800,
 	inputBytes: 100 * 1024,
+	outputBytes: 120 * 1024,
 	bodyChars: 2000,
 	findings: 10,
+	pathChars: 1024,
 	titleChars: 120,
 	messageChars: 600,
 };
 
-// Generated files add noise, not signal. They still count as changed files.
+// Generated files count toward the limits but are omitted from the review.
 const GENERATED = /(^|\/)pnpm-lock\.yaml$/;
 
 export type ChangedLines = Record<string, number[]>;
@@ -28,14 +30,41 @@ export type Prepared = {
 	changedLines: number;
 	input: string;
 	changed: ChangedLines;
+	incomplete?: boolean;
 };
 
-const unquote = (path: string) =>
-	path.startsWith('"') && path.endsWith('"') ? path.slice(1, -1) : path;
+const pathEscapes: Record<string, string> = {
+	a: "\x07",
+	b: "\b",
+	f: "\f",
+	n: "\n",
+	r: "\r",
+	t: "\t",
+	v: "\v",
+	'"': '"',
+	"\\": "\\",
+};
 
-// `+++ b/path`, with a trailing tab when the path has spaces; `/dev/null` for a deleted file.
+// +++ uses b/ for a destination or /dev/null for a deletion.
 function newPath(header: string): string | null {
-	const path = unquote(header.split("\t")[0] ?? "");
+	let path = header.split("\t", 1)[0] ?? "";
+	if (path.startsWith('"') && path.endsWith('"')) {
+		const bytes = Buffer.from(path.slice(1, -1))
+			.toString("latin1")
+			.replace(
+				/\\([0-3][0-7]{2}|[abfnrtv"\\])/g,
+				(_, sequence: string) =>
+					pathEscapes[sequence] ??
+					String.fromCharCode(Number.parseInt(sequence, 8)),
+			);
+		try {
+			path = new TextDecoder("utf-8", { fatal: true }).decode(
+				Buffer.from(bytes, "latin1"),
+			);
+		} catch {
+			return null;
+		}
+	}
 	return path.startsWith("b/") ? path.slice(2) : null;
 }
 
@@ -46,7 +75,7 @@ export function prepareInput(
 	title: string,
 	body: string,
 ): Prepared {
-	const changed: ChangedLines = {};
+	const changed: ChangedLines = Object.create(null);
 	const sections: string[][] = [];
 	let files = 0;
 	let changedLines = 0;
@@ -57,24 +86,26 @@ export function prepareInput(
 	let newLine = 0;
 	for (const line of diff.split("\n")) {
 		if (oldLeft > 0 || newLeft > 0) {
-			const sign = line[0] ?? " ";
-			if (sign === "\\") continue;
+			const sign = line[0];
+			if (line === "\\ No newline at end of file") continue;
 			const text = line.slice(1);
-			if (sign === "+") {
+			if (sign === "+" && newLeft > 0) {
 				lines?.push(newLine);
 				section?.push(`${String(newLine).padStart(5)} +${text}`);
 				newLine++;
 				newLeft--;
-				if (section) changedLines++;
-			} else if (sign === "-") {
+				changedLines++;
+			} else if (sign === "-" && oldLeft > 0) {
 				section?.push(`      -${text}`);
 				oldLeft--;
-				if (section) changedLines++;
-			} else {
+				changedLines++;
+			} else if (sign === " " && oldLeft > 0 && newLeft > 0) {
 				section?.push(`${String(newLine).padStart(5)}  ${text}`);
 				newLine++;
 				oldLeft--;
 				newLeft--;
+			} else {
+				break;
 			}
 			continue;
 		}
@@ -87,7 +118,7 @@ export function prepareInput(
 		if (line.startsWith("+++ ")) {
 			const path = newPath(line.slice(4));
 			if (path && !GENERATED.test(path)) {
-				lines = changed[path] = [];
+				lines = changed[path] ??= [];
 				section = [`## ${path}`];
 				sections.push(section);
 			} else {
@@ -114,7 +145,13 @@ export function prepareInput(
 		...sections.flatMap((lines) => ["", ...lines]),
 		"",
 	].join("\n");
-	return { files, changedLines, input, changed };
+	return {
+		files,
+		changedLines,
+		input,
+		changed,
+		incomplete: oldLeft > 0 || newLeft > 0,
+	};
 }
 
 export function sizeProblem(prepared: Prepared): string | null {
@@ -123,9 +160,12 @@ export function sizeProblem(prepared: Prepared): string | null {
 		return `${prepared.files} changed files (limit ${LIMITS.files})`;
 	if (prepared.changedLines > LIMITS.changedLines)
 		return `${prepared.changedLines} changed lines (limit ${LIMITS.changedLines})`;
+	if (prepared.incomplete) return "the diff has an incomplete hunk";
 	const bytes = Buffer.byteLength(prepared.input);
 	if (bytes > LIMITS.inputBytes)
 		return `${bytes} bytes of review input (limit ${LIMITS.inputBytes})`;
+	if (!Object.values(prepared.changed).some((lines) => lines.length))
+		return "the diff has no reviewable added lines";
 	return null;
 }
 
@@ -152,6 +192,8 @@ export function validateFindings(
 	output: string,
 	changed: ChangedLines,
 ): Validation {
+	if (Buffer.byteLength(output) > LIMITS.outputBytes)
+		return { findings: [], dropped: 0, error: "the output is too large" };
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(output);
@@ -173,7 +215,11 @@ export function validateFindings(
 		) as Record<string, unknown>;
 		if (
 			typeof path === "string" &&
+			path.length <= LIMITS.pathChars &&
 			typeof line === "number" &&
+			Number.isSafeInteger(line) &&
+			line > 0 &&
+			Object.hasOwn(changed, path) &&
 			changed[path]?.includes(line) &&
 			(severity === "blocking" || severity === "suggestion") &&
 			typeof title === "string" &&
@@ -237,10 +283,13 @@ function required(name: string): string {
 if (import.meta.main) {
 	const dir = required("REVIEW_DIR");
 	if (process.argv[2] === "prepare") {
+		const { pull_request: pullRequest } = JSON.parse(
+			readFileSync(required("GITHUB_EVENT_PATH"), "utf8"),
+		) as { pull_request: { title: string; body: string | null } };
 		const prepared = prepareInput(
 			readFileSync(0, "utf8"),
-			process.env.PR_TITLE ?? "",
-			process.env.PR_BODY ?? "",
+			pullRequest.title,
+			pullRequest.body ?? "",
 		);
 		const problem = sizeProblem(prepared);
 		if (problem) {

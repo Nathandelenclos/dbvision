@@ -53,11 +53,37 @@ describe("prepareInput", () => {
 		expect(prepared.input).not.toContain("No newline");
 	});
 
-	it("counts every file but reviews neither generated, deleted nor binary files", () => {
+	it("counts every file and text change, including files omitted from review", () => {
 		expect(prepared.files).toBe(4);
-		expect(prepared.changedLines).toBe(5);
+		expect(prepared.changedLines).toBe(8);
 		expect(prepared.input).not.toContain("pnpm-lock.yaml");
 		expect(prepared.input).not.toContain("gone.ts");
+	});
+
+	it("keeps literal filenames and decodes Git-quoted UTF-8 paths", () => {
+		const prepared = prepareInput(
+			[
+				"diff --git a/__proto__ b/__proto__",
+				"+++ b/__proto__",
+				"@@ -0,0 +1 @@",
+				"+new",
+				'diff --git "a/caf\\303\\251.ts" "b/caf\\303\\251.ts"',
+				'+++ "b/caf\\303\\251.ts"',
+				"@@ -0,0 +1 @@",
+				"+new",
+			].join("\n"),
+			"",
+			"",
+		);
+		expect(
+			Object.getOwnPropertyDescriptor(prepared.changed, "__proto__")?.value,
+		).toEqual([1]);
+		expect(prepared.changed["café.ts"]).toEqual([1]);
+	});
+
+	it("skips a truncated hunk", () => {
+		const input = "diff --git a/a b/a\n+++ b/a\n@@ -0,0 +1,2 @@\n+one\n";
+		expect(sizeProblem(prepareInput(input, "", ""))).toMatch(/incomplete/);
 	});
 
 	it("puts the pull request text in the untrusted section, truncated", () => {
@@ -70,7 +96,12 @@ describe("prepareInput", () => {
 });
 
 describe("sizeProblem", () => {
-	const ok = { files: 1, changedLines: 1, input: "x", changed: {} };
+	const ok = {
+		files: 1,
+		changedLines: 1,
+		input: "x",
+		changed: { "a.ts": [1] },
+	};
 
 	it("accepts a small change", () => {
 		expect(sizeProblem(ok)).toBeNull();
@@ -87,6 +118,9 @@ describe("sizeProblem", () => {
 		expect(
 			sizeProblem({ ...ok, input: "x".repeat(LIMITS.inputBytes + 1) }),
 		).toMatch(/bytes/);
+		expect(sizeProblem({ ...ok, changed: { "a.ts": [] } })).toMatch(
+			/no reviewable added lines/,
+		);
 	});
 
 	it("accepts the limits themselves", () => {
@@ -145,6 +179,16 @@ describe("validateFindings", () => {
 		const result = validate(Array.from({ length: 25 }, () => finding));
 		expect(result.findings).toHaveLength(LIMITS.findings);
 		expect(result.dropped).toBe(15);
+	});
+
+	it("rejects inherited properties and out-of-budget output", () => {
+		expect(validate([{ ...finding, path: "constructor" }])).toEqual({
+			findings: [],
+			dropped: 1,
+		});
+		expect(
+			validateFindings(" ".repeat(LIMITS.outputBytes + 1), changed).error,
+		).toMatch(/too large/);
 	});
 
 	it("reports an output that is not a findings list", () => {

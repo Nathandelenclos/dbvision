@@ -62,9 +62,9 @@ Write an ADR only for a durable decision that is costly to undo. One decision pe
 | Merge | Auto-merge once the branch is up to date with `main`, required checks pass and all conversations are resolved (ADR-0008) |
 | Escalation | After 3 fix attempts, or when the risk gate triggers: label `needs-human`, a PR comment, and the ticket moves to "Blocked" |
 
-Required checks: `gate` (aggregates CI jobs), `pr-title` (`amannn/action-semantic-pull-request`), `ai-review`, `risk-gate`.
+Required checks during the pilot are `gate`, `pr-title`, `risk-gate`, `gitleaks`, and `osv-scan / osv-scan`.
 
-Rollout: `ai-review` is advisory for now. It runs on `pull_request_target` for ready, same-repository PRs from humans, reads the diff through the API and never runs PR code. Findings appear as check annotations on the changed lines, with no formal review comment. It skips diffs above 40 files, 800 changed lines or 100 KiB, and it fails only on a validated blocking finding. It is not a required check yet: the maintainer decides after the pilot. `autofix` is not shipped.
+During the pilot, `ai-review` is advisory. It runs on `pull_request_target` for ready, same-repository PRs from humans and reads their diff through the API. Findings cite PR lines in the review run, which GitHub associates with the base commit. The workflow adds no PR comments. It skips diffs above 40 files, 800 changed lines, 1 MiB raw, or 100 KiB of review input. A validated blocking finding fails the report job. The maintainer will decide whether to require `ai-review` after the pilot. `autofix` is pending.
 
 #### Risk gate
 
