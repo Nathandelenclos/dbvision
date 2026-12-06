@@ -48,6 +48,9 @@ export function SignInForm({ onSignIn }: { onSignIn: SignIn }) {
 				noValidate
 				className="grid gap-4"
 			>
+				<p className="text-(length:--text-ui-sm) text-muted-foreground">
+					All fields are required.
+				</p>
 				<FormField
 					control={form.control}
 					name="email"

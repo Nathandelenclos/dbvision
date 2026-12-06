@@ -82,6 +82,8 @@ describe("sign-in form", () => {
 	it("toggles password visibility with the reveal control", () => {
 		render(<SignInForm onSignIn={vi.fn()} />);
 
+		expect(screen.getByText("All fields are required.")).toBeDefined();
+
 		const password = screen.getByLabelText<HTMLInputElement>("Password");
 		expect(password.type).toBe("password");
 
