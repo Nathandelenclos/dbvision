@@ -426,7 +426,6 @@ export function SqlEditorPage({
 											<EmptyState
 												icon={PlayIcon}
 												title="Run a query to see its results."
-												description="Write SQL above, then run it. The rows appear here."
 											/>
 										)}
 									</section>

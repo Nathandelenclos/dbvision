@@ -175,7 +175,11 @@ export function ActivityBar({
 					<DropdownMenuLabel>{email}</DropdownMenuLabel>
 					<DropdownMenuSeparator />
 					{accountLinks.map(({ href, label }) => (
-						<DropdownMenuItem asChild key={href}>
+						<DropdownMenuItem
+							asChild
+							key={href}
+							className={mobile ? "min-h-11" : undefined}
+						>
 							<Link to={href}>{label}</Link>
 						</DropdownMenuItem>
 					))}

@@ -14,7 +14,7 @@ function Account() {
 		<AccountSettings
 			email={session.user.email}
 			backLink={
-				<Button asChild variant="ghost" className="max-sm:min-h-11">
+				<Button asChild variant="ghost" className="min-h-11 md:min-h-0">
 					<Link to="/">Back to home</Link>
 				</Button>
 			}

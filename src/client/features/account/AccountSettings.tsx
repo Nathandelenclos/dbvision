@@ -1,6 +1,7 @@
 import { type ReactNode, useId } from "react";
 import { Card, CardContent } from "../../components/ui/card.tsx";
 import { Label } from "../../components/ui/label.tsx";
+import { NativeSelect } from "../../components/ui/native-select.tsx";
 import { useTheme } from "../../lib/theme.ts";
 
 export function AccountSettings({
@@ -30,11 +31,11 @@ export function AccountSettings({
 					<p className="wrap-anywhere text-muted-foreground">
 						Signed in as <bdi className="text-foreground">{email}</bdi>
 					</p>
-					<div className="grid gap-2 border-t pt-4 sm:flex sm:items-center sm:justify-between">
+					<div className="grid gap-2 border-t pt-4 sm:grid-cols-[1fr_auto] sm:items-center">
 						<Label htmlFor={themeId}>Theme</Label>
-						<select
+						<NativeSelect
 							id={themeId}
-							className="h-7 rounded-md border border-input bg-background px-3 max-sm:min-h-11"
+							className="sm:min-w-36"
 							value={preference}
 							onChange={(event) => {
 								const { value } = event.currentTarget;
@@ -50,7 +51,7 @@ export function AccountSettings({
 							<option value="system">System</option>
 							<option value="light">Light</option>
 							<option value="dark">Dark</option>
-						</select>
+						</NativeSelect>
 					</div>
 				</CardContent>
 			</Card>
