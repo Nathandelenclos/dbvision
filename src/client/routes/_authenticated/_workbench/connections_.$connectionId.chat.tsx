@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ChatPage } from "../../features/chat/index.ts";
+import { ChatPage } from "../../../features/chat/index.ts";
 
 export const Route = createFileRoute(
-	"/_authenticated/connections_/$connectionId/chat",
+	"/_authenticated/_workbench/connections_/$connectionId/chat",
 )({
 	component: Chat,
 });

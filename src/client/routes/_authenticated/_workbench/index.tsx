@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { SignedInHome } from "../../features/auth/index.ts";
+import { SignedInHome } from "../../../features/auth/index.ts";
 
-export const Route = createFileRoute("/_authenticated/")({
+export const Route = createFileRoute("/_authenticated/_workbench/")({
 	component: Home,
 });
 

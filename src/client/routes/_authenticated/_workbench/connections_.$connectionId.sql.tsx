@@ -1,5 +1,5 @@
 import { createFileRoute, useLocation } from "@tanstack/react-router";
-import { SqlEditorPage } from "../../features/sql-editor/index.ts";
+import { SqlEditorPage } from "../../../features/sql-editor/index.ts";
 
 declare module "@tanstack/react-router" {
 	interface HistoryState {
@@ -8,7 +8,7 @@ declare module "@tanstack/react-router" {
 }
 
 export const Route = createFileRoute(
-	"/_authenticated/connections_/$connectionId/sql",
+	"/_authenticated/_workbench/connections_/$connectionId/sql",
 )({
 	component: Sql,
 });

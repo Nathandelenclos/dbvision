@@ -3,7 +3,7 @@
 Date: 2026-12-06
 
 ## Status
-Proposed
+Accepted (coordinator under the maintainer's V1 mandate, 2026-12-06)
 
 ## Context and problem
 

@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { TableData } from "../../features/rows/index.ts";
+import { TableData } from "../../../features/rows/index.ts";
 import {
 	TableDetailStatus,
 	tableQuery,
-} from "../../features/structure/index.ts";
+} from "../../../features/structure/index.ts";
 
 export const Route = createFileRoute(
-	"/_authenticated/connections_/$connectionId/tables/$schema/$table/data",
+	"/_authenticated/_workbench/connections_/$connectionId/tables/$schema/$table/data",
 )({
 	component: DataTab,
 });

@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ConnectionFormPage } from "../../features/connections/index.ts";
+import { ConnectionFormPage } from "../../../features/connections/index.ts";
 
 export const Route = createFileRoute(
-	"/_authenticated/connections_/$connectionId/edit",
+	"/_authenticated/_workbench/connections_/$connectionId/edit",
 )({
 	component: EditConnection,
 });

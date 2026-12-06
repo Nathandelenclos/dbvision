@@ -1,15 +1,16 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useRouter } from "@tanstack/react-router";
+import { useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { Button } from "../../components/ui/button.tsx";
 import { authClient, sessionQuery } from "./client.ts";
 
-export function SignedInHome({ email }: { email: string }) {
+export function useSignOut() {
 	const queryClient = useQueryClient();
 	const router = useRouter();
 	const [problem, setProblem] = useState<string>();
 
 	async function signOut() {
+		setProblem(undefined);
 		const failed = await authClient.signOut().then(
 			({ error }) => error !== null,
 			() => true,
@@ -21,6 +22,12 @@ export function SignedInHome({ email }: { email: string }) {
 		queryClient.removeQueries({ queryKey: sessionQuery.queryKey });
 		await router.navigate({ to: "/login" });
 	}
+
+	return { signOut, problem };
+}
+
+export function SignedInHome({ email }: { email: string }) {
+	const { signOut, problem } = useSignOut();
 
 	return (
 		<main className="mx-auto grid max-w-2xl gap-4 p-6">
@@ -36,15 +43,6 @@ export function SignedInHome({ email }: { email: string }) {
 				</p>
 			)}
 			<p>Explore any database: schema, data and SQL.</p>
-			<Button asChild className="justify-self-start">
-				<Link to="/connections">Connections</Link>
-			</Button>
-			<Button asChild variant="outline" className="justify-self-start">
-				<Link to="/settings/ai">AI settings</Link>
-			</Button>
-			<Button asChild variant="outline" className="justify-self-start">
-				<Link to="/settings/mcp-clients">MCP clients</Link>
-			</Button>
 			<p className="text-sm text-muted-foreground">Signed in as {email}</p>
 		</main>
 	);

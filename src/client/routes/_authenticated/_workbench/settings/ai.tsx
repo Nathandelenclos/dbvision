@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { AiSettingsPage } from "../../../features/llm/index.ts";
+import { AiSettingsPage } from "../../../../features/llm/index.ts";
 
-export const Route = createFileRoute("/_authenticated/settings/ai")({
+export const Route = createFileRoute("/_authenticated/_workbench/settings/ai")({
 	component: AiSettings,
 });
 

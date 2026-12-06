@@ -1,11 +1,13 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Button } from "../../../components/ui/button.tsx";
+import { Button } from "../../../../components/ui/button.tsx";
 import {
 	McpClientsPage,
 	useMcpClients,
-} from "../../../features/mcp-clients/index.ts";
+} from "../../../../features/mcp-clients/index.ts";
 
-export const Route = createFileRoute("/_authenticated/settings/mcp-clients")({
+export const Route = createFileRoute(
+	"/_authenticated/_workbench/settings/mcp-clients",
+)({
 	component: McpClients,
 });
 
