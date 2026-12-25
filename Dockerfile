@@ -1,4 +1,4 @@
-FROM node:26.15.0-trixie@sha256:dbb2466ce9312874d6fb2e7424c0b85a11ba3da17d1c322d0760c78c47d031ff AS build
+FROM node:26.15.1-trixie@sha256:92161bd46fb90ae229ff170d73c37f231bb152f52d2264b72b8ac5d00c760f21 AS build
 WORKDIR /app
 
 COPY .node-version package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -22,7 +22,7 @@ RUN cd node_modules/.pnpm/better-sqlite3@*/node_modules/better-sqlite3 \
     && rm -rf deps src \
     && find prebuilds -type f ! -name "*linux*-$(case "$(uname -m)" in x86_64) echo x64 ;; aarch64) echo arm64 ;; esac).node" -delete
 
-FROM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818
+FROM node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
 WORKDIR /app
 ENV NODE_ENV=production DBVISION_DATA_DIR=/data
 
